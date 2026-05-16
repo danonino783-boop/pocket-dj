@@ -63,8 +63,8 @@ dependencies {
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.core)
 
-    // On-device LLM (MediaPipe)
-    implementation(libs.mediapipe.tasks.genai)
+    // On-device LLM (LiteRT-LM / Gemma 4)
+    implementation(libs.litertlm.android)
 
     // Spotify App Remote SDK
     // Place spotify-app-remote-release-*.aar in app/libs/ and uncomment:

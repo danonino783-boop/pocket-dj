@@ -23,7 +23,7 @@
 | targetSdk | 35 |
 | Hilt | 2.54 |
 | Coroutines | 1.9.0 |
-| MediaPipe tasks-genai | 0.10.22 |
+| LiteRT-LM (litertlm-android) | latest.release |
 
 ## ビルド手順
 
@@ -62,6 +62,8 @@ implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 
 ### Gemma 4 E2B モデルファイル
 
-1. MediaPipe の `.task` ファイルを取得
-2. `app/src/main/assets/gemma4e2b.task` として配置
-3. `TalkGeneratorService.kt` の `initialize()` 内のコメントを外して LLM を有効化
+1. HuggingFace で利用規約に同意: https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
+2. `huggingface-cli download litert-community/gemma-4-E2B-it-litert-lm gemma-4-E2B-it-litert-lm --local-dir ./tmp-model`
+3. `app/src/main/assets/gemma4e2b.litertlm` としてリネーム・配置（2.59 GB）
+4. `TalkGeneratorService.kt` の `initialize()` 内のコメントを外して LLM を有効化
+5. 詳細手順は Issue #16 を参照

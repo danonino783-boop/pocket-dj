@@ -15,5 +15,9 @@ local.properties
 *.iml
 .DS_Store
 
+# On-device LLM model files (large binary, not for VCS)
+app/src/main/assets/*.task
+app/src/main/assets/*.litertlm
+
 # Secrets / credentials
 spotify_credentials.properties
