@@ -1,9 +1,9 @@
 [versions]
 agp = "8.7.3"
-kotlin = "2.1.21"
-ksp = "2.1.21-2.0.1"
-hilt = "2.54"
-coroutines = "1.9.0"
+kotlin = "2.3.20"
+ksp = "2.3.0"
+hilt = "2.58"
+coroutines = "1.11.0"
 litertlm = "latest.release"
 core-ktx = "1.15.0"
 appcompat = "1.7.0"

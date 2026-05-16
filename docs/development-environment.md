@@ -11,8 +11,8 @@
 | Build Tools | 36.0.0 |
 | Gradle | 8.11.1（Wrapper 経由） |
 | AGP | 8.7.3 |
-| Kotlin | 2.1.21 |
-| KSP | 2.1.21-2.0.1 |
+| Kotlin | 2.3.20 |
+| KSP | 2.3.8 |
 
 ## プロジェクト設定
 
@@ -21,8 +21,8 @@
 | Application ID | `io.pocketdj.app` |
 | minSdk | 31 (Android 12) |
 | targetSdk | 35 |
-| Hilt | 2.54 |
-| Coroutines | 1.9.0 |
+| Hilt | 2.58 |
+| Coroutines | 1.11.0 |
 | LiteRT-LM (litertlm-android) | latest.release |
 
 ## ビルド手順

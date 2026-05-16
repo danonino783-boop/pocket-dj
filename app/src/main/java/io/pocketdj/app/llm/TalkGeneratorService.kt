@@ -14,28 +14,31 @@ class TalkGeneratorService(private val context: Context) {
     var isReady: Boolean = false
         private set
 
-    // LiteRT-LM Engine インスタンス（モデルファイル配置後に初期化）
-    // private var engine: com.google.ai.edge.litertlm.Engine? = null
-    // private var conversation: com.google.ai.edge.litertlm.Conversation? = null
+    private var engine: com.google.ai.edge.litertlm.Engine? = null
+    private var conversation: com.google.ai.edge.litertlm.Conversation? = null
 
-    fun initialize() {
-        // TODO: モデルファイル (assets/$MODEL_ASSET_PATH) が存在する場合に初期化
-        // assets/ から filesDir へコピーしてからパスを渡す（LiteRT-LM は実ファイルパスが必要）
-        // val modelFile = java.io.File(context.filesDir, MODEL_ASSET_PATH)
-        // if (!modelFile.exists()) {
-        //     context.assets.open(MODEL_ASSET_PATH).use { input ->
-        //         modelFile.outputStream().use { output -> input.copyTo(output) }
-        //     }
-        // }
-        // val engineConfig = com.google.ai.edge.litertlm.EngineConfig(
-        //     modelPath = modelFile.absolutePath,
-        //     backend = com.google.ai.edge.litertlm.Backend.CPU()
-        // )
-        // engine = com.google.ai.edge.litertlm.Engine(engineConfig)
-        // engine?.initialize()  // バックグラウンドスレッドで実行（最大10秒程度）
-        // conversation = engine?.createConversation()
-        Log.d(TAG, "TalkGeneratorService: モデルファイル未配置のためスタブモードで動作")
-        isReady = true
+    suspend fun initialize() = withContext(Dispatchers.IO) {
+        try {
+            val modelFile = java.io.File(context.filesDir, MODEL_ASSET_PATH)
+            if (!modelFile.exists()) {
+                Log.i(TAG, "モデルファイルを assets から filesDir へコピー中（2.59 GB）")
+                context.assets.open(MODEL_ASSET_PATH).use { input ->
+                    modelFile.outputStream().use { output -> input.copyTo(output) }
+                }
+                Log.i(TAG, "コピー完了")
+            }
+            val engineConfig = com.google.ai.edge.litertlm.EngineConfig(
+                modelPath = modelFile.absolutePath,
+                backend = com.google.ai.edge.litertlm.Backend.CPU()
+            )
+            engine = com.google.ai.edge.litertlm.Engine(engineConfig)
+            engine?.initialize()
+            conversation = engine?.createConversation()
+            isReady = true
+            Log.i(TAG, "LiteRT-LM エンジン初期化完了")
+        } catch (e: Exception) {
+            Log.e(TAG, "LiteRT-LM エンジン初期化失敗: ${e.message}", e)
+        }
     }
 
     suspend fun generateTalk(nextTrack: TrackInfo): String = withContext(Dispatchers.Default) {
@@ -43,14 +46,12 @@ class TalkGeneratorService(private val context: Context) {
 
         val prompt = buildPrompt(nextTrack)
         Log.d(TAG, "生成プロンプト: $prompt")
-
-        // TODO: conversation?.sendMessage(prompt) に差し替える
-        stubGenerate(nextTrack)
+        (conversation?.sendMessage(prompt) as? String) ?: ""
     }
 
     fun close() {
-        // conversation = null
-        // engine?.close()
+        conversation = null
+        engine?.close()
         isReady = false
     }
 
@@ -68,7 +69,4 @@ class TalkGeneratorService(private val context: Context) {
         - 「次は」で始める
         - 句点で終わる
     """.trimIndent()
-
-    private fun stubGenerate(track: TrackInfo): String =
-        "次は${track.artist}の「${track.title}」です。"
 }

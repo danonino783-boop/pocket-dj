@@ -34,10 +34,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_11
     }
 
-    kotlinOptions {
-        jvmTarget = "11"
-    }
-
     testOptions {
         unitTests {
             isReturnDefaultValues = true
@@ -50,6 +46,12 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_11
+    }
+}
+
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
@@ -58,6 +60,8 @@ dependencies {
     // DI
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
+    // Hilt 2.54 の kotlin-metadata-jvm は Kotlin 2.3.x メタデータ未対応のため上書き
+    annotationProcessor("org.jetbrains.kotlin:kotlin-metadata-jvm:2.3.20")
 
     // Async
     implementation(libs.coroutines.android)
