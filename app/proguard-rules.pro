@@ -1,0 +1,2 @@
+-keep class io.pocketdj.app.** { *; }
+-keepattributes *Annotation*

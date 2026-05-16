@@ -1,0 +1,40 @@
+package io.pocketdj.app.spotify
+
+data class TrackInfo(
+    val title: String,
+    val artist: String,
+    val album: String,
+    val genre: String,
+    val popularity: Int,
+)
+
+interface SpotifyService {
+    suspend fun connect()
+    suspend fun disconnect()
+    suspend fun pause()
+    suspend fun resume()
+    suspend fun getCurrentTrack(): TrackInfo?
+    suspend fun getNextTrack(): TrackInfo?
+}
+
+/** Spotify App Remote SDK 未導入時のスタブ。SDK取得後に差し替える。 */
+class SpotifyServiceStub : SpotifyService {
+    override suspend fun connect() = Unit
+    override suspend fun disconnect() = Unit
+    override suspend fun pause() = Unit
+    override suspend fun resume() = Unit
+    override suspend fun getCurrentTrack(): TrackInfo = TrackInfo(
+        title = "Sample Track",
+        artist = "Sample Artist",
+        album = "Sample Album",
+        genre = "Pop",
+        popularity = 80,
+    )
+    override suspend fun getNextTrack(): TrackInfo = TrackInfo(
+        title = "Next Track",
+        artist = "Next Artist",
+        album = "Next Album",
+        genre = "Rock",
+        popularity = 70,
+    )
+}

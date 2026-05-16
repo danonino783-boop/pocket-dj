@@ -1,0 +1,62 @@
+package io.pocketdj.app.playback
+
+import android.util.Log
+import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.spotify.SpotifyService
+import io.pocketdj.app.spotify.TrackInfo
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
+
+private const val TAG = "PlaybackController"
+
+class PlaybackController(
+    private val spotifyService: SpotifyService,
+    private val talkGeneratorService: TalkGeneratorService,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    private var talkBuffer: String? = null
+    private var prefetchJob: Job? = null
+
+    /** 曲Aの再生開始時に曲Bのトークを先読み生成する */
+    fun onTrackStarted(nextTrack: TrackInfo) {
+        prefetchJob?.cancel()
+        prefetchJob = scope.launch {
+            Log.d(TAG, "先読み生成開始: ${nextTrack.title}")
+            talkBuffer = talkGeneratorService.generateTalk(nextTrack)
+            Log.d(TAG, "先読み生成完了: $talkBuffer")
+        }
+    }
+
+    /**
+     * 曲A終了時に呼ばれる。
+     * バッファ済みトークがあればSpotifyを一時停止してTTSで再生し、完了後にSpotifyを再開する。
+     * バッファがなければSpotifyをそのまま続ける（スキップ許容）。
+     */
+    suspend fun onTrackEnded(onTtsPlay: suspend (String) -> Unit) {
+        val talk = talkBuffer
+        talkBuffer = null
+
+        if (talk.isNullOrBlank()) {
+            Log.d(TAG, "バッファなし: トークをスキップ")
+            return
+        }
+
+        Log.d(TAG, "Spotify一時停止")
+        spotifyService.pause()
+
+        Log.d(TAG, "TTS再生: $talk")
+        onTtsPlay(talk)
+
+        Log.d(TAG, "Spotify再開")
+        spotifyService.resume()
+    }
+
+    fun cancel() {
+        prefetchJob?.cancel()
+        talkBuffer = null
+    }
+}
