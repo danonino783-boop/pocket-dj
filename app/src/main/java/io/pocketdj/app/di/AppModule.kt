@@ -7,6 +7,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.playback.AudioFocusHelper
 import io.pocketdj.app.playback.PlaybackController
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.SpotifyServiceImpl
@@ -47,9 +48,16 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideAudioFocusHelper(
+        @ApplicationContext context: Context
+    ): AudioFocusHelper = AudioFocusHelper(context)
+
+    @Provides
+    @Singleton
     fun providePlaybackController(
         spotifyService: SpotifyService,
         talkGeneratorService: TalkGeneratorService,
         ttsService: TtsService,
-    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService)
+        audioFocusHelper: AudioFocusHelper,
+    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, audioFocusHelper)
 }

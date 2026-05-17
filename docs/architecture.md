@@ -29,7 +29,8 @@ app/src/main/java/io/pocketdj/app/
 │   ├── TtsService.kt            # インターフェース（Kokoro 等への差し替え口）
 │   └── AndroidTtsService.kt     # Android TextToSpeech 実装
 └── playback/
-    └── PlaybackController.kt    # 先読み生成・再生制御オーケストレーター
+    ├── PlaybackController.kt    # 先読み生成・再生制御オーケストレーター・パイプライン起動
+    └── AudioFocusHelper.kt      # AudioFocus 管理（AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK）
 ```
 
 ## コンポーネント責務
@@ -87,42 +88,61 @@ MVP 実装は `AndroidTtsService`（Locale.JAPAN）。
 
 3 サービスを組み合わせた再生制御の中心。
 
+- `start()` — `SpotifyService.connect()` → `trackFlow` 購読を開始しパイプラインを起動
 - `onTrackStarted(nextTrack)` — 曲 A 再生開始時に曲 B のトークをバックグラウンド先読み
-- `onTrackEnded()` — 曲 A 終了時にバッファ確認 → Spotify 停止 → TTS 再生 → Spotify 再開
-- `cancel()` — 先読みキャンセル・バッファクリア
+- `onTrackEnded()` — 曲 A 終了時にバッファ確認 → AudioFocus 取得 → Spotify 停止 → TTS 再生 → Spotify 再開 → AudioFocus 解放
+- `cancel()` — パイプライン停止・先読みキャンセル・バッファクリア
+
+### AudioFocusHelper
+
+TTS 再生前後の AudioFocus 管理。
+
+- `requestFocus()` — `AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK` でリクエスト（他アプリは duck 可）
+- `abandonFocus()` — TTS 完了後（finally ブロック）に必ず呼ぶ
+- minSdk=31 のため `AudioFocusRequest` API を直接使用
 
 ## データフロー
 
 ```
-[曲 A 再生開始]
+[MainActivity.onCreate]
       ↓
-PlaybackController.onTrackStarted(曲 B の TrackInfo)
+PlaybackController.start()
+      ↓
+SpotifyService.connect() → trackFlow.collect()
+      ↓ トラック変更ごとに
+PlaybackController.onTrackEnded()
+      ├─ バッファあり → AudioFocusHelper.requestFocus()
+      │               → SpotifyService.pause()
+      │               → TtsService.speak() [suspend — 再生完了まで待機]
+      │               → SpotifyService.resume()
+      │               → AudioFocusHelper.abandonFocus()  ← finally で保証
+      └─ バッファなし or AudioFocus 失敗 → スキップ（次曲を即再生）
+      ↓
+SpotifyService.getNextTrack() が non-null なら onTrackStarted(nextTrack)
       ↓（バックグラウンド Coroutine）
 TalkGeneratorService.generateTalk() → talkBuffer に保持
-      ↓
-[曲 A 終了イベント]
-      ↓
-PlaybackController.onTrackEnded()
-      ├─ バッファあり → SpotifyService.pause()
-      │                → TtsService.speak() [suspend — 再生完了まで待機]
-      │                → SpotifyService.resume()
-      └─ バッファなし → スキップ（曲 B を即再生）
 ```
+
+> **SDK 制約**: `SpotifyAppRemote` はキュー情報を提供しないため `getNextTrack()` は常に null。
+> 先読みバッファは常に空となり、MVP では全トーク挿入がスキップされる。
+> Spotify Web API 連携（将来フェーズ）で `getNextTrack()` が実装されると自動的に有効化される。
 
 ## 状態遷移
 
 ```
 [アプリ起動]
     ↓
-[Gemma 4 E2B モデルロード]
+[Gemma 4 E2B モデルロード（バックグラウンド）]
+[TTS 初期化]
     ↓
-[Spotify 接続]
+PlaybackController.start() → Spotify 接続
+    ↓ trackFlow 購読開始
+[曲 B 再生開始]
+    ├─ バッファあり（将来）→ AudioFocus 取得 → Spotify 一時停止 → トーク再生 → 再開
+    └─ バッファなし（MVP）→ スキップ → 曲 B そのまま再生
+[onDestroy]
     ↓
-[曲 A 再生開始 & 曲 B トーク先読み生成]
-    ↓
-[曲 A 終了]
-    ├─ バッファあり → トーク再生 → 曲 B 開始 → 曲 C 生成開始…
-    └─ バッファなし → 曲 B 即開始 → 曲 C 生成開始…
+PlaybackController.cancel() / TalkGeneratorService.close()
 ```
 
 ## DI グラフ（Hilt SingletonComponent）
@@ -132,7 +152,8 @@ AppModule
 ├── SpotifyService       → SpotifyServiceImpl（Spotify App Remote SDK 実装）
 ├── TalkGeneratorService → Context を受け取り LiteRT-LM を初期化
 ├── TtsService           → AndroidTtsService（将来 Kokoro 等へ差し替え）
-└── PlaybackController   → SpotifyService + TalkGeneratorService + TtsService を受け取る
+├── AudioFocusHelper     → Context を受け取り AudioFocus を管理
+└── PlaybackController   → SpotifyService + TalkGeneratorService + TtsService + AudioFocusHelper
 ```
 
 ## テスト方針

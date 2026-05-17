@@ -22,12 +22,15 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        binding.tvStatus.text = "Pocket DJ - 起動中"
+        binding.tvStatus.text = "Pocket DJ - Spotify 接続中"
         log("LLM初期化: ${talkGeneratorService.isReady}")
+
+        playbackController.start()
     }
 
     override fun onDestroy() {
         super.onDestroy()
+        playbackController.cancel()
         talkGeneratorService.close()
     }
 
