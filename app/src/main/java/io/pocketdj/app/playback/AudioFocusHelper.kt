@@ -19,7 +19,7 @@ class AudioFocusHelper(context: Context) {
         .build()
 
     fun requestFocus(): Boolean {
-        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+        val request = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
             .setAudioAttributes(audioAttributes)
             .setAcceptsDelayedFocusGain(false)
             .build()

@@ -5,10 +5,14 @@ import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 private const val TAG = "PlaybackController"
@@ -27,21 +31,30 @@ class PlaybackController(
 
     /**
      * Spotify接続・trackFlow購読を開始し、パイプラインを起動する。
-     * 呼び出しは一度だけで良い（二重呼び出し時は前のパイプラインをキャンセル）。
+     * 既に動作中の場合は何もしない。失敗時は5秒後にリトライする。
      */
     fun start() {
-        pipelineJob?.cancel()
+        if (pipelineJob?.isActive == true) return
         pipelineJob = scope.launch {
-            try {
-                spotifyService.connect()
-                spotifyService.trackFlow.collect { currentTrack ->
-                    Log.d(TAG, "トラック変更: ${currentTrack.title}")
-                    onTrackEnded()
-                    val nextTrack = spotifyService.getNextTrack()
-                    if (nextTrack != null) onTrackStarted(nextTrack)
+            while (isActive) {
+                try {
+                    Log.d(TAG, "Spotify接続開始")
+                    spotifyService.connect()
+                    Log.d(TAG, "Spotify接続完了")
+                    spotifyService.trackFlow.collect { currentTrack ->
+                        Log.d(TAG, "トラック変更: ${currentTrack.title}")
+                        onTrackEnded()
+                        onTrackStarted(currentTrack)
+                    }
+                } catch (e: TimeoutCancellationException) {
+                    Log.w(TAG, "Spotify接続タイムアウト: 5秒後にリトライ")
+                    delay(5_000)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "パイプラインエラー: 5秒後にリトライ", e)
+                    delay(5_000)
                 }
-            } catch (e: Exception) {
-                Log.e(TAG, "パイプラインエラー", e)
             }
         }
     }
@@ -76,12 +89,9 @@ class PlaybackController(
         }
 
         try {
-            Log.d(TAG, "Spotify一時停止")
-            spotifyService.pause()
             Log.d(TAG, "TTS再生: $talk")
             ttsService.speak(talk)
-            Log.d(TAG, "Spotify再開")
-            spotifyService.resume()
+            Log.d(TAG, "TTS完了")
         } finally {
             audioFocusHelper.abandonFocus()
         }

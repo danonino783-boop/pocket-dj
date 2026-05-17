@@ -3,10 +3,12 @@ package io.pocketdj.app
 import android.os.Bundle
 import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
 import io.pocketdj.app.databinding.ActivityMainBinding
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.playback.PlaybackController
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -23,14 +25,18 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         binding.tvStatus.text = "Pocket DJ - Spotify 接続中"
-        log("LLM初期化: ${talkGeneratorService.isReady}")
+
+        lifecycleScope.launch {
+            talkGeneratorService.isReadyFlow.collect { isReady ->
+                log("LLM初期化: $isReady")
+            }
+        }
 
         playbackController.start()
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        playbackController.cancel()
         talkGeneratorService.close()
     }
 

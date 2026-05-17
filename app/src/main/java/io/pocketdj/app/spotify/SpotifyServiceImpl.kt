@@ -1,6 +1,7 @@
 package io.pocketdj.app.spotify
 
 import android.content.Context
+import android.util.Log
 import com.spotify.android.appremote.api.ConnectionParams
 import com.spotify.android.appremote.api.Connector
 import com.spotify.android.appremote.api.SpotifyAppRemote
@@ -12,10 +13,13 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+
+private const val TAG = "SpotifyServiceImpl"
 
 @Singleton
 class SpotifyServiceImpl @Inject constructor(
@@ -29,27 +33,33 @@ class SpotifyServiceImpl @Inject constructor(
 
     private var lastKnownTrack: TrackInfo? = null
 
-    override suspend fun connect() = suspendCancellableCoroutine { cont ->
-        val params = ConnectionParams.Builder(BuildConfig.SPOTIFY_CLIENT_ID)
-            .setRedirectUri(REDIRECT_URI)
-            .showAuthView(true)
-            .build()
+    override suspend fun connect() = withTimeout(30_000) {
+        suspendCancellableCoroutine { cont ->
+            Log.d(TAG, "SpotifyAppRemote.connect() 呼び出し (clientId=${BuildConfig.SPOTIFY_CLIENT_ID.take(8)}...)")
+            val params = ConnectionParams.Builder(BuildConfig.SPOTIFY_CLIENT_ID)
+                .setRedirectUri(REDIRECT_URI)
+                .showAuthView(true)
+                .build()
 
-        SpotifyAppRemote.connect(context, params, object : Connector.ConnectionListener {
-            override fun onConnected(remote: SpotifyAppRemote) {
-                appRemote = remote
-                subscribeToPlayerState(remote)
-                if (cont.isActive) cont.resume(Unit)
+            SpotifyAppRemote.connect(context, params, object : Connector.ConnectionListener {
+                override fun onConnected(remote: SpotifyAppRemote) {
+                    Log.i(TAG, "onConnected: Spotify App Remote 接続成功")
+                    appRemote = remote
+                    subscribeToPlayerState(remote)
+                    if (cont.isActive) cont.resume(Unit)
+                }
+
+                override fun onFailure(error: Throwable) {
+                    Log.e(TAG, "onFailure: Spotify App Remote 接続失敗: ${error.javaClass.simpleName} - ${error.message}")
+                    if (cont.isActive) cont.resumeWithException(error)
+                }
+            })
+
+            cont.invokeOnCancellation {
+                Log.d(TAG, "connect() キャンセル")
+                SpotifyAppRemote.disconnect(appRemote)
+                appRemote = null
             }
-
-            override fun onFailure(error: Throwable) {
-                if (cont.isActive) cont.resumeWithException(error)
-            }
-        })
-
-        cont.invokeOnCancellation {
-            SpotifyAppRemote.disconnect(appRemote)
-            appRemote = null
         }
     }
 
