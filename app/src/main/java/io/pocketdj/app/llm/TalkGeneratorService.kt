@@ -42,11 +42,24 @@ class TalkGeneratorService(private val context: Context) {
     }
 
     suspend fun generateTalk(nextTrack: TrackInfo): String = withContext(Dispatchers.Default) {
-        if (!isReady) return@withContext ""
+        if (!isReady) {
+            val fallback = buildFallbackTalk(nextTrack)
+            Log.d(TAG, "LLM未準備: フォールバック使用: $fallback")
+            return@withContext fallback
+        }
 
         val prompt = buildPrompt(nextTrack)
         Log.d(TAG, "生成プロンプト: $prompt")
-        (conversation?.sendMessage(prompt) as? String) ?: ""
+        (conversation?.sendMessage(prompt) as? String) ?: buildFallbackTalk(nextTrack)
+    }
+
+    private fun buildFallbackTalk(track: TrackInfo): String {
+        val templates = listOf(
+            "次は、${track.artist} の ${track.title} です。",
+            "続いては ${track.artist}、${track.title}。",
+            "お次は ${track.artist} の ${track.title}、${track.album} からお送りします。",
+        )
+        return templates.random()
     }
 
     fun close() {

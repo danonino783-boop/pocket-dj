@@ -9,8 +9,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -45,13 +45,14 @@ class TalkGeneratorServiceTest {
     }
 
     @Test
-    fun `isReady が false のとき generateTalk は空文字を返す`() = runTest {
+    fun `isReady が false のとき generateTalk はフォールバック定型文を返す`() = runTest {
         val context = mockk<android.content.Context>(relaxed = true)
         val service = TalkGeneratorService(context)
 
         val result = service.generateTalk(sampleTrack)
 
-        assertEquals("", result)
+        assertTrue("フォールバックにアーティスト名を含む", result.contains("Queen"))
+        assertTrue("フォールバックに曲名を含む", result.contains("Bohemian Rhapsody"))
     }
 
     @Test
