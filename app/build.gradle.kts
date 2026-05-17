@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -17,6 +19,16 @@ android {
         versionName = "0.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        val localProps = Properties()
+        rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use {
+            localProps.load(it)
+        }
+        buildConfigField(
+            "String",
+            "SPOTIFY_CLIENT_ID",
+            "\"${localProps.getProperty("spotify.client_id", "")}\""
+        )
     }
 
     buildTypes {
@@ -71,8 +83,8 @@ dependencies {
     implementation(libs.litertlm.android)
 
     // Spotify App Remote SDK
-    // Place spotify-app-remote-release-*.aar in app/libs/ and uncomment:
-    // implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+    // Requires: Issue #15 完了後（app/libs/ に *.aar を配置してから有効化）
+    implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
 
     // Test
     testImplementation(libs.junit)

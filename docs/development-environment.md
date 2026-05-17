@@ -50,15 +50,20 @@ sdk.dir=C\:\\Users\\toshio\\AppData\\Local\\Android\\Sdk
 
 ## 未導入 SDK の準備
 
-### Spotify App Remote SDK
+### Spotify App Remote SDK（Issue #15）
 
-1. [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) で Client ID を取得
+1. [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) で App を登録し Client ID を取得
 2. AAR ファイルをダウンロードして `app/libs/` に配置
-3. `app/build.gradle.kts` の以下のコメントを外す
+3. `local.properties` に以下を追記
 
-```kotlin
-implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
+```properties
+spotify.client_id=YOUR_CLIENT_ID_HERE
 ```
+
+4. `./gradlew assembleDebug` でビルドが通ることを確認
+
+> `build.gradle.kts` の AAR 依存（`fileTree`）はすでに有効化済み。
+> AAR を `app/libs/` に配置するだけでビルドが通る。
 
 ### Gemma 4 E2B モデルファイル
 

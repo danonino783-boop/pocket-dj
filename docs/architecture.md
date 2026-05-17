@@ -21,7 +21,8 @@ app/src/main/java/io/pocketdj/app/
 ├── di/
 │   └── AppModule.kt          # Hilt シングルトン定義
 ├── spotify/
-│   └── SpotifyService.kt     # インターフェース + SpotifyServiceStub
+│   ├── SpotifyService.kt     # インターフェース + SpotifyServiceStub
+│   └── SpotifyServiceImpl.kt # Spotify App Remote SDK 実装
 ├── llm/
 │   └── TalkGeneratorService.kt  # LiteRT-LM ラッパー・プロンプト構築
 ├── tts/
@@ -37,12 +38,13 @@ app/src/main/java/io/pocketdj/app/
 
 Spotify App Remote SDK を抽象化する。
 
+- `trackFlow: Flow<TrackInfo>` — 新しいトラック開始時に emit（URI 変化で検知）
 - `connect()` / `disconnect()`
 - `pause()` / `resume()`
-- `getCurrentTrack(): TrackInfo`
-- `getNextTrack(): TrackInfo`
+- `getCurrentTrack(): TrackInfo?` — 最後に受信した PlayerState から返す
+- `getNextTrack(): TrackInfo?` — App Remote SDK は非対応（常に null）。Web API 連携は将来対応
 
-SDK 未導入時は `SpotifyServiceStub` がダミーデータを返す。
+`SpotifyServiceImpl` が SDK 実装。テスト・SDK 非接続時は `SpotifyServiceStub`。
 
 ### TalkGeneratorService
 
@@ -127,7 +129,7 @@ PlaybackController.onTrackEnded()
 
 ```
 AppModule
-├── SpotifyService       → SpotifyServiceStub（SDK 取得後に実装クラスへ差し替え）
+├── SpotifyService       → SpotifyServiceImpl（Spotify App Remote SDK 実装）
 ├── TalkGeneratorService → Context を受け取り LiteRT-LM を初期化
 ├── TtsService           → AndroidTtsService（将来 Kokoro 等へ差し替え）
 └── PlaybackController   → SpotifyService + TalkGeneratorService + TtsService を受け取る

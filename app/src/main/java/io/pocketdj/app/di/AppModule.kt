@@ -9,7 +9,7 @@ import dagger.hilt.components.SingletonComponent
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.playback.PlaybackController
 import io.pocketdj.app.spotify.SpotifyService
-import io.pocketdj.app.spotify.SpotifyServiceStub
+import io.pocketdj.app.spotify.SpotifyServiceImpl
 import io.pocketdj.app.tts.AndroidTtsService
 import io.pocketdj.app.tts.TtsService
 import kotlinx.coroutines.CoroutineScope
@@ -23,7 +23,9 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideSpotifyService(): SpotifyService = SpotifyServiceStub()
+    fun provideSpotifyService(
+        @ApplicationContext context: Context
+    ): SpotifyService = SpotifyServiceImpl(context)
 
     @Provides
     @Singleton
