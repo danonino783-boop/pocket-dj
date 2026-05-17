@@ -1,11 +1,10 @@
 package io.pocketdj.app.playback
 
-import io.mockk.coEvery
-import io.mockk.coVerify
-import io.mockk.mockk
+import io.mockk.*
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
+import io.pocketdj.app.tts.TtsService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -25,6 +24,7 @@ class PlaybackControllerTest {
 
     private lateinit var spotifyService: SpotifyService
     private lateinit var talkGeneratorService: TalkGeneratorService
+    private lateinit var ttsService: TtsService
     private lateinit var controller: PlaybackController
 
     private val sampleTrack = TrackInfo(
@@ -40,7 +40,8 @@ class PlaybackControllerTest {
         Dispatchers.setMain(testDispatcher)
         spotifyService = mockk(relaxed = true)
         talkGeneratorService = mockk(relaxed = true)
-        controller = PlaybackController(spotifyService, talkGeneratorService)
+        ttsService = mockk(relaxed = true)
+        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService)
     }
 
     @After
@@ -56,22 +57,20 @@ class PlaybackControllerTest {
         controller.onTrackStarted(sampleTrack)
         advanceUntilIdle()
 
-        val playedTalks = mutableListOf<String>()
-        controller.onTrackEnded { talk -> playedTalks.add(talk) }
+        controller.onTrackEnded()
 
         coVerify(exactly = 1) { spotifyService.pause() }
+        coVerify(exactly = 1) { ttsService.speak(expectedTalk) }
         coVerify(exactly = 1) { spotifyService.resume() }
-        assertEquals(listOf(expectedTalk), playedTalks)
     }
 
     @Test
     fun `バッファなしの場合はSpotify停止せずそのまま通過する`() = runTest {
-        val playedTalks = mutableListOf<String>()
-        controller.onTrackEnded { talk -> playedTalks.add(talk) }
+        controller.onTrackEnded()
 
         coVerify(exactly = 0) { spotifyService.pause() }
         coVerify(exactly = 0) { spotifyService.resume() }
-        assertEquals(emptyList<String>(), playedTalks)
+        coVerify(exactly = 0) { ttsService.speak(any()) }
     }
 
     @Test
@@ -81,10 +80,9 @@ class PlaybackControllerTest {
         controller.onTrackStarted(sampleTrack)
         advanceUntilIdle()
 
-        val playedTalks = mutableListOf<String>()
-        controller.onTrackEnded { talk -> playedTalks.add(talk) }
+        controller.onTrackEnded()
 
         coVerify(exactly = 0) { spotifyService.pause() }
-        assertEquals(emptyList<String>(), playedTalks)
+        coVerify(exactly = 0) { ttsService.speak(any()) }
     }
 }

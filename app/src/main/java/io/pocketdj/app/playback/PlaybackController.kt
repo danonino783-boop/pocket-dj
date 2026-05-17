@@ -4,6 +4,7 @@ import android.util.Log
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
+import io.pocketdj.app.tts.TtsService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -15,6 +16,7 @@ private const val TAG = "PlaybackController"
 class PlaybackController(
     private val spotifyService: SpotifyService,
     private val talkGeneratorService: TalkGeneratorService,
+    private val ttsService: TtsService,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -36,7 +38,7 @@ class PlaybackController(
      * バッファ済みトークがあればSpotifyを一時停止してTTSで再生し、完了後にSpotifyを再開する。
      * バッファがなければSpotifyをそのまま続ける（スキップ許容）。
      */
-    suspend fun onTrackEnded(onTtsPlay: suspend (String) -> Unit) {
+    suspend fun onTrackEnded() {
         val talk = talkBuffer
         talkBuffer = null
 
@@ -49,7 +51,7 @@ class PlaybackController(
         spotifyService.pause()
 
         Log.d(TAG, "TTS再生: $talk")
-        onTtsPlay(talk)
+        ttsService.speak(talk)
 
         Log.d(TAG, "Spotify再開")
         spotifyService.resume()

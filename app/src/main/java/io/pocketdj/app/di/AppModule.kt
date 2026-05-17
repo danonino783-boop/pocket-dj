@@ -10,6 +10,8 @@ import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.playback.PlaybackController
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.SpotifyServiceStub
+import io.pocketdj.app.tts.AndroidTtsService
+import io.pocketdj.app.tts.TtsService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,8 +39,15 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideTtsService(
+        @ApplicationContext context: Context
+    ): TtsService = AndroidTtsService(context)
+
+    @Provides
+    @Singleton
     fun providePlaybackController(
         spotifyService: SpotifyService,
-        talkGeneratorService: TalkGeneratorService
-    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService)
+        talkGeneratorService: TalkGeneratorService,
+        ttsService: TtsService,
+    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService)
 }

@@ -16,14 +16,17 @@
 
 ```
 app/src/main/java/io/pocketdj/app/
-├── PocketDjApplication.kt   # @HiltAndroidApp — アプリ起動・LLM 初期化
+├── PocketDjApplication.kt   # @HiltAndroidApp — アプリ起動・LLM/TTS 初期化
 ├── MainActivity.kt           # @AndroidEntryPoint — UI エントリポイント
 ├── di/
 │   └── AppModule.kt          # Hilt シングルトン定義
 ├── spotify/
 │   └── SpotifyService.kt     # インターフェース + SpotifyServiceStub
 ├── llm/
-│   └── TalkGeneratorService.kt  # MediaPipe ラッパー・プロンプト構築
+│   └── TalkGeneratorService.kt  # LiteRT-LM ラッパー・プロンプト構築
+├── tts/
+│   ├── TtsService.kt            # インターフェース（Kokoro 等への差し替え口）
+│   └── AndroidTtsService.kt     # Android TextToSpeech 実装
 └── playback/
     └── PlaybackController.kt    # 先読み生成・再生制御オーケストレーター
 ```
@@ -68,12 +71,22 @@ MediaPipe LLM Inference API のラッパー。
 
 max_tokens: 150（暴走防止）
 
+### TtsService（インターフェース）
+
+Android TextToSpeech API を抽象化する。将来 Kokoro-82M / Piper への差し替え口。
+
+- `initialize()` — TTS エンジン初期化（`Application#onCreate` で呼び出す想定）
+- `speak(text: String)` — テキストを音声合成して再生し、完了まで suspend
+- `shutdown()` — TTS エンジン解放
+
+MVP 実装は `AndroidTtsService`（Locale.JAPAN）。
+
 ### PlaybackController
 
 3 サービスを組み合わせた再生制御の中心。
 
 - `onTrackStarted(nextTrack)` — 曲 A 再生開始時に曲 B のトークをバックグラウンド先読み
-- `onTrackEnded(onTtsPlay)` — 曲 A 終了時にバッファ確認 → Spotify 停止 → TTS → Spotify 再開
+- `onTrackEnded()` — 曲 A 終了時にバッファ確認 → Spotify 停止 → TTS 再生 → Spotify 再開
 - `cancel()` — 先読みキャンセル・バッファクリア
 
 ## データフロー
@@ -89,7 +102,7 @@ TalkGeneratorService.generateTalk() → talkBuffer に保持
       ↓
 PlaybackController.onTrackEnded()
       ├─ バッファあり → SpotifyService.pause()
-      │                → TTS 再生（onTtsPlay コールバック）
+      │                → TtsService.speak() [suspend — 再生完了まで待機]
       │                → SpotifyService.resume()
       └─ バッファなし → スキップ（曲 B を即再生）
 ```
@@ -114,9 +127,10 @@ PlaybackController.onTrackEnded()
 
 ```
 AppModule
-├── SpotifyService      → SpotifyServiceStub（SDK 取得後に実装クラスへ差し替え）
-├── TalkGeneratorService → Context を受け取り MediaPipe を初期化
-└── PlaybackController  → SpotifyService + TalkGeneratorService を受け取る
+├── SpotifyService       → SpotifyServiceStub（SDK 取得後に実装クラスへ差し替え）
+├── TalkGeneratorService → Context を受け取り LiteRT-LM を初期化
+├── TtsService           → AndroidTtsService（将来 Kokoro 等へ差し替え）
+└── PlaybackController   → SpotifyService + TalkGeneratorService + TtsService を受け取る
 ```
 
 ## テスト方針
