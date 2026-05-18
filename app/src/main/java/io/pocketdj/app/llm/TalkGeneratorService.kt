@@ -63,12 +63,29 @@ class TalkGeneratorService(private val context: Context) {
     }
 
     private fun buildFallbackTalk(track: TrackInfo): String {
-        val templates = listOf(
+        val basic = listOf(
             "次は、${track.artist} の ${track.title} です。",
             "続いては ${track.artist}、${track.title}。",
-            "お次は ${track.artist} の ${track.title}、${track.album} からお送りします。",
+            "お次は ${track.artist} で ${track.title}。",
+            "次の曲は ${track.artist} の ${track.title}。",
         )
-        return templates.random()
+        val withAlbum = listOf(
+            "お次は ${track.artist} の ${track.title}、アルバム「${track.album}」からお送りします。",
+            "次は ${track.artist}、アルバム「${track.album}」より ${track.title} です。",
+            "${track.artist} のアルバム「${track.album}」から、${track.title}。",
+        )
+        val withPopularity = when {
+            track.popularity >= 70 -> listOf(
+                "人気曲、${track.artist} の ${track.title}。",
+                "みんな大好き ${track.artist}、${track.title}。",
+            )
+            track.popularity in 1..30 -> listOf(
+                "隠れた名曲、${track.artist} の ${track.title}。",
+                "知る人ぞ知る ${track.artist}、${track.title}。",
+            )
+            else -> emptyList()
+        }
+        return (basic + withAlbum + withPopularity).random()
     }
 
     fun close() {
