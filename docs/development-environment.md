@@ -23,6 +23,9 @@
 | targetSdk | 35 |
 | Hilt | 2.58 |
 | Coroutines | 1.11.0 |
+| OkHttp | 4.12.0 |
+| security-crypto | 1.0.0 |
+| androidx.browser (Custom Tabs) | 1.8.0 |
 | LiteRT-LM (litertlm-android) | latest.release |
 
 ## ビルド手順
@@ -47,6 +50,16 @@ sdk.dir=C\:\\Users\\toshio\\AppData\\Local\\Android\\Sdk
 # Spotify Developer Dashboard: https://developer.spotify.com/dashboard
 # spotify.client_id=YOUR_CLIENT_ID_HERE
 ```
+
+## Spotify OAuth 設定
+
+Issue #26 で追加した OAuth 2.0 PKCE 認証には、`local.properties` に `spotify.client_id` が必要。
+
+```properties
+spotify.client_id=YOUR_CLIENT_ID_HERE
+```
+
+加えて Spotify Developer Dashboard で Redirect URI に `pocketdj://callback` を登録すること。
 
 ## 未導入 SDK の準備
 

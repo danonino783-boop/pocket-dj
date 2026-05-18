@@ -9,6 +9,7 @@ import com.spotify.protocol.client.CallResult
 import com.spotify.protocol.types.Track
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.pocketdj.app.BuildConfig
+import io.pocketdj.app.spotify.web.SpotifyWebApiClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -24,6 +25,7 @@ private const val TAG = "SpotifyServiceImpl"
 @Singleton
 class SpotifyServiceImpl @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val webApiClient: SpotifyWebApiClient,
 ) : SpotifyService {
 
     private var appRemote: SpotifyAppRemote? = null
@@ -94,11 +96,7 @@ class SpotifyServiceImpl @Inject constructor(
 
     override suspend fun getCurrentTrack(): TrackInfo? = lastKnownTrack
 
-    /**
-     * App Remote SDK はキュー情報を提供しない。
-     * 実装するには Spotify Web API (/me/player/queue) と OAuth が必要。
-     */
-    override suspend fun getNextTrack(): TrackInfo? = null
+    override suspend fun getNextTrack(): TrackInfo? = webApiClient.getNextTrack()
 
     private suspend fun <T> CallResult<T>.await(): T = suspendCancellableCoroutine { cont ->
         setResultCallback { result ->

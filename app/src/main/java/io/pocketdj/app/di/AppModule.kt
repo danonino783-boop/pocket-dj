@@ -6,16 +6,23 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import io.pocketdj.app.BuildConfig
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.playback.AudioFocusHelper
 import io.pocketdj.app.playback.PlaybackController
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.SpotifyServiceImpl
+import io.pocketdj.app.spotify.auth.SpotifyAuthManager
+import io.pocketdj.app.spotify.auth.SpotifyTokenStore
+import io.pocketdj.app.spotify.auth.TokenStore
+import io.pocketdj.app.spotify.web.SpotifyWebApiClient
 import io.pocketdj.app.tts.AndroidTtsService
 import io.pocketdj.app.tts.TtsService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
 @Module
@@ -24,14 +31,49 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideOkHttpClient(): OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(15, TimeUnit.SECONDS)
+        .build()
+
+    @Provides
+    @Singleton
+    fun provideTokenStore(
+        @ApplicationContext context: Context,
+    ): TokenStore = SpotifyTokenStore(context)
+
+    @Provides
+    @Singleton
+    fun provideSpotifyAuthManager(
+        @ApplicationContext context: Context,
+        tokenStore: TokenStore,
+        httpClient: OkHttpClient,
+    ): SpotifyAuthManager = SpotifyAuthManager(
+        context = context,
+        clientId = BuildConfig.SPOTIFY_CLIENT_ID,
+        redirectUri = BuildConfig.SPOTIFY_REDIRECT_URI,
+        tokenStore = tokenStore,
+        httpClient = httpClient,
+    )
+
+    @Provides
+    @Singleton
+    fun provideSpotifyWebApiClient(
+        httpClient: OkHttpClient,
+        authManager: SpotifyAuthManager,
+    ): SpotifyWebApiClient = SpotifyWebApiClient(httpClient, authManager)  // authManager implements TokenProvider
+
+    @Provides
+    @Singleton
     fun provideSpotifyService(
-        @ApplicationContext context: Context
-    ): SpotifyService = SpotifyServiceImpl(context)
+        @ApplicationContext context: Context,
+        webApiClient: SpotifyWebApiClient,
+    ): SpotifyService = SpotifyServiceImpl(context, webApiClient)
 
     @Provides
     @Singleton
     fun provideTalkGeneratorService(
-        @ApplicationContext context: Context
+        @ApplicationContext context: Context,
     ): TalkGeneratorService = TalkGeneratorService(context)
 
     @Provides
@@ -43,13 +85,13 @@ object AppModule {
     @Provides
     @Singleton
     fun provideTtsService(
-        @ApplicationContext context: Context
+        @ApplicationContext context: Context,
     ): TtsService = AndroidTtsService(context)
 
     @Provides
     @Singleton
     fun provideAudioFocusHelper(
-        @ApplicationContext context: Context
+        @ApplicationContext context: Context,
     ): AudioFocusHelper = AudioFocusHelper(context)
 
     @Provides

@@ -10,11 +10,13 @@ import com.spotify.protocol.types.Artist
 import com.spotify.protocol.types.PlayerState
 import com.spotify.protocol.types.Track
 import com.spotify.protocol.types.ImageUri
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkAll
+import io.pocketdj.app.spotify.web.SpotifyWebApiClient
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -28,13 +30,14 @@ class SpotifyServiceImplTest {
     private val context = mockk<Context>()
     private val appRemote = mockk<SpotifyAppRemote>()
     private val playerApi = mockk<PlayerApi>(relaxed = true)
+    private val webApiClient = mockk<SpotifyWebApiClient>(relaxed = true)
     private lateinit var service: SpotifyServiceImpl
 
     @Before
     fun setUp() {
         mockkStatic(SpotifyAppRemote::class)
         every { appRemote.playerApi } returns playerApi
-        service = SpotifyServiceImpl(context)
+        service = SpotifyServiceImpl(context, webApiClient)
     }
 
     @After
@@ -48,8 +51,11 @@ class SpotifyServiceImplTest {
     }
 
     @Test
-    fun `getNextTrack は常に null を返す`() = runTest {
-        assertNull(service.getNextTrack())
+    fun `getNextTrack は WebApiClient に委譲する`() = runTest {
+        val nextTrack = TrackInfo(title = "Next", artist = "A", album = "B")
+        coEvery { webApiClient.getNextTrack() } returns nextTrack
+
+        assertEquals(nextTrack, service.getNextTrack())
     }
 
     @Test

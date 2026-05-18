@@ -10,19 +10,30 @@
 | LLM 推論 | MediaPipe LLM Inference API |
 | LLM モデル | Gemma 4 E2B |
 | TTS | Android TextToSpeech API（MVP） |
-| Spotify 連携 | Spotify Android SDK（App Remote） |
+| Spotify 連携 | Spotify Android SDK（App Remote）+ Spotify Web API |
+| HTTP クライアント | OkHttp 4.12.0 |
+| トークン保存 | EncryptedSharedPreferences（security-crypto 1.0.0） |
 
 ## レイヤー構成
 
 ```
 app/src/main/java/io/pocketdj/app/
 ├── PocketDjApplication.kt   # @HiltAndroidApp — アプリ起動・LLM/TTS 初期化
-├── MainActivity.kt           # @AndroidEntryPoint — UI エントリポイント
+├── MainActivity.kt           # @AndroidEntryPoint — UI エントリポイント・OAuth 起動判定
 ├── di/
 │   └── AppModule.kt          # Hilt シングルトン定義
 ├── spotify/
-│   ├── SpotifyService.kt     # インターフェース + SpotifyServiceStub
-│   └── SpotifyServiceImpl.kt # Spotify App Remote SDK 実装
+│   ├── SpotifyService.kt         # インターフェース + SpotifyServiceStub
+│   ├── SpotifyServiceImpl.kt     # Spotify App Remote SDK 実装
+│   ├── SpotifyAuthActivity.kt    # OAuth 2.0 PKCE 認証（Custom Tabs 起動 + callback 受信）
+│   ├── auth/
+│   │   ├── TokenProvider.kt      # トークン取得・リフレッシュのインターフェース
+│   │   ├── TokenStore.kt         # トークン永続化のインターフェース
+│   │   ├── SpotifyTokenStore.kt  # EncryptedSharedPreferences 実装
+│   │   ├── SpotifyAuthManager.kt # PKCE フロー実装（TokenProvider 実装）
+│   │   └── PkceHelper.kt         # code_verifier/challenge 生成（SHA-256 + BASE64URL）
+│   └── web/
+│       └── SpotifyWebApiClient.kt # /me/player/queue 呼び出し・401 自動リフレッシュ
 ├── llm/
 │   └── TalkGeneratorService.kt  # LiteRT-LM ラッパー・プロンプト構築
 ├── tts/
@@ -43,7 +54,7 @@ Spotify App Remote SDK を抽象化する。
 - `connect()` / `disconnect()`
 - `pause()` / `resume()`
 - `getCurrentTrack(): TrackInfo?` — 最後に受信した PlayerState から返す
-- `getNextTrack(): TrackInfo?` — App Remote SDK は非対応（常に null）。Web API 連携は将来対応
+- `getNextTrack(): TrackInfo?` — `SpotifyWebApiClient` で `/me/player/queue` を呼び出して返す
 
 `SpotifyServiceImpl` が SDK 実装。テスト・SDK 非接続時は `SpotifyServiceStub`。
 
@@ -104,12 +115,25 @@ TTS 再生前後の AudioFocus 管理。
 ## データフロー
 
 ```
-[MainActivity.onCreate]
-      ↓
+[MainActivity.onResume]
+      ├─ トークン有効 → PlaybackController.start()
+      └─ トークン無効 → SpotifyAuthActivity 起動
+                              ↓ (OAuth 2.0 PKCE)
+                        Custom Tabs → accounts.spotify.com/authorize
+                              ↓ pocketdj://callback?code=XXX
+                        SpotifyAuthManager.exchangeCode() → トークン保存
+                              ↓ finish() → MainActivity.onResume 再実行
+
 PlaybackController.start()
       ↓
 SpotifyService.connect() → trackFlow.collect()
       ↓ トラック変更ごとに
+PlaybackController.onTrackStarted(currentTrack)
+      ↓（バックグラウンド Coroutine）
+SpotifyService.getNextTrack()
+      ↓ SpotifyWebApiClient → GET /me/player/queue（Bearer トークン）
+TalkGeneratorService.generateTalk(nextTrack) → talkBuffer に保持
+
 PlaybackController.onTrackEnded()
       ├─ バッファあり → AudioFocusHelper.requestFocus()
       │               → SpotifyService.pause()
@@ -117,15 +141,7 @@ PlaybackController.onTrackEnded()
       │               → SpotifyService.resume()
       │               → AudioFocusHelper.abandonFocus()  ← finally で保証
       └─ バッファなし or AudioFocus 失敗 → スキップ（次曲を即再生）
-      ↓
-SpotifyService.getNextTrack() が non-null なら onTrackStarted(nextTrack)
-      ↓（バックグラウンド Coroutine）
-TalkGeneratorService.generateTalk() → talkBuffer に保持
 ```
-
-> **SDK 制約**: `SpotifyAppRemote` はキュー情報を提供しないため `getNextTrack()` は常に null。
-> 先読みバッファは常に空となり、MVP では全トーク挿入がスキップされる。
-> Spotify Web API 連携（将来フェーズ）で `getNextTrack()` が実装されると自動的に有効化される。
 
 ## 状態遷移
 
@@ -135,11 +151,15 @@ TalkGeneratorService.generateTalk() → talkBuffer に保持
 [Gemma 4 E2B モデルロード（バックグラウンド）]
 [TTS 初期化]
     ↓
-PlaybackController.start() → Spotify 接続
+[MainActivity.onResume: トークン確認]
+    ├─ 有効 → PlaybackController.start() → Spotify 接続
+    └─ 無効 → SpotifyAuthActivity → ブラウザ OAuth → 完了後 onResume 再実行
     ↓ trackFlow 購読開始
+[曲 A 再生中]
+    ↓ onTrackStarted(A) → getNextTrack() → Web API で曲 B 取得 → talkBuffer に保持
 [曲 B 再生開始]
-    ├─ バッファあり（将来）→ AudioFocus 取得 → Spotify 一時停止 → トーク再生 → 再開
-    └─ バッファなし（MVP）→ スキップ → 曲 B そのまま再生
+    ├─ バッファあり → AudioFocus 取得 → Spotify 一時停止 → 「次はB」再生 → 再開
+    └─ バッファなし → スキップ → 曲 B そのまま再生
 [onDestroy]
     ↓
 PlaybackController.cancel() / TalkGeneratorService.close()
@@ -149,7 +169,11 @@ PlaybackController.cancel() / TalkGeneratorService.close()
 
 ```
 AppModule
-├── SpotifyService       → SpotifyServiceImpl（Spotify App Remote SDK 実装）
+├── OkHttpClient         → タイムアウト設定済みシングルトン
+├── TokenStore           → SpotifyTokenStore（EncryptedSharedPreferences）
+├── SpotifyAuthManager   → TokenProvider 実装（clientId, redirectUri, TokenStore, OkHttpClient）
+├── SpotifyWebApiClient  → OkHttpClient + SpotifyAuthManager（TokenProvider として注入）
+├── SpotifyService       → SpotifyServiceImpl（App Remote SDK + SpotifyWebApiClient）
 ├── TalkGeneratorService → Context を受け取り LiteRT-LM を初期化
 ├── TtsService           → AndroidTtsService（将来 Kokoro 等へ差し替え）
 ├── AudioFocusHelper     → Context を受け取り AudioFocus を管理
@@ -161,6 +185,8 @@ AppModule
 - `PlaybackController` はインターフェース経由で依存しているため mockk で単体テスト可能
 - Android フレームワーク（`android.util.Log` 等）は `testOptions { unitTests { isReturnDefaultValues = true } }` で回避
 - `Dispatchers.Main` は `StandardTestDispatcher` に差し替えてテスト
+- `SpotifyWebApiClient` は `TokenProvider` インターフェースに依存するため `FakeTokenProvider`（plain Kotlin class）でテスト可能（MockK ByteBuddy 問題を回避）
+- `SpotifyWebApiClient` の HTTP テストは `MockWebServer` を使用。`org.json.JSONObject` が unit test で stub になる問題を回避するため `testImplementation("org.json:json")` を追加
 
 ## 将来フェーズ
 

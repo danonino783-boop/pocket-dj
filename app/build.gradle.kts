@@ -29,6 +29,11 @@ android {
             "SPOTIFY_CLIENT_ID",
             "\"${localProps.getProperty("spotify.client_id", "")}\""
         )
+        buildConfigField(
+            "String",
+            "SPOTIFY_REDIRECT_URI",
+            "\"pocketdj://callback\""
+        )
     }
 
     buildTypes {
@@ -86,6 +91,15 @@ dependencies {
     // On-device LLM (LiteRT-LM / Gemma 4)
     implementation(libs.litertlm.android)
 
+    // HTTP client (Spotify Web API)
+    implementation(libs.okhttp)
+
+    // Secure token storage
+    implementation(libs.security.crypto)
+
+    // Custom Tabs (OAuth フロー用)
+    implementation(libs.androidx.browser)
+
     // Spotify App Remote SDK
     // Requires: Issue #15 完了後（app/libs/ に *.aar を配置してから有効化）
     implementation(fileTree(mapOf("dir" to "libs", "include" to listOf("*.aar"))))
@@ -93,5 +107,7 @@ dependencies {
     // Test
     testImplementation(libs.junit)
     testImplementation(libs.mockk)
+    testImplementation(libs.mockwebserver)
+    testImplementation(libs.json)
     testImplementation(libs.coroutines.test)
 }

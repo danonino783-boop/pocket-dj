@@ -59,10 +59,15 @@ class PlaybackController(
         }
     }
 
-    /** 曲Aの再生開始時に曲Bのトークを先読み生成する */
-    fun onTrackStarted(nextTrack: TrackInfo) {
+    /** 曲Aの再生開始時に次曲（B）情報を取得してトークを先読み生成する */
+    fun onTrackStarted(currentTrack: TrackInfo) {
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
+            Log.d(TAG, "次曲取得開始 (再生中: ${currentTrack.title})")
+            val nextTrack = spotifyService.getNextTrack() ?: run {
+                Log.d(TAG, "次曲情報なし: トーク生成スキップ")
+                return@launch
+            }
             Log.d(TAG, "先読み生成開始: ${nextTrack.title}")
             talkBuffer = talkGeneratorService.generateTalk(nextTrack)
             Log.d(TAG, "先読み生成完了: $talkBuffer")
