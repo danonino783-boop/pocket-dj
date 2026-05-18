@@ -96,6 +96,7 @@ class SpotifyServiceImpl @Inject constructor(
                     durationMs = track?.duration ?: 0L,
                     isShuffling = state.playbackOptions.isShuffling,
                     repeatMode = state.playbackOptions.repeatMode,
+                    playlistName = "",
                 )
             )
 
@@ -154,6 +155,10 @@ class SpotifyServiceImpl @Inject constructor(
     override suspend fun getNextTrack(): TrackInfo? = webApiClient.getQueue().firstOrNull()
 
     override suspend fun getQueue(): List<TrackInfo> = webApiClient.getQueue()
+
+    override suspend fun getQueueData(): QueueData = webApiClient.getQueueData()
+
+    override suspend fun getCurrentPlaylistName(): String? = webApiClient.getCurrentPlaylistName()
 
     private suspend fun <T> CallResult<T>.await(): T = suspendCancellableCoroutine { cont ->
         setResultCallback { if (cont.isActive) cont.resume(it) }

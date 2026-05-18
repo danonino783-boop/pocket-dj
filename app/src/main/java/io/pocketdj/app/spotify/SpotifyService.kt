@@ -12,12 +12,19 @@ data class TrackInfo(
     val popularity: Int = 0,
 )
 
+data class QueueData(
+    val currentlyPlayingTitle: String?,
+    val currentlyPlayingArtist: String?,
+    val queue: List<TrackInfo>,
+)
+
 data class SpotifyPlayerState(
     val isPlaying: Boolean,
     val positionMs: Long,
     val durationMs: Long,
     val isShuffling: Boolean,
     val repeatMode: Int,  // 0=Off 1=Context 2=Track
+    val playlistName: String = "",
 )
 
 interface SpotifyService {
@@ -36,6 +43,8 @@ interface SpotifyService {
     suspend fun getCurrentTrack(): TrackInfo?
     suspend fun getNextTrack(): TrackInfo?
     suspend fun getQueue(): List<TrackInfo>
+    suspend fun getQueueData(): QueueData
+    suspend fun getCurrentPlaylistName(): String?
 }
 
 class SpotifyServiceStub : SpotifyService {
@@ -54,4 +63,6 @@ class SpotifyServiceStub : SpotifyService {
     override suspend fun getCurrentTrack(): TrackInfo = TrackInfo("Sample Track", "Sample Artist", "Sample Album")
     override suspend fun getNextTrack(): TrackInfo = TrackInfo("Next Track", "Next Artist", "Next Album")
     override suspend fun getQueue(): List<TrackInfo> = emptyList()
+    override suspend fun getQueueData(): QueueData = QueueData(null, null, emptyList())
+    override suspend fun getCurrentPlaylistName(): String? = null
 }

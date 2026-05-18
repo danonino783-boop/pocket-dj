@@ -1,6 +1,7 @@
 package io.pocketdj.app.spotify.web
 
 import android.util.Log
+import io.pocketdj.app.spotify.QueueData
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.spotify.auth.TokenProvider
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +12,7 @@ import org.json.JSONObject
 
 private const val TAG = "SpotifyWebApiClient"
 private const val DEFAULT_QUEUE_URL = "https://api.spotify.com/v1/me/player/queue"
+private const val PLAYER_URL = "https://api.spotify.com/v1/me/player"
 
 class SpotifyWebApiClient(
     private val httpClient: OkHttpClient,
@@ -18,22 +20,66 @@ class SpotifyWebApiClient(
     private val queueUrl: String = DEFAULT_QUEUE_URL,
 ) {
 
-    /** キュー全体を取得する。取得不可の場合は空リストを返す。 */
-    suspend fun getQueue(): List<TrackInfo> = withContext(Dispatchers.IO) {
-        val token = tokenProvider.getValidAccessToken() ?: run {
-            Log.d(TAG, "アクセストークンなし: キュー取得スキップ")
-            return@withContext emptyList()
-        }
-        fetchQueue(token) ?: run {
-            Log.d(TAG, "キュー取得失敗: リフレッシュ後リトライ")
-            val refreshed = tokenProvider.refreshAccessToken()
-            if (!refreshed) return@withContext emptyList()
-            val newToken = tokenProvider.getValidAccessToken() ?: return@withContext emptyList()
-            fetchQueue(newToken) ?: emptyList()
+    /** 現在再生中コンテキストのプレイリスト名を取得する。取得不可の場合は null を返す。 */
+    suspend fun getCurrentPlaylistName(): String? = withContext(Dispatchers.IO) {
+        val token = tokenProvider.getValidAccessToken() ?: return@withContext null
+        try {
+            val request = Request.Builder()
+                .url(PLAYER_URL)
+                .header("Authorization", "Bearer $token")
+                .build()
+            val response = httpClient.newCall(request).execute()
+            if (!response.isSuccessful) return@withContext null
+            val body = response.body?.string() ?: return@withContext null
+            val root = org.json.JSONObject(body)
+            val context = root.optJSONObject("context") ?: return@withContext null
+            val contextUri = context.optString("uri", "") // e.g. "spotify:playlist:XXXX"
+            if (contextUri.isBlank()) return@withContext null
+            // playlist URI からプレイリスト名を取得
+            val playlistId = contextUri.removePrefix("spotify:playlist:")
+            if (playlistId == contextUri) return@withContext null // playlist でない場合はスキップ
+            fetchPlaylistName(token, playlistId)
+        } catch (e: Exception) {
+            Log.e(TAG, "getCurrentPlaylistName 例外", e)
+            null
         }
     }
 
-    private fun fetchQueue(token: String): List<TrackInfo>? {
+    private fun fetchPlaylistName(token: String, playlistId: String): String? {
+        return try {
+            val request = Request.Builder()
+                .url("https://api.spotify.com/v1/playlists/$playlistId?fields=name")
+                .header("Authorization", "Bearer $token")
+                .build()
+            val response = httpClient.newCall(request).execute()
+            if (!response.isSuccessful) return null
+            val body = response.body?.string() ?: return null
+            org.json.JSONObject(body).optString("name").takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            Log.e(TAG, "fetchPlaylistName 例外", e)
+            null
+        }
+    }
+
+    /** キュー全体を取得する。取得不可の場合は空リストを返す。 */
+    suspend fun getQueue(): List<TrackInfo> = getQueueData().queue
+
+    /** currently_playing を含むキューデータを取得する。 */
+    suspend fun getQueueData(): QueueData = withContext(Dispatchers.IO) {
+        val token = tokenProvider.getValidAccessToken() ?: run {
+            Log.d(TAG, "アクセストークンなし: キュー取得スキップ")
+            return@withContext QueueData(null, null, emptyList())
+        }
+        fetchQueueData(token) ?: run {
+            Log.d(TAG, "キュー取得失敗: リフレッシュ後リトライ")
+            val refreshed = tokenProvider.refreshAccessToken()
+            if (!refreshed) return@withContext QueueData(null, null, emptyList())
+            val newToken = tokenProvider.getValidAccessToken() ?: return@withContext QueueData(null, null, emptyList())
+            fetchQueueData(newToken) ?: QueueData(null, null, emptyList())
+        }
+    }
+
+    private fun fetchQueueData(token: String): QueueData? {
         return try {
             val request = Request.Builder()
                 .url(queueUrl)
@@ -44,23 +90,28 @@ class SpotifyWebApiClient(
             val body = response.body?.string()
             if (!response.isSuccessful || body == null) {
                 Log.w(TAG, "キュー取得失敗: HTTP ${response.code}")
-                return emptyList()
+                return QueueData(null, null, emptyList())
             }
-            parseQueue(body)
+            parseQueueData(body)
         } catch (e: Exception) {
             Log.e(TAG, "キュー取得例外", e)
-            emptyList()
+            QueueData(null, null, emptyList())
         }
     }
 
-    private fun parseQueue(json: String): List<TrackInfo> {
+    private fun parseQueueData(json: String): QueueData {
         return try {
             val root = JSONObject(json)
-            val queue = root.optJSONArray("queue") ?: return emptyList()
-            buildList {
-                for (i in 0 until queue.length()) {
+            val currentlyPlaying = root.optJSONObject("currently_playing")
+            val currentTitle = currentlyPlaying?.optString("name")?.takeIf { it.isNotBlank() }
+            val currentArtist = currentlyPlaying?.optJSONArray("artists")
+                ?.let { if (it.length() > 0) it.getJSONObject(0).optString("name") else null }
+                ?.takeIf { it.isNotBlank() }
+            val queueArray = root.optJSONArray("queue") ?: return QueueData(currentTitle, currentArtist, emptyList())
+            val tracks = buildList {
+                for (i in 0 until queueArray.length()) {
                     try {
-                        val track = queue.getJSONObject(i)
+                        val track = queueArray.getJSONObject(i)
                         val title = track.getString("name")
                         val artists = track.getJSONArray("artists")
                         val artist = if (artists.length() > 0) artists.getJSONObject(0).getString("name") else ""
@@ -70,9 +121,10 @@ class SpotifyWebApiClient(
                     } catch (_: Exception) { /* 個別トラック解析失敗はスキップ */ }
                 }
             }
+            QueueData(currentTitle, currentArtist, tracks)
         } catch (e: Exception) {
             Log.e(TAG, "キューJSON解析エラー", e)
-            emptyList()
+            QueueData(null, null, emptyList())
         }
     }
 }
