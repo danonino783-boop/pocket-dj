@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import io.pocketdj.app.spotify.TrackInfo
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 
 private const val TAG = "TalkGeneratorService"
@@ -11,8 +14,14 @@ private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
 
 class TalkGeneratorService(private val context: Context) {
 
+    private val _isReadyFlow = MutableStateFlow(false)
+    val isReadyFlow: StateFlow<Boolean> = _isReadyFlow.asStateFlow()
+
     var isReady: Boolean = false
-        private set
+        private set(value) {
+            field = value
+            _isReadyFlow.value = value
+        }
 
     private var engine: com.google.ai.edge.litertlm.Engine? = null
     private var conversation: com.google.ai.edge.litertlm.Conversation? = null
