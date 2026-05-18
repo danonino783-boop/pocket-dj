@@ -44,10 +44,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (tokenStore.isAccessTokenValid()) {
-            playbackController.start()
-        }
-        // トークン無効時は Compose の Disconnected 画面が CTA を表示する
+        // App Remote SDK は独自に認証を管理するため常に start() を呼ぶ
+        playbackController.start()
     }
 
     override fun onDestroy() {

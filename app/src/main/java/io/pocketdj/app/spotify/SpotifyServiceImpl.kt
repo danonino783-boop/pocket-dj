@@ -15,7 +15,9 @@ import io.pocketdj.app.spotify.web.SpotifyWebApiClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -30,21 +32,31 @@ class SpotifyServiceImpl @Inject constructor(
     private val webApiClient: SpotifyWebApiClient,
 ) : SpotifyService {
 
-    private var appRemote: SpotifyAppRemote? = null
+    // 複数スレッドから参照されるため Volatile で可視性を保証する
+    @Volatile private var appRemote: SpotifyAppRemote? = null
 
-    private val _trackFlow = MutableSharedFlow<TrackInfo>(replay = 1)
+    // extraBufferCapacity でコールバックスレッドからの tryEmit がコレクター遅延時にも成功するようにする
+    private val _trackFlow = MutableSharedFlow<TrackInfo>(replay = 1, extraBufferCapacity = 16)
     override val trackFlow: Flow<TrackInfo> = _trackFlow.asSharedFlow()
 
-    private val _playerStateFlow = MutableSharedFlow<SpotifyPlayerState>(replay = 1)
+    private val _playerStateFlow = MutableSharedFlow<SpotifyPlayerState>(replay = 1, extraBufferCapacity = 64)
     override val playerStateFlow: Flow<SpotifyPlayerState> = _playerStateFlow.asSharedFlow()
 
-    private val _albumArtFlow = MutableSharedFlow<Bitmap>(replay = 1)
+    private val _albumArtFlow = MutableSharedFlow<Bitmap>(replay = 1, extraBufferCapacity = 8)
     override val albumArtFlow: Flow<Bitmap> = _albumArtFlow.asSharedFlow()
 
     private var lastKnownTrack: TrackInfo? = null
     private var lastTrackUri: String? = null
 
-    override suspend fun connect() = withTimeout(30_000) {
+    override suspend fun connect() {
+        if (appRemote?.isConnected == true) {
+            Log.d(TAG, "既に接続済み: connect() スキップ")
+            return
+        }
+        connectInternal()
+    }
+
+    private suspend fun connectInternal() = withTimeout(30_000) {
         suspendCancellableCoroutine { cont ->
             Log.d(TAG, "SpotifyAppRemote.connect() 呼び出し (clientId=${BuildConfig.SPOTIFY_CLIENT_ID.take(8)}...)")
             val params = ConnectionParams.Builder(BuildConfig.SPOTIFY_CLIENT_ID)
@@ -107,37 +119,41 @@ class SpotifyServiceImpl @Inject constructor(
         lastTrackUri = null
     }
 
+    // Spotify App Remote の playerApi 呼び出しは Binder IPC を含むため
+    // Dispatchers.IO で実行してメインスレッドをブロックしない
     override suspend fun pause() {
-        appRemote?.playerApi?.pause()?.await()
+        withContext(Dispatchers.IO) { appRemote?.playerApi?.pause()?.await() }
     }
 
     override suspend fun resume() {
-        appRemote?.playerApi?.resume()?.await()
+        withContext(Dispatchers.IO) { appRemote?.playerApi?.resume()?.await() }
     }
 
     override suspend fun skipNext() {
-        appRemote?.playerApi?.skipNext()?.await()
+        withContext(Dispatchers.IO) { appRemote?.playerApi?.skipNext()?.await() }
     }
 
     override suspend fun skipPrevious() {
-        appRemote?.playerApi?.skipPrevious()?.await()
+        withContext(Dispatchers.IO) { appRemote?.playerApi?.skipPrevious()?.await() }
     }
 
     override suspend fun setShuffle(enabled: Boolean) {
-        appRemote?.playerApi?.setShuffle(enabled)?.await()
+        withContext(Dispatchers.IO) { appRemote?.playerApi?.setShuffle(enabled)?.await() }
     }
 
     override suspend fun setRepeat(mode: Int) {
-        appRemote?.playerApi?.setRepeat(mode)?.await()
+        withContext(Dispatchers.IO) { appRemote?.playerApi?.setRepeat(mode)?.await() }
     }
 
     override suspend fun seekTo(positionMs: Long) {
-        appRemote?.playerApi?.seekTo(positionMs)?.await()
+        withContext(Dispatchers.IO) { appRemote?.playerApi?.seekTo(positionMs)?.await() }
     }
 
     override suspend fun getCurrentTrack(): TrackInfo? = lastKnownTrack
 
-    override suspend fun getNextTrack(): TrackInfo? = webApiClient.getNextTrack()
+    override suspend fun getNextTrack(): TrackInfo? = webApiClient.getQueue().firstOrNull()
+
+    override suspend fun getQueue(): List<TrackInfo> = webApiClient.getQueue()
 
     private suspend fun <T> CallResult<T>.await(): T = suspendCancellableCoroutine { cont ->
         setResultCallback { if (cont.isActive) cont.resume(it) }

@@ -35,6 +35,7 @@ interface SpotifyService {
     suspend fun seekTo(positionMs: Long)
     suspend fun getCurrentTrack(): TrackInfo?
     suspend fun getNextTrack(): TrackInfo?
+    suspend fun getQueue(): List<TrackInfo>
 }
 
 class SpotifyServiceStub : SpotifyService {
@@ -52,4 +53,5 @@ class SpotifyServiceStub : SpotifyService {
     override suspend fun seekTo(positionMs: Long) = Unit
     override suspend fun getCurrentTrack(): TrackInfo = TrackInfo("Sample Track", "Sample Artist", "Sample Album")
     override suspend fun getNextTrack(): TrackInfo = TrackInfo("Next Track", "Next Artist", "Next Album")
+    override suspend fun getQueue(): List<TrackInfo> = emptyList()
 }

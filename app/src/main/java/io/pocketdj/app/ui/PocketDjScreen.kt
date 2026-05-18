@@ -12,7 +12,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -406,20 +406,27 @@ private fun NowPlayingSection(
             }
         }
         Spacer(Modifier.height(14.dp))
-        // シーク可能プログレスバー
+        // シーク可能プログレスバー（tap と drag を1つの pointerInput で処理して競合を避ける）
         Canvas(
             Modifier
                 .fillMaxWidth()
                 .height(20.dp)
                 .pointerInput(playback.durationMs) {
+                    detectDragGestures(
+                        onDragStart = { offset ->
+                            val ratio = (offset.x / size.width).coerceIn(0f, 1f)
+                            onSeekTo((ratio * playback.durationMs).toLong())
+                        },
+                        onDrag = { change, _ ->
+                            change.consume()
+                            val ratio = (change.position.x / size.width).coerceIn(0f, 1f)
+                            onSeekTo((ratio * playback.durationMs).toLong())
+                        }
+                    )
+                }
+                .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         val ratio = (offset.x / size.width).coerceIn(0f, 1f)
-                        onSeekTo((ratio * playback.durationMs).toLong())
-                    }
-                }
-                .pointerInput(playback.durationMs) {
-                    detectHorizontalDragGestures { change, _ ->
-                        val ratio = (change.position.x / size.width).coerceIn(0f, 1f)
                         onSeekTo((ratio * playback.durationMs).toLong())
                     }
                 }

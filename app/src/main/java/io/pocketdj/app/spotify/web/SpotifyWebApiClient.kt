@@ -18,23 +18,22 @@ class SpotifyWebApiClient(
     private val queueUrl: String = DEFAULT_QUEUE_URL,
 ) {
 
-    /** キュー先頭（次の曲）を取得する。取得不可の場合は null を返す。 */
-    suspend fun getNextTrack(): TrackInfo? = withContext(Dispatchers.IO) {
+    /** キュー全体を取得する。取得不可の場合は空リストを返す。 */
+    suspend fun getQueue(): List<TrackInfo> = withContext(Dispatchers.IO) {
         val token = tokenProvider.getValidAccessToken() ?: run {
-            Log.d(TAG, "アクセストークンなし: 次曲取得スキップ")
-            return@withContext null
+            Log.d(TAG, "アクセストークンなし: キュー取得スキップ")
+            return@withContext emptyList()
         }
         fetchQueue(token) ?: run {
-            // 401 の場合はリフレッシュしてリトライ
-            Log.d(TAG, "次曲取得失敗: リフレッシュ後リトライ")
+            Log.d(TAG, "キュー取得失敗: リフレッシュ後リトライ")
             val refreshed = tokenProvider.refreshAccessToken()
-            if (!refreshed) return@withContext null
-            val newToken = tokenProvider.getValidAccessToken() ?: return@withContext null
-            fetchQueue(newToken)
+            if (!refreshed) return@withContext emptyList()
+            val newToken = tokenProvider.getValidAccessToken() ?: return@withContext emptyList()
+            fetchQueue(newToken) ?: emptyList()
         }
     }
 
-    private fun fetchQueue(token: String): TrackInfo? {
+    private fun fetchQueue(token: String): List<TrackInfo>? {
         return try {
             val request = Request.Builder()
                 .url(queueUrl)
@@ -45,30 +44,35 @@ class SpotifyWebApiClient(
             val body = response.body?.string()
             if (!response.isSuccessful || body == null) {
                 Log.w(TAG, "キュー取得失敗: HTTP ${response.code}")
-                return null
+                return emptyList()
             }
-            parseNextTrack(body)
+            parseQueue(body)
         } catch (e: Exception) {
             Log.e(TAG, "キュー取得例外", e)
-            null
+            emptyList()
         }
     }
 
-    private fun parseNextTrack(json: String): TrackInfo? {
+    private fun parseQueue(json: String): List<TrackInfo> {
         return try {
             val root = JSONObject(json)
-            val queue = root.optJSONArray("queue") ?: return null
-            if (queue.length() == 0) return null
-            val track = queue.getJSONObject(0)
-            val title = track.getString("name")
-            val artists = track.getJSONArray("artists")
-            val artist = if (artists.length() > 0) artists.getJSONObject(0).getString("name") else ""
-            val album = track.getJSONObject("album").getString("name")
-            val popularity = track.optInt("popularity", 0)
-            TrackInfo(title = title, artist = artist, album = album, popularity = popularity)
+            val queue = root.optJSONArray("queue") ?: return emptyList()
+            buildList {
+                for (i in 0 until queue.length()) {
+                    try {
+                        val track = queue.getJSONObject(i)
+                        val title = track.getString("name")
+                        val artists = track.getJSONArray("artists")
+                        val artist = if (artists.length() > 0) artists.getJSONObject(0).getString("name") else ""
+                        val album = track.getJSONObject("album").getString("name")
+                        val popularity = track.optInt("popularity", 0)
+                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity))
+                    } catch (_: Exception) { /* 個別トラック解析失敗はスキップ */ }
+                }
+            }
         } catch (e: Exception) {
             Log.e(TAG, "キューJSON解析エラー", e)
-            null
+            emptyList()
         }
     }
 }

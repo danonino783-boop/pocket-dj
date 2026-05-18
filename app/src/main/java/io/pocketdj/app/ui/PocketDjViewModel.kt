@@ -7,7 +7,6 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.pocketdj.app.playback.PlaybackController
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
-import io.pocketdj.app.spotify.auth.TokenStore
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -19,7 +18,6 @@ import javax.inject.Inject
 class PocketDjViewModel @Inject constructor(
     private val spotifyService: SpotifyService,
     private val playbackController: PlaybackController,
-    private val tokenStore: TokenStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<ScreenState>(buildSampleConnectedState())
@@ -30,10 +28,9 @@ class PocketDjViewModel @Inject constructor(
     }
 
     private fun initState() {
-        if (tokenStore.isAccessTokenValid()) {
-            observeTracks()
-        }
-        // トークン無効でもサンプルデータで Connected 画面を表示する
+        // App Remote SDK は独自に認証を管理するため常に購読開始する
+        // Web API トークン (TokenStore) は getNextTrack() 専用で、無効でも再生制御は動作する
+        observeTracks()
     }
 
     private fun observeTracks() {
@@ -60,11 +57,18 @@ class PocketDjViewModel @Inject constructor(
             launch {
                 playbackController.talkFlow.collect { (nextTrack, talkText) ->
                     val s = _state.value as? ScreenState.Generating ?: return@collect
+                    // Web API 認証済みの場合はキュー全体を取得してリアルな次曲リストを構築する
+                    val queueTail = if (nextTrack != null) {
+                        try { spotifyService.getQueue().drop(1).take(3) } catch (_: Exception) { emptyList() }
+                    } else emptyList()
+                    val nextList = buildList {
+                        if (nextTrack != null) add(nextTrack.toUiModel().copy(hasDjBadge = true))
+                        addAll(queueTail.map { it.toUiModel() })
+                    }
                     _state.value = ScreenState.Connected(
                         current = s.current,
                         previous = s.previous,
-                        next = listOf(nextTrack.toUiModel().copy(hasDjBadge = true)) +
-                            sampleNextTracks().drop(1),
+                        next = nextList,
                         playlistName = s.playlistName,
                         djIntro = DjIntroState(shortText = talkText, longText = talkText),
                         lengthPref = LengthPref.Short,
@@ -135,16 +139,26 @@ class PocketDjViewModel @Inject constructor(
                 is ScreenState.Generating -> s.playback
                 else -> return@launch
             }
-            if (playback.isPlaying) spotifyService.pause() else spotifyService.resume()
+            try {
+                if (playback.isPlaying) spotifyService.pause() else spotifyService.resume()
+            } catch (e: Exception) {
+                android.util.Log.w("PocketDjViewModel", "onPlayPause failed", e)
+            }
         }
     }
 
     fun onSkipNext() {
-        viewModelScope.launch { spotifyService.skipNext() }
+        viewModelScope.launch {
+            try { spotifyService.skipNext() }
+            catch (e: Exception) { android.util.Log.w("PocketDjViewModel", "skipNext failed", e) }
+        }
     }
 
     fun onSkipPrevious() {
-        viewModelScope.launch { spotifyService.skipPrevious() }
+        viewModelScope.launch {
+            try { spotifyService.skipPrevious() }
+            catch (e: Exception) { android.util.Log.w("PocketDjViewModel", "skipPrevious failed", e) }
+        }
     }
 
     fun onToggleShuffle() {
@@ -154,7 +168,8 @@ class PocketDjViewModel @Inject constructor(
                 is ScreenState.Generating -> s.playback.shuffle
                 else -> return@launch
             }
-            spotifyService.setShuffle(!shuffle)
+            try { spotifyService.setShuffle(!shuffle) }
+            catch (e: Exception) { android.util.Log.w("PocketDjViewModel", "setShuffle failed", e) }
         }
     }
 
@@ -170,12 +185,16 @@ class PocketDjViewModel @Inject constructor(
                 RepeatMode.Context -> 2
                 RepeatMode.Track -> 0
             }
-            spotifyService.setRepeat(next)
+            try { spotifyService.setRepeat(next) }
+            catch (e: Exception) { android.util.Log.w("PocketDjViewModel", "setRepeat failed", e) }
         }
     }
 
     fun onSeekTo(positionMs: Long) {
-        viewModelScope.launch { spotifyService.seekTo(positionMs) }
+        viewModelScope.launch {
+            try { spotifyService.seekTo(positionMs) }
+            catch (e: Exception) { android.util.Log.w("PocketDjViewModel", "seekTo failed", e) }
+        }
     }
 
     fun onConnectSpotify() {

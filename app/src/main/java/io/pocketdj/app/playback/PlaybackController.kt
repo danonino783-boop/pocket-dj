@@ -32,8 +32,9 @@ class PlaybackController(
     private var prefetchJob: Job? = null
     private var pipelineJob: Job? = null
 
-    private val _talkFlow = MutableSharedFlow<Pair<TrackInfo, String>>(replay = 0)
-    val talkFlow: SharedFlow<Pair<TrackInfo, String>> = _talkFlow.asSharedFlow()
+    // nextTrack は null の場合あり（Web API 未認証時）。その場合も emit して Generating 状態を解除する
+    private val _talkFlow = MutableSharedFlow<Pair<TrackInfo?, String>>(replay = 0, extraBufferCapacity = 4)
+    val talkFlow: SharedFlow<Pair<TrackInfo?, String>> = _talkFlow.asSharedFlow()
 
     /**
      * Spotify接続・trackFlow購読を開始し、パイプラインを起動する。
@@ -54,11 +55,13 @@ class PlaybackController(
                     }
                 } catch (e: TimeoutCancellationException) {
                     Log.w(TAG, "Spotify接続タイムアウト: 5秒後にリトライ")
+                    spotifyService.disconnect()
                     delay(5_000)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
                     Log.e(TAG, "パイプラインエラー: 5秒後にリトライ", e)
+                    spotifyService.disconnect()
                     delay(5_000)
                 }
             }
@@ -70,12 +73,12 @@ class PlaybackController(
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
             Log.d(TAG, "次曲取得開始 (再生中: ${currentTrack.title})")
-            val nextTrack = spotifyService.getNextTrack() ?: run {
-                Log.d(TAG, "次曲情報なし: トーク生成スキップ")
-                return@launch
-            }
-            Log.d(TAG, "先読み生成開始: ${nextTrack.title}")
-            val talk = talkGeneratorService.generateTalk(nextTrack)
+            val nextTrack = spotifyService.getNextTrack()
+            if (nextTrack == null) Log.d(TAG, "次曲情報なし (Web API 未認証?): フォールバック紹介を使用")
+            // nextTrack が null でも generateTalk して talkFlow を emit し Generating 状態を解除する
+            val trackForTalk = nextTrack ?: currentTrack
+            Log.d(TAG, "先読み生成開始: ${trackForTalk.title}")
+            val talk = talkGeneratorService.generateTalk(trackForTalk)
             talkBuffer = talk
             Log.d(TAG, "先読み生成完了: $talk")
             _talkFlow.emit(nextTrack to talk)
