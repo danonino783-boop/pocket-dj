@@ -45,7 +45,6 @@ sealed interface ScreenState {
         val djIntro: DjIntroState,
         val lengthPref: LengthPref,
         val playback: PlaybackState,
-        val liked: Boolean = false,
     ) : ScreenState
 
     data class Generating(

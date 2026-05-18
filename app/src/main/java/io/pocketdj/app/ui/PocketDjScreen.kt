@@ -32,18 +32,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Repeat
-import androidx.compose.material.icons.filled.RepeatOne
-import androidx.compose.material.icons.filled.Shuffle
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -51,7 +45,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -117,12 +113,9 @@ fun PocketDjScreen(
             onNavigateBack = onNavigateBack,
             onOpenSpotify = onOpenSpotify,
             onEditPlaylist = onEditPlaylist,
-            onLike = viewModel::toggleLike,
             onPlayPause = viewModel::onPlayPause,
             onSkipNext = viewModel::onSkipNext,
             onSkipPrevious = viewModel::onSkipPrevious,
-            onToggleShuffle = viewModel::onToggleShuffle,
-            onCycleRepeat = viewModel::onCycleRepeat,
             onSeekTo = viewModel::onSeekTo,
             onLengthPref = viewModel::setLengthPref,
         )
@@ -134,8 +127,6 @@ fun PocketDjScreen(
             onPlayPause = viewModel::onPlayPause,
             onSkipNext = viewModel::onSkipNext,
             onSkipPrevious = viewModel::onSkipPrevious,
-            onToggleShuffle = viewModel::onToggleShuffle,
-            onCycleRepeat = viewModel::onCycleRepeat,
             onSeekTo = viewModel::onSeekTo,
         )
     }
@@ -149,12 +140,9 @@ private fun ConnectedScreen(
     onNavigateBack: () -> Unit,
     onOpenSpotify: () -> Unit,
     onEditPlaylist: () -> Unit,
-    onLike: () -> Unit,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onLengthPref: (LengthPref) -> Unit,
 ) {
@@ -169,11 +157,11 @@ private fun ConnectedScreen(
                 .verticalScroll(rememberScrollState())
         ) {
             DjHeader(state.playlistName, onNavigateBack, onOpenSpotify)
-            NowPlayingSection(state.current, state.playback, state.liked, onLike, onSeekTo)
+            NowPlayingSection(state.current, state.playback, onSeekTo)
             DjIntroCard(state.djIntro, state.next.firstOrNull(), state.lengthPref, onLengthPref)
-            QueueSection(state.previous, state.next, onEditPlaylist)
+            QueueSection(state.next, onEditPlaylist)
         }
-        PlaybackBar(state.playback, onPlayPause, onSkipNext, onSkipPrevious, onToggleShuffle, onCycleRepeat)
+        PlaybackBar(state.playback, onPlayPause, onSkipNext, onSkipPrevious)
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -289,18 +277,16 @@ private fun GeneratingScreen(
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
     onSeekTo: (Long) -> Unit,
 ) {
     Column(Modifier.fillMaxSize().glowBackground()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             DjHeader(state.playlistName, onNavigateBack, onOpenSpotify)
-            NowPlayingSection(state.current, state.playback, liked = false, onLike = {}, onSeekTo = onSeekTo)
+            NowPlayingSection(state.current, state.playback, onSeekTo)
             GeneratingDjCard(state.next.firstOrNull())
-            QueueSection(state.previous, state.next, onEditPlaylist)
+            QueueSection(state.next, onEditPlaylist)
         }
-        PlaybackBar(state.playback, onPlayPause, onSkipNext, onSkipPrevious, onToggleShuffle, onCycleRepeat)
+        PlaybackBar(state.playback, onPlayPause, onSkipNext, onSkipPrevious)
         Spacer(Modifier.height(24.dp))
     }
 }
@@ -367,11 +353,11 @@ private fun SpotifyPill(onClick: () -> Unit) {
 private fun NowPlayingSection(
     track: TrackUiModel,
     playback: PlaybackState,
-    liked: Boolean,
-    onLike: () -> Unit,
     onSeekTo: (Long) -> Unit,
 ) {
     val pct = if (playback.durationMs > 0) playback.positionMs.toFloat() / playback.durationMs else 0f
+    var draggingRatio by remember { mutableStateOf<Float?>(null) }
+    val displayPct = draggingRatio ?: pct
     Column(Modifier.padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             // アルバムアート（実画像あれば表示、なければプレースホルダー）
@@ -400,10 +386,6 @@ private fun NowPlayingSection(
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 2.dp))
             }
-            IconButton(onClick = onLike, modifier = Modifier.size(40.dp)) {
-                if (liked) Icon(Icons.Filled.Favorite, null, tint = DjBrand, modifier = Modifier.size(22.dp))
-                else Icon(Icons.Outlined.FavoriteBorder, null, tint = DjTextDim, modifier = Modifier.size(22.dp))
-            }
         }
         Spacer(Modifier.height(14.dp))
         // シーク可能プログレスバー（tap と drag を1つの pointerInput で処理して競合を避ける）
@@ -414,13 +396,18 @@ private fun NowPlayingSection(
                 .pointerInput(playback.durationMs) {
                     detectDragGestures(
                         onDragStart = { offset ->
-                            val ratio = (offset.x / size.width).coerceIn(0f, 1f)
-                            onSeekTo((ratio * playback.durationMs).toLong())
+                            draggingRatio = (offset.x / size.width).coerceIn(0f, 1f)
                         },
                         onDrag = { change, _ ->
                             change.consume()
-                            val ratio = (change.position.x / size.width).coerceIn(0f, 1f)
-                            onSeekTo((ratio * playback.durationMs).toLong())
+                            draggingRatio = (change.position.x / size.width).coerceIn(0f, 1f)
+                        },
+                        onDragEnd = {
+                            draggingRatio?.let { onSeekTo((it * playback.durationMs).toLong()) }
+                            draggingRatio = null
+                        },
+                        onDragCancel = {
+                            draggingRatio = null
                         }
                     )
                 }
@@ -433,8 +420,8 @@ private fun NowPlayingSection(
         ) {
             val h = 3.dp.toPx(); val cy = size.height / 2
             drawRoundRect(ProgressTrack, Offset(0f, cy - h / 2), Size(size.width, h), CornerRadius(h))
-            if (pct > 0) drawRoundRect(DjText, Offset(0f, cy - h / 2), Size(size.width * pct, h), CornerRadius(h))
-            drawCircle(DjText, 5.dp.toPx(), Offset(size.width * pct, cy))
+            if (displayPct > 0) drawRoundRect(DjText, Offset(0f, cy - h / 2), Size(size.width * displayPct, h), CornerRadius(h))
+            drawCircle(DjText, 5.dp.toPx(), Offset(size.width * displayPct, cy))
         }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(fmtMs(playback.positionMs), color = DjTextDim, fontSize = 11.sp)
@@ -575,12 +562,8 @@ private fun CardFooter(track: TrackUiModel, durationSec: Int, generating: Boolea
 // ── Queue ─────────────────────────────────────────────────────────
 
 @Composable
-private fun QueueSection(previous: List<TrackUiModel>, next: List<TrackUiModel>, onEditPlaylist: () -> Unit) {
+private fun QueueSection(next: List<TrackUiModel>, onEditPlaylist: () -> Unit) {
     Column(Modifier.padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 12.dp)) {
-        if (previous.isNotEmpty()) {
-            QueueHeader("再生履歴")
-            previous.forEach { QueueRow(it, dim = true) }
-        }
         QueueHeader(
             label = "次に再生",
             sub = "Late Night Lofi から",
@@ -644,9 +627,6 @@ private fun QueueRow(track: TrackUiModel, dim: Boolean = false, hasDjBadge: Bool
             Text(track.artist, color = DjTextDim, fontSize = 12.sp,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
         }
-        IconButton(onClick = {}, modifier = Modifier.size(32.dp)) {
-            Icon(Icons.Default.DragIndicator, null, tint = DjTextMute, modifier = Modifier.size(18.dp))
-        }
     }
 }
 
@@ -658,8 +638,6 @@ private fun PlaybackBar(
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit = {},
     onSkipPrevious: () -> Unit = {},
-    onToggleShuffle: () -> Unit = {},
-    onCycleRepeat: () -> Unit = {},
     enabled: Boolean = true,
 ) {
     Row(
@@ -673,11 +651,6 @@ private fun PlaybackBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        IconButton(onClick = onToggleShuffle, enabled = enabled, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Default.Shuffle, null,
-                tint = if (playback.shuffle) DjBrand2 else DjTextDim,
-                modifier = Modifier.size(20.dp))
-        }
         IconButton(onClick = onSkipPrevious, enabled = enabled, modifier = Modifier.size(40.dp)) {
             Icon(Icons.Default.SkipPrevious, null, tint = DjText, modifier = Modifier.size(26.dp))
         }
@@ -695,12 +668,6 @@ private fun PlaybackBar(
         }
         IconButton(onClick = onSkipNext, enabled = enabled, modifier = Modifier.size(40.dp)) {
             Icon(Icons.Default.SkipNext, null, tint = DjText, modifier = Modifier.size(26.dp))
-        }
-        IconButton(onClick = onCycleRepeat, enabled = enabled, modifier = Modifier.size(40.dp)) {
-            val repeatIcon = if (playback.repeat == RepeatMode.Track) Icons.Default.RepeatOne else Icons.Default.Repeat
-            Icon(repeatIcon, null,
-                tint = if (playback.repeat != RepeatMode.Off) DjBrand2 else DjTextDim,
-                modifier = Modifier.size(20.dp))
         }
     }
 }

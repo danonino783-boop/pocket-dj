@@ -8,6 +8,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -53,33 +54,34 @@ class SpotifyWebApiClientTest {
         fakeTokenProvider.accessToken = "test_token"
         mockWebServer.enqueue(MockResponse().setBody(queueJson).setResponseCode(200))
 
-        val result = client.getNextTrack()
+        val result = client.getQueueData()
 
-        assertEquals("Next Track", result?.title)
-        assertEquals("Next Artist", result?.artist)
-        assertEquals("Next Album", result?.album)
-        assertEquals(70, result?.popularity)
+        assertEquals("Next Track", result.queue.firstOrNull()?.title)
+        assertEquals("Next Artist", result.queue.firstOrNull()?.artist)
+        assertEquals("Next Album", result.queue.firstOrNull()?.album)
+        assertEquals(70, result.queue.firstOrNull()?.popularity)
     }
 
     @Test
-    fun `アクセストークンがnullの場合はnullを返す`() = runBlocking {
+    fun `アクセストークンがnullの場合は空キューを返す`() = runBlocking {
         fakeTokenProvider.accessToken = null
 
-        val result = client.getNextTrack()
+        val result = client.getQueueData()
 
-        assertNull(result)
+        assertNull(result.currentlyPlayingTitle)
+        assertTrue(result.queue.isEmpty())
         assertEquals(0, mockWebServer.requestCount)
     }
 
     @Test
-    fun `キューが空の場合はnullを返す`() = runBlocking {
+    fun `キューが空の場合は空リストを返す`() = runBlocking {
         val emptyQueue = """{"currently_playing": null, "queue": []}"""
         fakeTokenProvider.accessToken = "test_token"
         mockWebServer.enqueue(MockResponse().setBody(emptyQueue).setResponseCode(200))
 
-        val result = client.getNextTrack()
+        val result = client.getQueueData()
 
-        assertNull(result)
+        assertTrue(result.queue.isEmpty())
     }
 
     @Test
@@ -89,22 +91,23 @@ class SpotifyWebApiClientTest {
         mockWebServer.enqueue(MockResponse().setResponseCode(401))
         mockWebServer.enqueue(MockResponse().setBody(queueJson).setResponseCode(200))
 
-        val result = client.getNextTrack()
+        val result = client.getQueueData()
 
-        assertEquals("Next Track", result?.title)
+        assertEquals("Next Track", result.queue.firstOrNull()?.title)
         assertEquals(2, mockWebServer.requestCount)
         assertEquals(1, fakeTokenProvider.refreshCallCount)
     }
 
     @Test
-    fun `401後リフレッシュ失敗の場合はnullを返す`() = runBlocking {
+    fun `401後リフレッシュ失敗の場合は空キューを返す`() = runBlocking {
         fakeTokenProvider.accessToken = "old_token"
         fakeTokenProvider.refreshResult = false
         mockWebServer.enqueue(MockResponse().setResponseCode(401))
 
-        val result = client.getNextTrack()
+        val result = client.getQueueData()
 
-        assertNull(result)
+        assertNull(result.currentlyPlayingTitle)
+        assertTrue(result.queue.isEmpty())
     }
 }
 

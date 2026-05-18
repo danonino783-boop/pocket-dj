@@ -18,13 +18,14 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
+private const val PAUSE_SETTLE_MS = 400L
+
 private const val TAG = "PlaybackController"
 
 class PlaybackController(
     private val spotifyService: SpotifyService,
     private val talkGeneratorService: TalkGeneratorService,
     private val ttsService: TtsService,
-    private val audioFocusHelper: AudioFocusHelper,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -87,8 +88,8 @@ class PlaybackController(
 
     /**
      * 曲A終了時に呼ばれる。
-     * バッファ済みトークがあればAudioFocus取得→Spotify一時停止→TTS再生→Spotify再開する。
-     * バッファがないか AudioFocus 取得失敗の場合はスキップ。
+     * バッファ済みトークがあれば Spotify を明示的に一時停止→TTS再生→Spotify再開する。
+     * AudioFocus は使わない（スリープ中は App Remote 経由の直接操作の方が確実）。
      */
     suspend fun onTrackEnded() {
         val talk = talkBuffer
@@ -99,17 +100,14 @@ class PlaybackController(
             return
         }
 
-        if (!audioFocusHelper.requestFocus()) {
-            Log.w(TAG, "AudioFocus 取得失敗: トークをスキップ")
-            return
-        }
-
         try {
+            spotifyService.pause()
+            delay(PAUSE_SETTLE_MS)
             Log.d(TAG, "TTS再生: $talk")
             ttsService.speak(talk)
             Log.d(TAG, "TTS完了")
         } finally {
-            audioFocusHelper.abandonFocus()
+            spotifyService.resume()
         }
     }
 

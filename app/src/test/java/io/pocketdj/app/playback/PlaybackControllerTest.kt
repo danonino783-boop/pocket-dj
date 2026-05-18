@@ -24,7 +24,6 @@ class PlaybackControllerTest {
     private lateinit var spotifyService: SpotifyService
     private lateinit var talkGeneratorService: TalkGeneratorService
     private lateinit var ttsService: TtsService
-    private lateinit var audioFocusHelper: AudioFocusHelper
     private lateinit var controller: PlaybackController
 
     private val currentTrack = TrackInfo(
@@ -46,9 +45,7 @@ class PlaybackControllerTest {
         spotifyService = mockk(relaxed = true)
         talkGeneratorService = mockk(relaxed = true)
         ttsService = mockk(relaxed = true)
-        audioFocusHelper = mockk(relaxed = true)
-        every { audioFocusHelper.requestFocus() } returns true
-        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, audioFocusHelper)
+        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService)
     }
 
     @After
@@ -73,16 +70,18 @@ class PlaybackControllerTest {
     }
 
     @Test
-    fun `getNextTrackがnullを返した場合はトーク生成をスキップする`() = runTest {
+    fun `getNextTrackがnullを返した場合はcurrentTrackでフォールバックしてトークを生成する`() = runTest {
+        val fallbackTalk = "現在再生中: Current Track"
         coEvery { spotifyService.getNextTrack() } returns null
+        coEvery { talkGeneratorService.generateTalk(currentTrack) } returns fallbackTalk
 
         controller.onTrackStarted(currentTrack)
         advanceUntilIdle()
 
         controller.onTrackEnded()
 
-        coVerify(exactly = 0) { talkGeneratorService.generateTalk(any()) }
-        coVerify(exactly = 0) { ttsService.speak(any()) }
+        coVerify(exactly = 1) { talkGeneratorService.generateTalk(currentTrack) }
+        coVerify(exactly = 1) { ttsService.speak(fallbackTalk) }
     }
 
     @Test
@@ -109,23 +108,7 @@ class PlaybackControllerTest {
     }
 
     @Test
-    fun `AudioFocus取得失敗の場合はTTSをスキップする`() = runTest {
-        val expectedTalk = "次はNext Artistの「Next Track」です。"
-        coEvery { spotifyService.getNextTrack() } returns nextTrack
-        coEvery { talkGeneratorService.generateTalk(nextTrack) } returns expectedTalk
-        every { audioFocusHelper.requestFocus() } returns false
-
-        controller.onTrackStarted(currentTrack)
-        advanceUntilIdle()
-
-        controller.onTrackEnded()
-
-        coVerify(exactly = 0) { ttsService.speak(any()) }
-        verify(exactly = 0) { audioFocusHelper.abandonFocus() }
-    }
-
-    @Test
-    fun `TTS再生後にabandonFocusが呼ばれる`() = runTest {
+    fun `TTS再生前にSpotifyをpauseしTTS完了後にresumeする`() = runTest {
         val expectedTalk = "次はNext Artistの「Next Track」です。"
         coEvery { spotifyService.getNextTrack() } returns nextTrack
         coEvery { talkGeneratorService.generateTalk(nextTrack) } returns expectedTalk
@@ -135,11 +118,12 @@ class PlaybackControllerTest {
 
         controller.onTrackEnded()
 
-        verify(exactly = 1) { audioFocusHelper.abandonFocus() }
+        coVerify(exactly = 1) { spotifyService.pause() }
+        coVerify(exactly = 1) { spotifyService.resume() }
     }
 
     @Test
-    fun `TTS再生中に例外が発生してもabandonFocusが必ず呼ばれる`() = runTest {
+    fun `TTS再生中に例外が発生してもresumeが必ず呼ばれる`() = runTest {
         val expectedTalk = "次はNext Artistの「Next Track」です。"
         coEvery { spotifyService.getNextTrack() } returns nextTrack
         coEvery { talkGeneratorService.generateTalk(nextTrack) } returns expectedTalk
@@ -150,6 +134,6 @@ class PlaybackControllerTest {
 
         runCatching { controller.onTrackEnded() }
 
-        verify(exactly = 1) { audioFocusHelper.abandonFocus() }
+        coVerify(exactly = 1) { spotifyService.resume() }
     }
 }

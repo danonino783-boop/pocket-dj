@@ -100,6 +100,5 @@ object AppModule {
         spotifyService: SpotifyService,
         talkGeneratorService: TalkGeneratorService,
         ttsService: TtsService,
-        audioFocusHelper: AudioFocusHelper,
-    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, audioFocusHelper)
+    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService)
 }

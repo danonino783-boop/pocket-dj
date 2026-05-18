@@ -28,7 +28,7 @@ import org.junit.Test
 class SpotifyServiceImplTest {
 
     private val context = mockk<Context>()
-    private val appRemote = mockk<SpotifyAppRemote>()
+    private val appRemote = mockk<SpotifyAppRemote>(relaxed = true)
     private val playerApi = mockk<PlayerApi>(relaxed = true)
     private val webApiClient = mockk<SpotifyWebApiClient>(relaxed = true)
     private lateinit var service: SpotifyServiceImpl
@@ -51,9 +51,9 @@ class SpotifyServiceImplTest {
     }
 
     @Test
-    fun `getNextTrack は WebApiClient に委譲する`() = runTest {
+    fun `getNextTrack は WebApiClient のキュー先頭を返す`() = runTest {
         val nextTrack = TrackInfo(title = "Next", artist = "A", album = "B")
-        coEvery { webApiClient.getNextTrack() } returns nextTrack
+        coEvery { webApiClient.getQueue() } returns listOf(nextTrack)
 
         assertEquals(nextTrack, service.getNextTrack())
     }

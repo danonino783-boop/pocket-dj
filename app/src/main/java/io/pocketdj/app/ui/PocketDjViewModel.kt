@@ -72,17 +72,22 @@ class PocketDjViewModel @Inject constructor(
                                         filtered.firstOrNull()?.let { add(it.toUiModel().copy(hasDjBadge = true)) }
                                         addAll(filtered.drop(1).take(19).map { it.toUiModel() })
                                     }
-                                    _state.update { s ->
-                                        when (s) {
-                                            is ScreenState.Generating -> s.copy(
-                                                next = nextList,
-                                                playlistName = playlistName ?: s.playlistName,
-                                            )
-                                            is ScreenState.Connected -> s.copy(
-                                                next = nextList,
-                                                playlistName = playlistName ?: s.playlistName,
-                                            )
-                                            else -> s
+                                    // currentlyPlayingTitle が null でキューも空の場合はネットワーク失敗の可能性があるため
+                                    // 既存キューを空で上書きしない
+                                    val shouldUpdate = raw.currentlyPlayingTitle != null || nextList.isNotEmpty()
+                                    if (shouldUpdate) {
+                                        _state.update { s ->
+                                            when (s) {
+                                                is ScreenState.Generating -> s.copy(
+                                                    next = nextList,
+                                                    playlistName = playlistName ?: s.playlistName,
+                                                )
+                                                is ScreenState.Connected -> s.copy(
+                                                    next = nextList,
+                                                    playlistName = playlistName ?: s.playlistName,
+                                                )
+                                                else -> s
+                                            }
                                         }
                                     }
                                     if (apiUpdated) break
@@ -191,10 +196,6 @@ class PocketDjViewModel @Inject constructor(
         _state.update { if (it is ScreenState.Connected) it.copy(lengthPref = pref) else it }
     }
 
-    fun toggleLike() {
-        _state.update { if (it is ScreenState.Connected) it.copy(liked = !it.liked) else it }
-    }
-
     fun onPlayPause() {
         viewModelScope.launch {
             val playback = when (val s = _state.value) {
@@ -224,6 +225,31 @@ class PocketDjViewModel @Inject constructor(
         }
     }
 
+    fun onToggleShuffle() {
+        viewModelScope.launch {
+            val shuffle = (_state.value as? ScreenState.Connected)?.playback?.shuffle
+                ?: (_state.value as? ScreenState.Generating)?.playback?.shuffle
+                ?: return@launch
+            try { spotifyService.setShuffle(!shuffle) }
+            catch (e: Exception) { android.util.Log.w("PocketDjViewModel", "setShuffle failed", e) }
+        }
+    }
+
+    fun onCycleRepeat() {
+        viewModelScope.launch {
+            val repeat = (_state.value as? ScreenState.Connected)?.playback?.repeat
+                ?: (_state.value as? ScreenState.Generating)?.playback?.repeat
+                ?: return@launch
+            val nextMode = when (repeat) {
+                RepeatMode.Off -> 1
+                RepeatMode.Context -> 2
+                RepeatMode.Track -> 0
+            }
+            try { spotifyService.setRepeat(nextMode) }
+            catch (e: Exception) { android.util.Log.w("PocketDjViewModel", "setRepeat failed", e) }
+        }
+    }
+
     fun onSeekTo(positionMs: Long) {
         viewModelScope.launch {
             try { spotifyService.seekTo(positionMs) }
@@ -233,6 +259,34 @@ class PocketDjViewModel @Inject constructor(
 
     fun onConnectSpotify() {
         // SpotifyAuthActivity launch は MainActivity の observer が担当
+    }
+
+    /** onResume 時にキューを再取得する。スリープ中の Doze モードでキューが空になった場合に復旧する。 */
+    fun refreshQueueOnResume() {
+        val state = _state.value
+        val track = when (state) {
+            is ScreenState.Connected -> state.current
+            is ScreenState.Generating -> state.current
+            else -> return
+        }
+        viewModelScope.launch {
+            try {
+                val raw = spotifyService.getQueueData()
+                if (raw.currentlyPlayingTitle == null && raw.queue.isEmpty()) return@launch
+                val filtered = raw.queue.filter { it.title != track.title || it.artist != track.artist }
+                val nextList = buildList {
+                    filtered.firstOrNull()?.let { add(it.toUiModel().copy(hasDjBadge = true)) }
+                    addAll(filtered.drop(1).take(19).map { it.toUiModel() })
+                }
+                _state.update { s ->
+                    when (s) {
+                        is ScreenState.Connected -> s.copy(next = nextList)
+                        is ScreenState.Generating -> s.copy(next = nextList)
+                        else -> s
+                    }
+                }
+            } catch (_: Exception) {}
+        }
     }
 
     private fun TrackInfo.toUiModel() = TrackUiModel(
