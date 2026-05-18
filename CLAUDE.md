@@ -48,6 +48,25 @@ gh pr create --title "<タイトル>" --body "..."
 - 作業は必ず feature ブランチで行う（例: `feature/add-playlist`）
 - セッション開始時に `git status && git branch` で状態を確認する
 
+## worktree 禁止
+
+**worktree は使用しない。** メインリポジトリ `C:\work\pocket-dj` で直接作業すること。
+
+**理由:**
+- セッションが文脈切れ・クラッシュで終了すると、worktree 内の未コミット変更が失われる
+- 次のセッションで新しい worktree が `origin/main` から作成されると、失われた変更が先祖帰りする（実際に発生）
+- `local.properties` と `app/libs/` AAR を毎回手動コピーする手間が発生する
+
+**作業手順:**
+```bash
+# メインリポジトリで feature ブランチを作成して作業する
+cd C:\work\pocket-dj
+git checkout -b feature/xxx
+# 作業・コミットを繰り返す
+git push origin feature/xxx
+gh pr create ...
+```
+
 ---
 
 ## プロジェクトドキュメント
