@@ -3,6 +3,7 @@ package io.pocketdj.app.playback
 import android.util.Log
 import io.pocketdj.app.llm.TalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
@@ -12,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -23,10 +25,13 @@ private const val PAUSE_SETTLE_MS = 400L
 
 private const val TAG = "PlaybackController"
 
+private const val META_FETCH_TIMEOUT_MS = 3_000L
+
 class PlaybackController(
     private val spotifyService: SpotifyService,
     private val talkGeneratorService: TalkGeneratorService,
     private val ttsService: TtsService,
+    private val musicMetaClient: MusicMetaClient,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -91,8 +96,11 @@ class PlaybackController(
                 Log.d(TAG, "キャッシュヒット: ${trackForTalk.title}")
                 cached
             } else {
-                Log.d(TAG, "先読み生成開始: ${trackForTalk.title}")
-                talkGeneratorService.generateTalk(trackForTalk).also { talkCache.put(trackForTalk, it) }
+                val meta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
+                    musicMetaClient.fetch(trackForTalk.title, trackForTalk.artist)
+                }
+                Log.d(TAG, "先読み生成開始: ${trackForTalk.title} (meta=${meta != null})")
+                talkGeneratorService.generateTalk(trackForTalk, meta).also { talkCache.put(trackForTalk, it) }
             }
             Log.d(TAG, "先読み完了: $talk")
             _talkFlow.emit(nextTrack to talk)
@@ -105,7 +113,10 @@ class PlaybackController(
                     continue
                 }
                 Log.d(TAG, "バックグラウンド生成開始: ${upcoming.title}")
-                val bgTalk = talkGeneratorService.generateTalk(upcoming)
+                val bgMeta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
+                    musicMetaClient.fetch(upcoming.title, upcoming.artist)
+                }
+                val bgTalk = talkGeneratorService.generateTalk(upcoming, bgMeta)
                 if (isActive) {
                     talkCache.put(upcoming, bgTalk)
                     Log.d(TAG, "バックグラウンド生成完了: ${upcoming.title}")

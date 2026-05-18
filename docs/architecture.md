@@ -22,6 +22,9 @@ app/src/main/java/io/pocketdj/app/
 ├── MainActivity.kt           # @AndroidEntryPoint — UI エントリポイント・OAuth 起動判定
 ├── di/
 │   └── AppModule.kt          # Hilt シングルトン定義
+├── music/
+│   ├── MusicMeta.kt          # 楽曲追加情報データクラス（リリース年・出身国・タグ）
+│   └── MusicMetaClient.kt    # MusicBrainz API クライアント（OkHttp使用）
 ├── spotify/
 │   ├── SpotifyService.kt         # インターフェース + SpotifyServiceStub
 │   ├── SpotifyServiceImpl.kt     # Spotify App Remote SDK 実装
@@ -58,12 +61,22 @@ Spotify App Remote SDK を抽象化する。
 
 `SpotifyServiceImpl` が SDK 実装。テスト・SDK 非接続時は `SpotifyServiceStub`。
 
+### MusicMetaClient
+
+MusicBrainz API から楽曲の追加情報を取得する。
+
+- `fetch(title, artist): MusicMeta?` — recording 検索 → artist ルックアップの2ステップで取得
+- 取得内容: リリース年・アーティスト出身国（ISO 3166-1）・ジャンルタグ（最大5件）
+- レート制限対応: 2リクエスト間に 1.1 秒の delay を挿入
+- タイムアウトは呼び出し側で `withTimeoutOrNull(3_000)` で制御
+- 取得失敗時は `null` を返し、呼び出し側はフォールバック動作（meta なしのトーク生成）
+
 ### TalkGeneratorService
 
 MediaPipe LLM Inference API のラッパー。
 
 - `initialize()` — モデルロード（`Application#onCreate` で呼び出す想定）
-- `generateTalk(nextTrack: TrackInfo): String` — プロンプト構築 → テキスト生成
+- `generateTalk(nextTrack: TrackInfo, meta: MusicMeta? = null): String` — プロンプト構築 → テキスト生成
 - `close()` — モデル解放
 
 **プロンプトテンプレート:**
@@ -72,15 +85,16 @@ MediaPipe LLM Inference API のラッパー。
 次の曲を紹介する一言を作ってください。
 
 曲名: {title}
-アーティスト: {artist}
-アルバム: {album}
-ジャンル: {genre}
+アーティスト: {artist}（{country}出身）  ← MusicMeta があれば付加
+アルバム: {album}（{year}年リリース）    ← MusicMeta があれば付加
+ジャンル: {tags} または {genre}          ← MusicMeta.tags 優先
 人気度: {popularity}/100
 
 ルール：
 - 日本語1文のみ
 - 「次は」で始める
 - 句点で終わる
+- 追加情報は自然に使ってよい（全部使わなくてもよい）
 ```
 
 max_tokens: 150（暴走防止）
@@ -177,7 +191,8 @@ AppModule
 ├── TalkGeneratorService → Context を受け取り LiteRT-LM を初期化
 ├── TtsService           → AndroidTtsService（将来 Kokoro 等へ差し替え）
 ├── AudioFocusHelper     → Context を受け取り AudioFocus を管理
-└── PlaybackController   → SpotifyService + TalkGeneratorService + TtsService + AudioFocusHelper
+├── MusicMetaClient      → OkHttpClient（既存シングルトン再利用）
+└── PlaybackController   → SpotifyService + TalkGeneratorService + TtsService + MusicMetaClient
 ```
 
 ## テスト方針

@@ -2,6 +2,7 @@ package io.pocketdj.app.llm
 
 import android.content.Context
 import android.util.Log
+import io.pocketdj.app.music.MusicMeta
 import io.pocketdj.app.spotify.TrackInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -54,7 +55,7 @@ class TalkGeneratorService(private val context: Context) {
         }
     }
 
-    suspend fun generateTalk(nextTrack: TrackInfo): String = withContext(Dispatchers.Default) {
+    suspend fun generateTalk(nextTrack: TrackInfo, meta: MusicMeta? = null): String = withContext(Dispatchers.Default) {
         generationMutex.withLock {
             if (!isReady) {
                 val fallback = buildFallbackTalk(nextTrack)
@@ -62,7 +63,7 @@ class TalkGeneratorService(private val context: Context) {
                 return@withLock fallback
             }
 
-            val prompt = buildPrompt(nextTrack)
+            val prompt = buildPrompt(nextTrack, meta)
             Log.d(TAG, "生成プロンプト: $prompt")
             (conversation?.sendMessage(prompt) as? String) ?: buildFallbackTalk(nextTrack)
         }
@@ -100,18 +101,49 @@ class TalkGeneratorService(private val context: Context) {
         isReady = false
     }
 
-    private fun buildPrompt(track: TrackInfo): String = """
-        次の曲を紹介する一言を作ってください。
+    private fun buildPrompt(track: TrackInfo, meta: MusicMeta?): String {
+        val artistLine = buildString {
+            append("アーティスト: ${track.artist}")
+            if (meta?.artistCountry != null) append("（${countryName(meta.artistCountry)}出身）")
+        }
+        val albumLine = buildString {
+            append("アルバム: ${track.album}")
+            if (meta?.releaseYear != null) append("（${meta.releaseYear}年リリース）")
+        }
+        val genreLine = if (meta?.tags?.isNotEmpty() == true) {
+            meta.tags.take(3).joinToString("、")
+        } else {
+            track.genre
+        }
+        return """
+            次の曲を紹介する一言を作ってください。
 
-        曲名: ${track.title}
-        アーティスト: ${track.artist}
-        アルバム: ${track.album}
-        ジャンル: ${track.genre}
-        人気度: ${track.popularity}/100
+            曲名: ${track.title}
+            $artistLine
+            $albumLine
+            ジャンル: $genreLine
+            人気度: ${track.popularity}/100
 
-        ルール：
-        - 日本語1文のみ
-        - 「次は」で始める
-        - 句点で終わる
-    """.trimIndent()
+            ルール：
+            - 日本語1文のみ
+            - 「次は」で始める
+            - 句点で終わる
+            - 追加情報は自然に使ってよい（全部使わなくてもよい）
+        """.trimIndent()
+    }
+
+    private fun countryName(code: String): String = when (code.uppercase()) {
+        "US" -> "アメリカ"
+        "GB" -> "イギリス"
+        "JP" -> "日本"
+        "SE" -> "スウェーデン"
+        "AU" -> "オーストラリア"
+        "CA" -> "カナダ"
+        "DE" -> "ドイツ"
+        "FR" -> "フランス"
+        "IE" -> "アイルランド"
+        "NO" -> "ノルウェー"
+        "KR" -> "韓国"
+        else -> code
+    }
 }
