@@ -12,6 +12,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -28,6 +31,9 @@ class PlaybackController(
     private var talkBuffer: String? = null
     private var prefetchJob: Job? = null
     private var pipelineJob: Job? = null
+
+    private val _talkFlow = MutableSharedFlow<Pair<TrackInfo, String>>(replay = 0)
+    val talkFlow: SharedFlow<Pair<TrackInfo, String>> = _talkFlow.asSharedFlow()
 
     /**
      * Spotify接続・trackFlow購読を開始し、パイプラインを起動する。
@@ -69,8 +75,10 @@ class PlaybackController(
                 return@launch
             }
             Log.d(TAG, "先読み生成開始: ${nextTrack.title}")
-            talkBuffer = talkGeneratorService.generateTalk(nextTrack)
-            Log.d(TAG, "先読み生成完了: $talkBuffer")
+            val talk = talkGeneratorService.generateTalk(nextTrack)
+            talkBuffer = talk
+            Log.d(TAG, "先読み生成完了: $talk")
+            _talkFlow.emit(nextTrack to talk)
         }
     }
 

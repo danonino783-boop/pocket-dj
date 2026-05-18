@@ -1,6 +1,8 @@
 package io.pocketdj.app.spotify
 
+import android.graphics.Bitmap
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 
 data class TrackInfo(
     val title: String,
@@ -10,36 +12,44 @@ data class TrackInfo(
     val popularity: Int = 0,
 )
 
+data class SpotifyPlayerState(
+    val isPlaying: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val isShuffling: Boolean,
+    val repeatMode: Int,  // 0=Off 1=Context 2=Track
+)
+
 interface SpotifyService {
-    /** 新しいトラックが再生開始されるたびに TrackInfo を emit する */
     val trackFlow: Flow<TrackInfo>
+    val playerStateFlow: Flow<SpotifyPlayerState>
+    val albumArtFlow: Flow<Bitmap>
     suspend fun connect()
     suspend fun disconnect()
     suspend fun pause()
     suspend fun resume()
+    suspend fun skipNext()
+    suspend fun skipPrevious()
+    suspend fun setShuffle(enabled: Boolean)
+    suspend fun setRepeat(mode: Int)
+    suspend fun seekTo(positionMs: Long)
     suspend fun getCurrentTrack(): TrackInfo?
     suspend fun getNextTrack(): TrackInfo?
 }
 
-/** Spotify App Remote SDK 未導入時のスタブ。SDK取得後に差し替える。 */
 class SpotifyServiceStub : SpotifyService {
-    override val trackFlow: Flow<TrackInfo> = kotlinx.coroutines.flow.emptyFlow()
+    override val trackFlow: Flow<TrackInfo> = emptyFlow()
+    override val playerStateFlow: Flow<SpotifyPlayerState> = emptyFlow()
+    override val albumArtFlow: Flow<Bitmap> = emptyFlow()
     override suspend fun connect() = Unit
     override suspend fun disconnect() = Unit
     override suspend fun pause() = Unit
     override suspend fun resume() = Unit
-    override suspend fun getCurrentTrack(): TrackInfo = TrackInfo(
-        title = "Sample Track",
-        artist = "Sample Artist",
-        album = "Sample Album",
-        genre = "Pop",
-        popularity = 80,
-    )
-    override suspend fun getNextTrack(): TrackInfo = TrackInfo(
-        title = "Next Track",
-        artist = "Next Artist",
-        album = "Next Album",
-        genre = "Rock",
-        popularity = 70,
-    )
+    override suspend fun skipNext() = Unit
+    override suspend fun skipPrevious() = Unit
+    override suspend fun setShuffle(enabled: Boolean) = Unit
+    override suspend fun setRepeat(mode: Int) = Unit
+    override suspend fun seekTo(positionMs: Long) = Unit
+    override suspend fun getCurrentTrack(): TrackInfo = TrackInfo("Sample Track", "Sample Artist", "Sample Album")
+    override suspend fun getNextTrack(): TrackInfo = TrackInfo("Next Track", "Next Artist", "Next Album")
 }

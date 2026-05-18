@@ -1,5 +1,6 @@
 package io.pocketdj.app.ui
 
+import android.graphics.Bitmap
 import androidx.compose.ui.graphics.Color
 
 data class TrackUiModel(
@@ -9,6 +10,7 @@ data class TrackUiModel(
     val coverColors: List<Color>,
     val coverMotif: CoverMotif = CoverMotif.Circle,
     val hasDjBadge: Boolean = false,
+    val albumArt: Bitmap? = null,
 )
 
 enum class CoverMotif { Circle, Stripe, Square, Dot, Wave }

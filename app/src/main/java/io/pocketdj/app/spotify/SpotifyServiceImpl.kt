@@ -1,11 +1,13 @@
 package io.pocketdj.app.spotify
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.util.Log
 import com.spotify.android.appremote.api.ConnectionParams
 import com.spotify.android.appremote.api.Connector
 import com.spotify.android.appremote.api.SpotifyAppRemote
 import com.spotify.protocol.client.CallResult
+import com.spotify.protocol.types.Image
 import com.spotify.protocol.types.Track
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.pocketdj.app.BuildConfig
@@ -33,7 +35,14 @@ class SpotifyServiceImpl @Inject constructor(
     private val _trackFlow = MutableSharedFlow<TrackInfo>(replay = 1)
     override val trackFlow: Flow<TrackInfo> = _trackFlow.asSharedFlow()
 
+    private val _playerStateFlow = MutableSharedFlow<SpotifyPlayerState>(replay = 1)
+    override val playerStateFlow: Flow<SpotifyPlayerState> = _playerStateFlow.asSharedFlow()
+
+    private val _albumArtFlow = MutableSharedFlow<Bitmap>(replay = 1)
+    override val albumArtFlow: Flow<Bitmap> = _albumArtFlow.asSharedFlow()
+
     private var lastKnownTrack: TrackInfo? = null
+    private var lastTrackUri: String? = null
 
     override suspend fun connect() = withTimeout(30_000) {
         suspendCancellableCoroutine { cont ->
@@ -52,13 +61,12 @@ class SpotifyServiceImpl @Inject constructor(
                 }
 
                 override fun onFailure(error: Throwable) {
-                    Log.e(TAG, "onFailure: Spotify App Remote 接続失敗: ${error.javaClass.simpleName} - ${error.message}")
+                    Log.e(TAG, "onFailure: ${error.javaClass.simpleName} - ${error.message}")
                     if (cont.isActive) cont.resumeWithException(error)
                 }
             })
 
             cont.invokeOnCancellation {
-                Log.d(TAG, "connect() キャンセル")
                 SpotifyAppRemote.disconnect(appRemote)
                 appRemote = null
             }
@@ -66,14 +74,28 @@ class SpotifyServiceImpl @Inject constructor(
     }
 
     private fun subscribeToPlayerState(remote: SpotifyAppRemote) {
-        var lastTrackUri: String? = null
         remote.playerApi.subscribeToPlayerState().setEventCallback { state ->
-            val track = state.track ?: return@setEventCallback
-            if (track.uri != lastTrackUri) {
+            val track = state.track
+
+            _playerStateFlow.tryEmit(
+                SpotifyPlayerState(
+                    isPlaying = !state.isPaused,
+                    positionMs = state.playbackPosition,
+                    durationMs = track?.duration ?: 0L,
+                    isShuffling = state.playbackOptions.isShuffling,
+                    repeatMode = state.playbackOptions.repeatMode,
+                )
+            )
+
+            if (track != null && track.uri != lastTrackUri) {
                 lastTrackUri = track.uri
                 val info = track.toTrackInfo()
                 lastKnownTrack = info
                 _trackFlow.tryEmit(info)
+
+                remote.imagesApi.getImage(track.imageUri, Image.Dimension.LARGE)
+                    .setResultCallback { bitmap -> _albumArtFlow.tryEmit(bitmap) }
+                    .setErrorCallback { Log.w(TAG, "albumArt fetch failed: ${it.message}") }
             }
         }
     }
@@ -82,16 +104,35 @@ class SpotifyServiceImpl @Inject constructor(
         SpotifyAppRemote.disconnect(appRemote)
         appRemote = null
         lastKnownTrack = null
+        lastTrackUri = null
     }
 
     override suspend fun pause() {
-        checkNotNull(appRemote) { "SpotifyAppRemote not connected" }
-            .playerApi.pause().await()
+        appRemote?.playerApi?.pause()?.await()
     }
 
     override suspend fun resume() {
-        checkNotNull(appRemote) { "SpotifyAppRemote not connected" }
-            .playerApi.resume().await()
+        appRemote?.playerApi?.resume()?.await()
+    }
+
+    override suspend fun skipNext() {
+        appRemote?.playerApi?.skipNext()?.await()
+    }
+
+    override suspend fun skipPrevious() {
+        appRemote?.playerApi?.skipPrevious()?.await()
+    }
+
+    override suspend fun setShuffle(enabled: Boolean) {
+        appRemote?.playerApi?.setShuffle(enabled)?.await()
+    }
+
+    override suspend fun setRepeat(mode: Int) {
+        appRemote?.playerApi?.setRepeat(mode)?.await()
+    }
+
+    override suspend fun seekTo(positionMs: Long) {
+        appRemote?.playerApi?.seekTo(positionMs)?.await()
     }
 
     override suspend fun getCurrentTrack(): TrackInfo? = lastKnownTrack
@@ -99,12 +140,8 @@ class SpotifyServiceImpl @Inject constructor(
     override suspend fun getNextTrack(): TrackInfo? = webApiClient.getNextTrack()
 
     private suspend fun <T> CallResult<T>.await(): T = suspendCancellableCoroutine { cont ->
-        setResultCallback { result ->
-            if (cont.isActive) cont.resume(result)
-        }
-        setErrorCallback { error ->
-            if (cont.isActive) cont.resumeWithException(error)
-        }
+        setResultCallback { if (cont.isActive) cont.resume(it) }
+        setErrorCallback { if (cont.isActive) cont.resumeWithException(it) }
     }
 
     private fun Track.toTrackInfo() = TrackInfo(

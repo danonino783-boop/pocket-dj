@@ -4,6 +4,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.pocketdj.app.playback.PlaybackController
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.spotify.auth.TokenStore
@@ -17,6 +18,7 @@ import javax.inject.Inject
 @HiltViewModel
 class PocketDjViewModel @Inject constructor(
     private val spotifyService: SpotifyService,
+    private val playbackController: PlaybackController,
     private val tokenStore: TokenStore,
 ) : ViewModel() {
 
@@ -32,58 +34,155 @@ class PocketDjViewModel @Inject constructor(
             observeTracks()
         }
         // トークン無効でもサンプルデータで Connected 画面を表示する
-        // 実Spotifyと繋がったら trackFlow で上書きされる
     }
 
     private fun observeTracks() {
         viewModelScope.launch {
-            try {
-                spotifyService.trackFlow.collect { track ->
-                    val prev = (_state.value as? ScreenState.Connected)?.current
-                        ?: (_state.value as? ScreenState.Generating)?.current
-                    _state.value = ScreenState.Generating(
-                        current = track.toUiModel(),
-                        previous = listOfNotNull(prev?.copy(hasDjBadge = false)),
-                        next = sampleNextTracks(),
-                        playlistName = "Now Playing",
-                        playback = PlaybackState(isPlaying = true),
+            // 曲変化 → Generating 状態
+            launch {
+                try {
+                    spotifyService.trackFlow.collect { track ->
+                        val prev = currentTrack()
+                        _state.value = ScreenState.Generating(
+                            current = track.toUiModel(),
+                            previous = listOfNotNull(prev?.copy(hasDjBadge = false)),
+                            next = sampleNextTracks(),
+                            playlistName = "Now Playing",
+                            playback = PlaybackState(isPlaying = true),
+                        )
+                    }
+                } catch (_: Exception) {
+                    _state.value = ScreenState.Disconnected
+                }
+            }
+
+            // DJ紹介生成完了 → Connected 状態へ遷移
+            launch {
+                playbackController.talkFlow.collect { (nextTrack, talkText) ->
+                    val s = _state.value as? ScreenState.Generating ?: return@collect
+                    _state.value = ScreenState.Connected(
+                        current = s.current,
+                        previous = s.previous,
+                        next = listOf(nextTrack.toUiModel().copy(hasDjBadge = true)) +
+                            sampleNextTracks().drop(1),
+                        playlistName = s.playlistName,
+                        djIntro = DjIntroState(shortText = talkText, longText = talkText),
+                        lengthPref = LengthPref.Short,
+                        playback = s.playback,
                     )
                 }
-            } catch (_: Exception) {
-                _state.value = ScreenState.Disconnected
+            }
+
+            // リアルタイム再生状態（位置・シャッフル・リピート）
+            launch {
+                spotifyService.playerStateFlow.collect { ps ->
+                    _state.update { s ->
+                        val newPlayback = PlaybackState(
+                            isPlaying = ps.isPlaying,
+                            positionMs = ps.positionMs,
+                            durationMs = ps.durationMs,
+                            shuffle = ps.isShuffling,
+                            repeat = when (ps.repeatMode) {
+                                1 -> RepeatMode.Context
+                                2 -> RepeatMode.Track
+                                else -> RepeatMode.Off
+                            },
+                        )
+                        when (s) {
+                            is ScreenState.Connected -> s.copy(playback = newPlayback)
+                            is ScreenState.Generating -> s.copy(playback = newPlayback)
+                            else -> s
+                        }
+                    }
+                }
+            }
+
+            // アルバムアート
+            launch {
+                spotifyService.albumArtFlow.collect { bitmap ->
+                    _state.update { s ->
+                        when (s) {
+                            is ScreenState.Connected ->
+                                s.copy(current = s.current.copy(albumArt = bitmap))
+                            is ScreenState.Generating ->
+                                s.copy(current = s.current.copy(albumArt = bitmap))
+                            else -> s
+                        }
+                    }
+                }
             }
         }
     }
 
+    private fun currentTrack(): TrackUiModel? =
+        (_state.value as? ScreenState.Connected)?.current
+            ?: (_state.value as? ScreenState.Generating)?.current
+
+    // ── User actions ──────────────────────────────────────────────
+
     fun setLengthPref(pref: LengthPref) {
-        _state.update { current ->
-            if (current is ScreenState.Connected) current.copy(lengthPref = pref) else current
-        }
+        _state.update { if (it is ScreenState.Connected) it.copy(lengthPref = pref) else it }
     }
 
     fun toggleLike() {
-        _state.update { current ->
-            if (current is ScreenState.Connected) current.copy(liked = !current.liked) else current
-        }
+        _state.update { if (it is ScreenState.Connected) it.copy(liked = !it.liked) else it }
     }
 
     fun onPlayPause() {
         viewModelScope.launch {
-            val current = _state.value as? ScreenState.Connected ?: return@launch
-            if (current.playback.isPlaying) spotifyService.pause() else spotifyService.resume()
-            _state.update {
-                if (it is ScreenState.Connected)
-                    it.copy(playback = it.playback.copy(isPlaying = !it.playback.isPlaying))
-                else it
+            val playback = when (val s = _state.value) {
+                is ScreenState.Connected -> s.playback
+                is ScreenState.Generating -> s.playback
+                else -> return@launch
             }
+            if (playback.isPlaying) spotifyService.pause() else spotifyService.resume()
         }
     }
 
-    fun onConnectSpotify() {
-        // SpotifyAuthActivity launch is handled by MainActivity observer
+    fun onSkipNext() {
+        viewModelScope.launch { spotifyService.skipNext() }
     }
 
-    // ── Sample data (replaced by real Spotify data in production) ──
+    fun onSkipPrevious() {
+        viewModelScope.launch { spotifyService.skipPrevious() }
+    }
+
+    fun onToggleShuffle() {
+        viewModelScope.launch {
+            val shuffle = when (val s = _state.value) {
+                is ScreenState.Connected -> s.playback.shuffle
+                is ScreenState.Generating -> s.playback.shuffle
+                else -> return@launch
+            }
+            spotifyService.setShuffle(!shuffle)
+        }
+    }
+
+    fun onCycleRepeat() {
+        viewModelScope.launch {
+            val repeat = when (val s = _state.value) {
+                is ScreenState.Connected -> s.playback.repeat
+                is ScreenState.Generating -> s.playback.repeat
+                else -> return@launch
+            }
+            val next = when (repeat) {
+                RepeatMode.Off -> 1
+                RepeatMode.Context -> 2
+                RepeatMode.Track -> 0
+            }
+            spotifyService.setRepeat(next)
+        }
+    }
+
+    fun onSeekTo(positionMs: Long) {
+        viewModelScope.launch { spotifyService.seekTo(positionMs) }
+    }
+
+    fun onConnectSpotify() {
+        // SpotifyAuthActivity launch は MainActivity の observer が担当
+    }
+
+    // ── Sample data ──────────────────────────────────────────────
 
     private fun buildSampleConnectedState(): ScreenState.Connected = ScreenState.Connected(
         current = TrackUiModel(
