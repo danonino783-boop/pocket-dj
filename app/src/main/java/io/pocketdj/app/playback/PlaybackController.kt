@@ -1,6 +1,7 @@
 package io.pocketdj.app.playback
 
 import android.util.Log
+import io.pocketdj.app.llm.TalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
@@ -29,7 +30,7 @@ class PlaybackController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
-    private var talkBuffer: String? = null
+    private val talkCache = TalkCache()
     private var prefetchJob: Job? = null
     private var pipelineJob: Job? = null
 
@@ -51,7 +52,7 @@ class PlaybackController(
                     Log.d(TAG, "Spotify接続完了")
                     spotifyService.trackFlow.collect { currentTrack ->
                         Log.d(TAG, "トラック変更: ${currentTrack.title}")
-                        onTrackEnded()
+                        onTrackEnded(currentTrack)
                         onTrackStarted(currentTrack)
                     }
                 } catch (e: TimeoutCancellationException) {
@@ -69,34 +70,70 @@ class PlaybackController(
         }
     }
 
-    /** 曲Aの再生開始時に次曲（B）情報を取得してトークを先読み生成する */
+    /**
+     * 曲Aの再生開始時に次曲以降の情報を取得してトークを先読み生成する。
+     * 1曲目は必須生成（talkFlow emit あり）、2〜3曲目はバックグラウンドでキャッシュに積む。
+     */
     fun onTrackStarted(currentTrack: TrackInfo) {
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
-            Log.d(TAG, "次曲取得開始 (再生中: ${currentTrack.title})")
-            val nextTrack = spotifyService.getNextTrack()
+            Log.d(TAG, "キュー取得開始 (再生中: ${currentTrack.title})")
+            val queue = spotifyService.getQueue()
+            talkCache.invalidateExcept(queue)
+
+            val nextTrack = queue.firstOrNull()
             if (nextTrack == null) Log.d(TAG, "次曲情報なし (Web API 未認証?): フォールバック紹介を使用")
-            // nextTrack が null でも generateTalk して talkFlow を emit し Generating 状態を解除する
             val trackForTalk = nextTrack ?: currentTrack
-            Log.d(TAG, "先読み生成開始: ${trackForTalk.title}")
-            val talk = talkGeneratorService.generateTalk(trackForTalk)
-            talkBuffer = talk
-            Log.d(TAG, "先読み生成完了: $talk")
+
+            // 1曲目（必須）: キャッシュヒットなら即使用、ミスなら生成
+            val cached = talkCache.get(trackForTalk)
+            val talk = if (cached != null) {
+                Log.d(TAG, "キャッシュヒット: ${trackForTalk.title}")
+                cached
+            } else {
+                Log.d(TAG, "先読み生成開始: ${trackForTalk.title}")
+                talkGeneratorService.generateTalk(trackForTalk).also { talkCache.put(trackForTalk, it) }
+            }
+            Log.d(TAG, "先読み完了: $talk")
             _talkFlow.emit(nextTrack to talk)
+
+            // 2〜3曲目（バックグラウンド）
+            for (upcoming in queue.drop(1).take(2)) {
+                if (!isActive) break
+                if (talkCache.get(upcoming) != null) {
+                    Log.d(TAG, "バックグラウンドスキップ (キャッシュ済み): ${upcoming.title}")
+                    continue
+                }
+                Log.d(TAG, "バックグラウンド生成開始: ${upcoming.title}")
+                val bgTalk = talkGeneratorService.generateTalk(upcoming)
+                if (isActive) {
+                    talkCache.put(upcoming, bgTalk)
+                    Log.d(TAG, "バックグラウンド生成完了: ${upcoming.title}")
+                }
+            }
         }
     }
 
     /**
-     * 曲A終了時に呼ばれる。
-     * バッファ済みトークがあれば Spotify を明示的に一時停止→TTS再生→Spotify再開する。
-     * AudioFocus は使わない（スリープ中は App Remote 経由の直接操作の方が確実）。
+     * 曲A終了・曲B開始時に呼ばれる。
+     * startingTrack（B）のキャッシュ済みトークを使い Spotify を一時停止→TTS再生→Spotify再開する。
+     * キャッシュミスの場合はオンデマンド生成にフォールバックする。
      */
-    suspend fun onTrackEnded() {
-        val talk = talkBuffer
-        talkBuffer = null
+    suspend fun onTrackEnded(startingTrack: TrackInfo) {
+        prefetchJob?.cancel()
 
-        if (talk.isNullOrBlank()) {
-            Log.d(TAG, "バッファなし: トークをスキップ")
+        val cached = talkCache.get(startingTrack)
+        val talk = if (cached != null) {
+            Log.d(TAG, "キャッシュヒット (再生用): ${startingTrack.title}")
+            talkCache.remove(startingTrack)
+            cached
+        } else {
+            Log.w(TAG, "キャッシュミス: ${startingTrack.title} - オンデマンド生成")
+            talkGeneratorService.generateTalk(startingTrack)
+        }
+
+        if (talk.isBlank()) {
+            Log.d(TAG, "トーク空白: スキップ")
             return
         }
 
@@ -114,6 +151,5 @@ class PlaybackController(
     fun cancel() {
         pipelineJob?.cancel()
         prefetchJob?.cancel()
-        talkBuffer = null
     }
 }

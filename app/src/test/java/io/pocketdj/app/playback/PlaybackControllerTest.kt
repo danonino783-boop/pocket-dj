@@ -56,37 +56,72 @@ class PlaybackControllerTest {
     @Test
     fun `次曲情報を取得してトークを生成し再生時に読み上げる`() = runTest {
         val expectedTalk = "次はNext Artistの「Next Track」です。"
-        coEvery { spotifyService.getNextTrack() } returns nextTrack
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
         coEvery { talkGeneratorService.generateTalk(nextTrack) } returns expectedTalk
 
         controller.onTrackStarted(currentTrack)
         advanceUntilIdle()
 
-        controller.onTrackEnded()
+        controller.onTrackEnded(nextTrack)
 
-        coVerify(exactly = 1) { spotifyService.getNextTrack() }
+        coVerify(exactly = 1) { spotifyService.getQueue() }
         coVerify(exactly = 1) { talkGeneratorService.generateTalk(nextTrack) }
         coVerify(exactly = 1) { ttsService.speak(expectedTalk) }
     }
 
     @Test
-    fun `getNextTrackがnullを返した場合はcurrentTrackでフォールバックしてトークを生成する`() = runTest {
+    fun `getQueueが空を返した場合はcurrentTrackでフォールバックしてトークを生成する`() = runTest {
         val fallbackTalk = "現在再生中: Current Track"
-        coEvery { spotifyService.getNextTrack() } returns null
+        coEvery { spotifyService.getQueue() } returns emptyList()
         coEvery { talkGeneratorService.generateTalk(currentTrack) } returns fallbackTalk
 
         controller.onTrackStarted(currentTrack)
         advanceUntilIdle()
 
-        controller.onTrackEnded()
-
+        // キューが空のときは currentTrack でフォールバック生成。onTrackEnded は currentTrack で呼ばれない想定だが
+        // talkFlow には emit される。
         coVerify(exactly = 1) { talkGeneratorService.generateTalk(currentTrack) }
-        coVerify(exactly = 1) { ttsService.speak(fallbackTalk) }
     }
 
     @Test
-    fun `バッファなしの場合はSpotify停止せずそのまま通過する`() = runTest {
-        controller.onTrackEnded()
+    fun `キャッシュヒット時はgenerateTalkを呼ばずにキャッシュ済みトークを使用する`() = runTest {
+        val expectedTalk = "次はNext Artistの「Next Track」です。"
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(nextTrack) } returns expectedTalk
+
+        // 1回目のonTrackStartedでキャッシュに積む
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+
+        // 2回目のonTrackStarted（同じ次曲）はキャッシュヒットになるはず
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+
+        // generateTalkは1回しか呼ばれない
+        coVerify(exactly = 1) { talkGeneratorService.generateTalk(nextTrack) }
+
+        // 再生時はキャッシュから取得してTTS
+        controller.onTrackEnded(nextTrack)
+        coVerify(exactly = 1) { ttsService.speak(expectedTalk) }
+    }
+
+    @Test
+    fun `onTrackEndedでキャッシュミスの場合はオンデマンド生成する`() = runTest {
+        val onDemandTalk = "次はNext Artistの「Next Track」です。"
+        coEvery { talkGeneratorService.generateTalk(nextTrack) } returns onDemandTalk
+
+        // キャッシュに積まずに直接onTrackEndedを呼ぶ（キャッシュミス）
+        controller.onTrackEnded(nextTrack)
+
+        coVerify(exactly = 1) { talkGeneratorService.generateTalk(nextTrack) }
+        coVerify(exactly = 1) { ttsService.speak(onDemandTalk) }
+    }
+
+    @Test
+    fun `キャッシュなしの場合はSpotify停止せずそのまま通過する`() = runTest {
+        coEvery { talkGeneratorService.generateTalk(any()) } returns ""
+
+        controller.onTrackEnded(nextTrack)
 
         coVerify(exactly = 0) { spotifyService.pause() }
         coVerify(exactly = 0) { spotifyService.resume() }
@@ -95,13 +130,13 @@ class PlaybackControllerTest {
 
     @Test
     fun `generateTalkが空文字を返した場合はTTSをスキップする`() = runTest {
-        coEvery { spotifyService.getNextTrack() } returns nextTrack
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
         coEvery { talkGeneratorService.generateTalk(nextTrack) } returns ""
 
         controller.onTrackStarted(currentTrack)
         advanceUntilIdle()
 
-        controller.onTrackEnded()
+        controller.onTrackEnded(nextTrack)
 
         coVerify(exactly = 0) { spotifyService.pause() }
         coVerify(exactly = 0) { ttsService.speak(any()) }
@@ -110,13 +145,13 @@ class PlaybackControllerTest {
     @Test
     fun `TTS再生前にSpotifyをpauseしTTS完了後にresumeする`() = runTest {
         val expectedTalk = "次はNext Artistの「Next Track」です。"
-        coEvery { spotifyService.getNextTrack() } returns nextTrack
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
         coEvery { talkGeneratorService.generateTalk(nextTrack) } returns expectedTalk
 
         controller.onTrackStarted(currentTrack)
         advanceUntilIdle()
 
-        controller.onTrackEnded()
+        controller.onTrackEnded(nextTrack)
 
         coVerify(exactly = 1) { spotifyService.pause() }
         coVerify(exactly = 1) { spotifyService.resume() }
@@ -125,15 +160,30 @@ class PlaybackControllerTest {
     @Test
     fun `TTS再生中に例外が発生してもresumeが必ず呼ばれる`() = runTest {
         val expectedTalk = "次はNext Artistの「Next Track」です。"
-        coEvery { spotifyService.getNextTrack() } returns nextTrack
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
         coEvery { talkGeneratorService.generateTalk(nextTrack) } returns expectedTalk
         coEvery { ttsService.speak(any()) } throws RuntimeException("TTS error")
 
         controller.onTrackStarted(currentTrack)
         advanceUntilIdle()
 
-        runCatching { controller.onTrackEnded() }
+        runCatching { controller.onTrackEnded(nextTrack) }
 
         coVerify(exactly = 1) { spotifyService.resume() }
+    }
+
+    @Test
+    fun `キューに複数曲ある場合は先頭3曲分のトークを生成する`() = runTest {
+        val track2 = TrackInfo("Track 2", "Artist 2", "Album 2")
+        val track3 = TrackInfo("Track 3", "Artist 3", "Album 3")
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack, track2, track3)
+        coEvery { talkGeneratorService.generateTalk(any()) } returns "トーク"
+
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { talkGeneratorService.generateTalk(nextTrack) }
+        coVerify(exactly = 1) { talkGeneratorService.generateTalk(track2) }
+        coVerify(exactly = 1) { talkGeneratorService.generateTalk(track3) }
     }
 }

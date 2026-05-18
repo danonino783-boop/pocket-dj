@@ -7,12 +7,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 private const val TAG = "TalkGeneratorService"
 private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
 
 class TalkGeneratorService(private val context: Context) {
+
+    private val generationMutex = Mutex()
 
     private val _isReadyFlow = MutableStateFlow(false)
     val isReadyFlow: StateFlow<Boolean> = _isReadyFlow.asStateFlow()
@@ -51,15 +55,17 @@ class TalkGeneratorService(private val context: Context) {
     }
 
     suspend fun generateTalk(nextTrack: TrackInfo): String = withContext(Dispatchers.Default) {
-        if (!isReady) {
-            val fallback = buildFallbackTalk(nextTrack)
-            Log.d(TAG, "LLM未準備: フォールバック使用: $fallback")
-            return@withContext fallback
-        }
+        generationMutex.withLock {
+            if (!isReady) {
+                val fallback = buildFallbackTalk(nextTrack)
+                Log.d(TAG, "LLM未準備: フォールバック使用: $fallback")
+                return@withLock fallback
+            }
 
-        val prompt = buildPrompt(nextTrack)
-        Log.d(TAG, "生成プロンプト: $prompt")
-        (conversation?.sendMessage(prompt) as? String) ?: buildFallbackTalk(nextTrack)
+            val prompt = buildPrompt(nextTrack)
+            Log.d(TAG, "生成プロンプト: $prompt")
+            (conversation?.sendMessage(prompt) as? String) ?: buildFallbackTalk(nextTrack)
+        }
     }
 
     private fun buildFallbackTalk(track: TrackInfo): String {
