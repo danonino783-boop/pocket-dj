@@ -34,6 +34,12 @@ class PocketDjViewModel @Inject constructor(
         observeTracks()
     }
 
+    private fun cacheKey(track: TrackUiModel) =
+        track.uri.takeIf { it.isNotBlank() } ?: "${track.title}::${track.artist}"
+
+    private fun List<TrackUiModel>.withDjBadges(cachedKeys: Set<String>): List<TrackUiModel> =
+        map { track -> track.copy(hasDjBadge = cacheKey(track) in cachedKeys) }
+
     private fun observeTracks() {
         viewModelScope.launch {
             // 曲変化 → Generating 状態へ遷移し、キューを独立取得
@@ -183,6 +189,19 @@ class PocketDjViewModel @Inject constructor(
                     }
                 }
             }
+
+            // キャッシュ更新 → hasDjBadge を反映（背景生成完了を即時表示）
+            launch {
+                playbackController.cachedTrackKeysFlow.collect { cachedKeys ->
+                    _state.update { s ->
+                        when (s) {
+                            is ScreenState.Connected -> s.copy(next = s.next.withDjBadges(cachedKeys))
+                            is ScreenState.Generating -> s.copy(next = s.next.withDjBadges(cachedKeys))
+                            else -> s
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -194,6 +213,20 @@ class PocketDjViewModel @Inject constructor(
 
     fun setLengthPref(pref: LengthPref) {
         _state.update { if (it is ScreenState.Connected) it.copy(lengthPref = pref) else it }
+    }
+
+    fun onQueueItemClick(track: TrackUiModel) {
+        viewModelScope.launch {
+            val text = playbackController.peekCachedTalk(track.uri, track.title, track.artist)
+                ?: return@launch
+            _state.update { s ->
+                if (s is ScreenState.Connected) {
+                    val preview = if (s.djPreview?.track?.id == track.id) null
+                    else DjPreviewState(track, text)
+                    s.copy(djPreview = preview)
+                } else s
+            }
+        }
     }
 
     fun onPlayPause() {
@@ -290,9 +323,10 @@ class PocketDjViewModel @Inject constructor(
     }
 
     private fun TrackInfo.toUiModel() = TrackUiModel(
-        id = title,
+        id = uri.takeIf { it.isNotBlank() } ?: title,
         title = title,
         artist = artist,
+        uri = uri,
         coverColors = listOf(Color(0xFF16365C), Color(0xFF6EC5FF), Color(0xFFC9E6FF)),
         coverMotif = CoverMotif.Wave,
     )

@@ -7,10 +7,17 @@ data class TrackUiModel(
     val id: String,
     val title: String,
     val artist: String,
+    val uri: String = "",
     val coverColors: List<Color>,
     val coverMotif: CoverMotif = CoverMotif.Circle,
     val hasDjBadge: Boolean = false,
     val albumArt: Bitmap? = null,
+)
+
+/** キューアイテムをクリックして確認中のDJ先読みテキスト */
+data class DjPreviewState(
+    val track: TrackUiModel,
+    val text: String,
 )
 
 enum class CoverMotif { Circle, Stripe, Square, Dot, Wave }
@@ -43,6 +50,7 @@ sealed interface ScreenState {
         val next: List<TrackUiModel>,
         val playlistName: String,
         val djIntro: DjIntroState,
+        val djPreview: DjPreviewState? = null,
         val lengthPref: LengthPref,
         val playback: PlaybackState,
     ) : ScreenState

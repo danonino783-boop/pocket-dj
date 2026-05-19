@@ -118,6 +118,7 @@ fun PocketDjScreen(
             onSkipPrevious = viewModel::onSkipPrevious,
             onSeekTo = viewModel::onSeekTo,
             onLengthPref = viewModel::setLengthPref,
+            onQueueItemClick = viewModel::onQueueItemClick,
         )
         is ScreenState.Generating -> GeneratingScreen(
             state = s,
@@ -145,6 +146,7 @@ private fun ConnectedScreen(
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onLengthPref: (LengthPref) -> Unit,
+    onQueueItemClick: (TrackUiModel) -> Unit,
 ) {
     Column(
         Modifier
@@ -158,8 +160,14 @@ private fun ConnectedScreen(
         ) {
             DjHeader(state.playlistName, onNavigateBack, onOpenSpotify)
             NowPlayingSection(state.current, state.playback, onSeekTo)
-            DjIntroCard(state.djIntro, state.next.firstOrNull(), state.lengthPref, onLengthPref)
-            QueueSection(state.next, onEditPlaylist)
+            DjIntroCard(
+                djIntro = state.djIntro,
+                nextTrack = state.next.firstOrNull(),
+                djPreview = state.djPreview,
+                lengthPref = state.lengthPref,
+                onLengthPref = onLengthPref,
+            )
+            QueueSection(state.next, onEditPlaylist, onQueueItemClick)
         }
         PlaybackBar(state.playback, onPlayPause, onSkipNext, onSkipPrevious)
         Spacer(Modifier.height(24.dp))
@@ -436,10 +444,13 @@ private fun NowPlayingSection(
 private fun DjIntroCard(
     djIntro: DjIntroState,
     nextTrack: TrackUiModel?,
+    djPreview: DjPreviewState?,
     lengthPref: LengthPref,
     onLengthPref: (LengthPref) -> Unit,
 ) {
-    val text = if (lengthPref == LengthPref.Short) djIntro.shortText else djIntro.longText
+    val isPreview = djPreview != null
+    val text = djPreview?.text ?: if (lengthPref == LengthPref.Short) djIntro.shortText else djIntro.longText
+    val displayTrack = djPreview?.track ?: nextTrack
     val durSec = if (lengthPref == LengthPref.Short) djIntro.shortDurationSec else djIntro.longDurationSec
     Column(
         Modifier
@@ -460,10 +471,13 @@ private fun DjIntroCard(
                         .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
                     contentAlignment = Alignment.Center,
                 ) { SparkleIcon(14.dp, Color.White) }
-                Text("Pocket DJ・次の曲の紹介", color = DjBrand2, fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
+                Text(
+                    if (isPreview) "Pocket DJ・先読み確認" else "Pocket DJ・次の曲の紹介",
+                    color = DjBrand2, fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp,
+                )
             }
-            LengthToggle(lengthPref, onLengthPref)
+            if (!isPreview) LengthToggle(lengthPref, onLengthPref)
         }
         val bracketStyle = SpanStyle(color = DjBrand2, fontWeight = FontWeight.Bold)
         Text(
@@ -474,7 +488,7 @@ private fun DjIntroCard(
             },
             color = DjText, fontSize = 14.sp, lineHeight = (14 * 1.65).sp,
         )
-        if (nextTrack != null) CardFooter(nextTrack, durSec, generating = false)
+        if (displayTrack != null) CardFooter(displayTrack, if (isPreview) 0 else durSec, generating = false, isPreview = isPreview)
     }
 }
 
@@ -535,7 +549,7 @@ private fun GeneratingDjCard(nextTrack: TrackUiModel?) {
 }
 
 @Composable
-private fun CardFooter(track: TrackUiModel, durationSec: Int, generating: Boolean) {
+private fun CardFooter(track: TrackUiModel, durationSec: Int, generating: Boolean, isPreview: Boolean = false) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -553,8 +567,11 @@ private fun CardFooter(track: TrackUiModel, durationSec: Int, generating: Boolea
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (generating) { AnimatedWaveBars(); Text("聴き取り中…", color = DjBrand2, fontSize = 11.sp) }
-            else { MiniWaveBars(); Text("曲間に再生・約${durationSec}秒", color = DjBrand2, fontSize = 11.sp) }
+            when {
+                generating -> { AnimatedWaveBars(); Text("聴き取り中…", color = DjBrand2, fontSize = 11.sp) }
+                isPreview -> { MiniWaveBars(); Text("先読み済み", color = DjBrand2, fontSize = 11.sp) }
+                else -> { MiniWaveBars(); Text("曲間に再生・約${durationSec}秒", color = DjBrand2, fontSize = 11.sp) }
+            }
         }
     }
 }
@@ -562,7 +579,11 @@ private fun CardFooter(track: TrackUiModel, durationSec: Int, generating: Boolea
 // ── Queue ─────────────────────────────────────────────────────────
 
 @Composable
-private fun QueueSection(next: List<TrackUiModel>, onEditPlaylist: () -> Unit) {
+private fun QueueSection(
+    next: List<TrackUiModel>,
+    onEditPlaylist: () -> Unit,
+    onQueueItemClick: ((TrackUiModel) -> Unit)? = null,
+) {
     Column(Modifier.padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 12.dp)) {
         QueueHeader(
             label = "次に再生",
@@ -579,7 +600,15 @@ private fun QueueSection(next: List<TrackUiModel>, onEditPlaylist: () -> Unit) {
                 }
             }
         )
-        next.forEach { QueueRow(it, hasDjBadge = it.hasDjBadge) }
+        next.forEach { track ->
+            QueueRow(
+                track = track,
+                hasDjBadge = track.hasDjBadge,
+                onClick = if (track.hasDjBadge && onQueueItemClick != null) {
+                    { onQueueItemClick(track) }
+                } else null,
+            )
+        }
     }
 }
 
@@ -599,12 +628,13 @@ private fun QueueHeader(label: String, sub: String? = null, action: (@Composable
 }
 
 @Composable
-private fun QueueRow(track: TrackUiModel, dim: Boolean = false, hasDjBadge: Boolean = false) {
+private fun QueueRow(track: TrackUiModel, dim: Boolean = false, hasDjBadge: Boolean = false, onClick: (() -> Unit)? = null) {
     Row(
         Modifier
             .fillMaxWidth()
             .alpha(if (dim) 0.5f else 1f)
             .clip(RoundedCornerShape(8.dp))
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),

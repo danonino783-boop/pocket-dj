@@ -67,6 +67,12 @@ android {
     androidResources {
         noCompress += ".litertlm"
     }
+
+    // 2.5GB モデルファイルは compressDebugAssets が Java の byte[] 上限（~2.1GB）を超えて失敗するため
+    // assets ソースセットから除外し、adb push / filesDir コピー済みのものを使用する
+    sourceSets.named("main") {
+        assets.exclude("gemma4e2b.litertlm")
+    }
 }
 
 kotlin {
