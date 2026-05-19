@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Pocket DJ</string>
+    <string name="notification_channel_dj">DJ Playback</string>
+    <string name="notification_dj_running">DJ is active</string>
 </resources>

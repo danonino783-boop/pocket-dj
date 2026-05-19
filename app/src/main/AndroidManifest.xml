@@ -21,6 +21,11 @@
             </intent-filter>
         </activity>
 
+        <service
+            android:name=".DjForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <activity
             android:name=".spotify.SpotifyAuthActivity"
             android:exported="true"
