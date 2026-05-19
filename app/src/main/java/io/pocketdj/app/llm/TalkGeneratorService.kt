@@ -58,7 +58,7 @@ class TalkGeneratorService(private val context: Context) {
     suspend fun generateTalk(nextTrack: TrackInfo, meta: MusicMeta? = null): String = withContext(Dispatchers.Default) {
         generationMutex.withLock {
             if (!isReady) {
-                val fallback = buildFallbackTalk(nextTrack)
+                val fallback = buildFallbackTalk(nextTrack, meta)
                 Log.d(TAG, "LLM未準備: フォールバック使用: $fallback")
                 return@withLock fallback
             }
@@ -66,41 +66,39 @@ class TalkGeneratorService(private val context: Context) {
             val prompt = buildPrompt(nextTrack, meta)
             Log.d(TAG, "生成プロンプト: $prompt")
             val result = conversation?.sendMessage(prompt)
+            conversation?.close()
+            conversation = engine?.createConversation()
             val llmText = extractText(result)
             if (llmText != null) {
                 Log.d(TAG, "LLM生成完了: $llmText")
                 llmText
             } else {
                 Log.w(TAG, "LLM生成失敗: フォールバック使用")
-                buildFallbackTalk(nextTrack)
+                buildFallbackTalk(nextTrack, meta)
             }
         }
     }
 
-    private fun buildFallbackTalk(track: TrackInfo): String {
+    private fun buildFallbackTalk(track: TrackInfo, meta: MusicMeta? = null): String {
+        val openers = listOf("次は", "続いては", "お次は")
+        val op = openers.random()
         val basic = listOf(
-            "次は、${track.artist} の ${track.title} です。",
-            "続いては ${track.artist}、${track.title}。",
-            "お次は ${track.artist} で ${track.title}。",
-            "次の曲は ${track.artist} の ${track.title}。",
+            "$op、${track.artist} の ${track.title} です。",
+            "$op ${track.artist}、${track.title}。",
+            "$op ${track.artist} で ${track.title}。",
         )
-        val withAlbum = listOf(
-            "お次は ${track.artist} の ${track.title}、アルバム「${track.album}」からお送りします。",
-            "次は ${track.artist}、アルバム「${track.album}」より ${track.title} です。",
-            "${track.artist} のアルバム「${track.album}」から、${track.title}。",
-        )
-        val withPopularity = when {
-            track.popularity >= 70 -> listOf(
-                "人気曲、${track.artist} の ${track.title}。",
-                "みんな大好き ${track.artist}、${track.title}。",
-            )
-            track.popularity in 1..30 -> listOf(
-                "隠れた名曲、${track.artist} の ${track.title}。",
-                "知る人ぞ知る ${track.artist}、${track.title}。",
-            )
-            else -> emptyList()
-        }
-        return (basic + withAlbum + withPopularity).random()
+        val withYear = if (meta?.releaseYear != null) listOf(
+            "$op ${meta.releaseYear}年リリース、${track.artist} の ${track.title} です。",
+            "$op ${track.artist} で ${track.title}。${meta.releaseYear}年の作品です。",
+        ) else emptyList()
+        val withCountry = if (meta?.artistCountry != null && countryName(meta.artistCountry).isNotEmpty()) listOf(
+            "$op、${countryName(meta.artistCountry)}出身の ${track.artist} で ${track.title}。",
+        ) else emptyList()
+        val withYearAndCountry = if (meta?.releaseYear != null && meta.artistCountry != null && countryName(meta.artistCountry).isNotEmpty()) listOf(
+            "$op、${countryName(meta.artistCountry)}出身の ${track.artist}、${meta.releaseYear}年の ${track.title}。",
+            "$op ${meta.releaseYear}年リリース、${track.artist} の ${track.title} です。",
+        ) else emptyList()
+        return (withYearAndCountry + withYear + withCountry + basic).random()
     }
 
     private fun extractText(result: Any?): String? {
@@ -125,7 +123,8 @@ class TalkGeneratorService(private val context: Context) {
     private fun buildPrompt(track: TrackInfo, meta: MusicMeta?): String {
         val artistLine = buildString {
             append("アーティスト: ${track.artist}")
-            if (meta?.artistCountry != null) append("（${countryName(meta.artistCountry)}出身）")
+            val country = meta?.artistCountry?.let { countryName(it) }?.takeIf { it.isNotEmpty() }
+            if (country != null) append("（${country}出身）")
         }
         val albumLine = buildString {
             append("アルバム: ${track.album}")
@@ -137,7 +136,7 @@ class TalkGeneratorService(private val context: Context) {
             track.genre
         }
         return """
-            次の曲を紹介する一言を作ってください。
+            ラジオDJとして、次にかける曲を紹介してください。
 
             曲名: ${track.title}
             $artistLine
@@ -146,10 +145,21 @@ class TalkGeneratorService(private val context: Context) {
             人気度: ${track.popularity}/100
 
             ルール：
-            - 日本語1文のみ
-            - 「次は」で始める
+            - 日本語で1〜2文
+            - 「次は」「続いては」「お次は」のいずれかでランダムに始める
             - 句点で終わる
-            - 追加情報は自然に使ってよい（全部使わなくてもよい）
+            - アーティスト名・出身国・リリース年・ジャンルなど事実の情報を1〜2個だけ自然に盛り込む
+            - 曲の内容・歌詞・感情・テーマについては想像で語らない
+
+            良い例：
+            - 「次は、アメリカ出身の Coldplay で、2008年リリースの Viva la Vida です。」
+            - 「続いては、スウェーデン発のポップグループ ABBA で、Dancing Queen。」
+            - 「お次は、オルタナティブロックの Radiohead で Creep です。」
+            - 「次は Coldplay。アメリカ出身、2008年リリースの Viva la Vida をお届けします。」
+
+            悪い例（やってはいけない）：
+            - 「次は、切なさと希望が交錯する美しいバラードをお届けします。」← 曲内容の想像
+            - 「次は、胸に響くメロディーが印象的な〜。」← 感情・雰囲気の想像
         """.trimIndent()
     }
 
@@ -165,6 +175,16 @@ class TalkGeneratorService(private val context: Context) {
         "IE" -> "アイルランド"
         "NO" -> "ノルウェー"
         "KR" -> "韓国"
+        "NZ" -> "ニュージーランド"
+        "IT" -> "イタリア"
+        "ES" -> "スペイン"
+        "NL" -> "オランダ"
+        "DK" -> "デンマーク"
+        "FI" -> "フィンランド"
+        "BR" -> "ブラジル"
+        "NG" -> "ナイジェリア"
+        "JM" -> "ジャマイカ"
+        "XW" -> ""
         else -> code
     }
 }

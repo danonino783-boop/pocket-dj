@@ -41,6 +41,14 @@ gh pr create --title "<タイトル>" --body "..."
 
 - レビュー・CI通過後にマージする
 - マージ後は作業ブランチを削除する
+- **マージ後は必ず local main を同期する**
+
+```powershell
+git checkout main
+git pull origin main
+```
+
+これを怠ると次の feature ブランチが古い状態をベースに作られ、マージ済みの変更が含まれないままになる。
 
 ## ブランチ戦略
 
