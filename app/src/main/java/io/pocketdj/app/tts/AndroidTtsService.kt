@@ -1,6 +1,7 @@
 package io.pocketdj.app.tts
 
 import android.content.Context
+import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
@@ -34,8 +35,13 @@ class AndroidTtsService(private val context: Context) : TtsService {
     override suspend fun speak(text: String) {
         if (!isReady || text.isBlank()) return
 
+        val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketDJ:TtsWakeLock")
+        // TTS読み上げ中はCPUを起こしておく（スリープ中の onDone コールバック未着を防ぐ）
+        wakeLock.acquire(60_000L)
+
         try {
-            withTimeout(10_000L) {
+            withTimeout(60_000L) {
                 suspendCancellableCoroutine<Unit> { cont ->
                     val utteranceId = UUID.randomUUID().toString()
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -64,7 +70,9 @@ class AndroidTtsService(private val context: Context) : TtsService {
             }
         } catch (_: TimeoutCancellationException) {
             tts?.stop()
-            Log.w(TAG, "TTS タイムアウト: 10秒で強制終了")
+            Log.w(TAG, "TTS タイムアウト: 60秒で強制終了")
+        } finally {
+            if (wakeLock.isHeld) wakeLock.release()
         }
     }
 
