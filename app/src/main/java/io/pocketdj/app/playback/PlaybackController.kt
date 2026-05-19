@@ -138,31 +138,27 @@ class PlaybackController(
     /**
      * 曲A終了・曲B開始時に呼ばれる。
      * startingTrack（B）のキャッシュ済みトークを使い Spotify を一時停止→TTS再生→Spotify再開する。
-     * キャッシュミスの場合はオンデマンド生成にフォールバックする。
+     * キャッシュミスの場合は紹介をスキップして曲をそのまま流す。
      */
     suspend fun onTrackEnded(startingTrack: TrackInfo) {
         prefetchJob?.cancel()
 
-        // 先にpauseしてトラックが流れ続けるのを防ぐ（キャッシュミス時のLLM生成中も含む）
+        val talk = talkCache.get(startingTrack)
+        if (talk == null) {
+            Log.d(TAG, "キャッシュミス: ${startingTrack.title} - 紹介スキップ")
+            return
+        }
+        talkCache.remove(startingTrack)
+
+        if (talk.isBlank()) {
+            Log.d(TAG, "トーク空白: スキップ")
+            return
+        }
+
         spotifyService.pause()
         delay(PAUSE_SETTLE_MS)
 
         try {
-            val cached = talkCache.get(startingTrack)
-            val talk = if (cached != null) {
-                Log.d(TAG, "キャッシュヒット (再生用): ${startingTrack.title}")
-                talkCache.remove(startingTrack)
-                cached
-            } else {
-                Log.w(TAG, "キャッシュミス: ${startingTrack.title} - オンデマンド生成")
-                talkGeneratorService.generateTalk(startingTrack)
-            }
-
-            if (talk.isBlank()) {
-                Log.d(TAG, "トーク空白: スキップ")
-                return
-            }
-
             // 検知前に曲が少し流れた分を巻き戻す
             spotifyService.seekTo(0)
             Log.d(TAG, "TTS再生: $talk")

@@ -110,21 +110,17 @@ class PlaybackControllerTest {
     }
 
     @Test
-    fun `onTrackEndedでキャッシュミスの場合はオンデマンド生成する`() = runTest {
-        val onDemandTalk = "次はNext Artistの「Next Track」です。"
-        coEvery { talkGeneratorService.generateTalk(nextTrack, any()) } returns onDemandTalk
-
+    fun `onTrackEndedでキャッシュミスの場合は紹介をスキップする`() = runTest {
         // キャッシュに積まずに直接onTrackEndedを呼ぶ（キャッシュミス）
         controller.onTrackEnded(nextTrack)
 
-        coVerify(exactly = 1) { talkGeneratorService.generateTalk(nextTrack, any()) }
-        coVerify(exactly = 1) { ttsService.speak(onDemandTalk) }
+        coVerify(exactly = 0) { talkGeneratorService.generateTalk(any(), any()) }
+        coVerify(exactly = 0) { spotifyService.pause() }
+        coVerify(exactly = 0) { ttsService.speak(any()) }
     }
 
     @Test
     fun `キャッシュなしの場合はSpotify停止せずそのまま通過する`() = runTest {
-        coEvery { talkGeneratorService.generateTalk(any(), any()) } returns ""
-
         controller.onTrackEnded(nextTrack)
 
         coVerify(exactly = 0) { spotifyService.pause() }
