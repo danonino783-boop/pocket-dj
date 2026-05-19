@@ -29,7 +29,6 @@ class TalkGeneratorService(private val context: Context) {
         }
 
     private var engine: com.google.ai.edge.litertlm.Engine? = null
-    private var conversation: com.google.ai.edge.litertlm.Conversation? = null
 
     suspend fun initialize() = withContext(Dispatchers.IO) {
         try {
@@ -47,7 +46,6 @@ class TalkGeneratorService(private val context: Context) {
             )
             engine = com.google.ai.edge.litertlm.Engine(engineConfig)
             engine?.initialize()
-            conversation = engine?.createConversation()
             isReady = true
             Log.i(TAG, "LiteRT-LM エンジン初期化完了")
         } catch (e: Exception) {
@@ -57,17 +55,27 @@ class TalkGeneratorService(private val context: Context) {
 
     suspend fun generateTalk(nextTrack: TrackInfo, meta: MusicMeta? = null): String = withContext(Dispatchers.Default) {
         generationMutex.withLock {
-            if (!isReady) {
+            val currentEngine = engine
+            if (!isReady || currentEngine == null) {
                 val fallback = buildFallbackTalk(nextTrack, meta)
                 Log.d(TAG, "LLM未準備: フォールバック使用: $fallback")
                 return@withLock fallback
             }
 
+            val conv = try {
+                currentEngine.createConversation()
+            } catch (e: Exception) {
+                Log.w(TAG, "createConversation失敗: ${e.message} → フォールバック使用")
+                return@withLock buildFallbackTalk(nextTrack, meta)
+            }
+
             val prompt = buildPrompt(nextTrack, meta)
             Log.d(TAG, "生成プロンプト: $prompt")
-            val result = conversation?.sendMessage(prompt)
-            conversation?.close()
-            conversation = engine?.createConversation()
+            val result = try {
+                conv.sendMessage(prompt)
+            } finally {
+                runCatching { conv.close() }
+            }
             val llmText = extractText(result)
             if (llmText != null) {
                 Log.d(TAG, "LLM生成完了: $llmText")
@@ -115,8 +123,8 @@ class TalkGeneratorService(private val context: Context) {
     }
 
     fun close() {
-        conversation = null
         engine?.close()
+        engine = null
         isReady = false
     }
 

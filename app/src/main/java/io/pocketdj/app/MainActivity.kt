@@ -7,7 +7,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import dagger.hilt.android.AndroidEntryPoint
-import io.pocketdj.app.playback.PlaybackController
 import io.pocketdj.app.spotify.SpotifyAuthActivity
 import io.pocketdj.app.spotify.auth.TokenStore
 import io.pocketdj.app.ui.PocketDjScreen
@@ -18,7 +17,6 @@ import javax.inject.Inject
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
-    @Inject lateinit var playbackController: PlaybackController
     @Inject lateinit var tokenStore: TokenStore
     private val viewModel: PocketDjViewModel by viewModels()
 
@@ -47,14 +45,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // App Remote SDK は独自に認証を管理するため常に start() を呼ぶ
-        playbackController.start()
+        startForegroundService(Intent(this, DjForegroundService::class.java))
         // スリープ中に Doze モードでキューが空になった場合に再取得する
         viewModel.refreshQueueOnResume()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        playbackController.cancel()
     }
 }

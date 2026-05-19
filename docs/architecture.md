@@ -19,7 +19,8 @@
 ```
 app/src/main/java/io/pocketdj/app/
 ├── PocketDjApplication.kt   # @HiltAndroidApp — アプリ起動・LLM/TTS 初期化
-├── MainActivity.kt           # @AndroidEntryPoint — UI エントリポイント・OAuth 起動判定
+├── MainActivity.kt           # @AndroidEntryPoint — UI エントリポイント・OAuth 起動判定・DjForegroundService 起動
+├── DjForegroundService.kt    # @AndroidEntryPoint — ForegroundService (mediaPlayback型) · PlaybackController 管理
 ├── di/
 │   └── AppModule.kt          # Hilt シングルトン定義
 ├── music/
@@ -109,9 +110,19 @@ Android TextToSpeech API を抽象化する。将来 Kokoro-82M / Piper への�
 
 MVP 実装は `AndroidTtsService`（Locale.JAPAN）。
 
+### DjForegroundService
+
+`PlaybackController` のライフサイクルを管理するフォアグラウンドサービス。
+
+- `foregroundServiceType="mediaPlayback"` で宣言し、`ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK` で前景化
+- `onCreate()` — 通知チャンネル作成 → `startForeground()` → `PlaybackController.start()`
+- `onDestroy()` — `PlaybackController.cancel()`
+- `MainActivity.onResume()` が `startForegroundService()` で起動する
+- 画面消灯・バックグラウンド化後もシステムが生存を保証し、Spotify App Remote コールバックを継続受信できる
+
 ### PlaybackController
 
-3 サービスを組み合わせた再生制御の中心。
+3 サービスを組み合わせた再生制御の中心。`DjForegroundService` が保持し、ライフサイクルを管理する。
 
 - `start()` — `SpotifyService.connect()` → `trackFlow` 購読を開始しパイプラインを起動
 - `onTrackStarted(nextTrack)` — 曲 A 再生開始時に曲 B のトークをバックグラウンド先読み
@@ -130,7 +141,7 @@ TTS 再生前後の AudioFocus 管理。
 
 ```
 [MainActivity.onResume]
-      ├─ トークン有効 → PlaybackController.start()
+      ├─ startForegroundService(DjForegroundService) → PlaybackController.start()
       └─ トークン無効 → SpotifyAuthActivity 起動
                               ↓ (OAuth 2.0 PKCE)
                         Custom Tabs → accounts.spotify.com/authorize
@@ -165,16 +176,21 @@ PlaybackController.onTrackEnded()
 [Gemma 4 E2B モデルロード（バックグラウンド）]
 [TTS 初期化]
     ↓
-[MainActivity.onResume: トークン確認]
-    ├─ 有効 → PlaybackController.start() → Spotify 接続
-    └─ 無効 → SpotifyAuthActivity → ブラウザ OAuth → 完了後 onResume 再実行
+[MainActivity.onResume]
+    ├─ startForegroundService(DjForegroundService)
+    │       ↓ DjForegroundService.onCreate()
+    │       → 通知表示（mediaPlayback 型前景化）
+    │       → PlaybackController.start() → Spotify 接続
+    └─ SpotifyAuthActivity → ブラウザ OAuth → 完了後 onResume 再実行
     ↓ trackFlow 購読開始
 [曲 A 再生中]
     ↓ onTrackStarted(A) → getNextTrack() → Web API で曲 B 取得 → talkBuffer に保持
+[画面消灯・バックグラウンド化]
+    ↓ DjForegroundService 継続動作 → Spotify コールバック継続受信
 [曲 B 再生開始]
     ├─ バッファあり → AudioFocus 取得 → Spotify 一時停止 → 「次はB」再生 → 再開
     └─ バッファなし → スキップ → 曲 B そのまま再生
-[onDestroy]
+[DjForegroundService.onDestroy]
     ↓
 PlaybackController.cancel() / TalkGeneratorService.close()
 ```
