@@ -169,6 +169,7 @@ class SpotifyServiceImpl @Inject constructor(
         title = name,
         artist = artist.name,
         album = album.name,
+        uri = uri,
     )
 
     companion object {

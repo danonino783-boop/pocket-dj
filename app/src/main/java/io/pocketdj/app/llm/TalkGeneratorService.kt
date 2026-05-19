@@ -65,7 +65,15 @@ class TalkGeneratorService(private val context: Context) {
 
             val prompt = buildPrompt(nextTrack, meta)
             Log.d(TAG, "生成プロンプト: $prompt")
-            (conversation?.sendMessage(prompt) as? String) ?: buildFallbackTalk(nextTrack)
+            val result = conversation?.sendMessage(prompt)
+            val llmText = extractText(result)
+            if (llmText != null) {
+                Log.d(TAG, "LLM生成完了: $llmText")
+                llmText
+            } else {
+                Log.w(TAG, "LLM生成失敗: フォールバック使用")
+                buildFallbackTalk(nextTrack)
+            }
         }
     }
 
@@ -93,6 +101,19 @@ class TalkGeneratorService(private val context: Context) {
             else -> emptyList()
         }
         return (basic + withAlbum + withPopularity).random()
+    }
+
+    private fun extractText(result: Any?): String? {
+        if (result == null) return null
+        if (result is String) return result.takeIf { it.isNotBlank() }
+        return try {
+            val field = result.javaClass.getDeclaredField("contents")
+            field.isAccessible = true
+            field.get(result)?.toString()?.takeIf { it.isNotBlank() }
+        } catch (e: Exception) {
+            Log.w(TAG, "extractText失敗: ${e.message}")
+            null
+        }
     }
 
     fun close() {

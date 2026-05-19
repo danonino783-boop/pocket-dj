@@ -10,7 +10,8 @@ class TalkCache {
     private val mutex = Mutex()
     private val map = LinkedHashMap<String, String>(8, 0.75f)
 
-    private fun key(track: TrackInfo) = "${track.title}::${track.artist}"
+    private fun key(track: TrackInfo) =
+        track.uri.takeIf { it.isNotBlank() } ?: "${track.title}::${track.artist}"
 
     suspend fun get(track: TrackInfo): String? = mutex.withLock { map[key(track)] }
 

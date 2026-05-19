@@ -133,24 +133,28 @@ class PlaybackController(
     suspend fun onTrackEnded(startingTrack: TrackInfo) {
         prefetchJob?.cancel()
 
-        val cached = talkCache.get(startingTrack)
-        val talk = if (cached != null) {
-            Log.d(TAG, "キャッシュヒット (再生用): ${startingTrack.title}")
-            talkCache.remove(startingTrack)
-            cached
-        } else {
-            Log.w(TAG, "キャッシュミス: ${startingTrack.title} - オンデマンド生成")
-            talkGeneratorService.generateTalk(startingTrack)
-        }
-
-        if (talk.isBlank()) {
-            Log.d(TAG, "トーク空白: スキップ")
-            return
-        }
+        // 先にpauseしてトラックが流れ続けるのを防ぐ（キャッシュミス時のLLM生成中も含む）
+        spotifyService.pause()
+        delay(PAUSE_SETTLE_MS)
 
         try {
-            spotifyService.pause()
-            delay(PAUSE_SETTLE_MS)
+            val cached = talkCache.get(startingTrack)
+            val talk = if (cached != null) {
+                Log.d(TAG, "キャッシュヒット (再生用): ${startingTrack.title}")
+                talkCache.remove(startingTrack)
+                cached
+            } else {
+                Log.w(TAG, "キャッシュミス: ${startingTrack.title} - オンデマンド生成")
+                talkGeneratorService.generateTalk(startingTrack)
+            }
+
+            if (talk.isBlank()) {
+                Log.d(TAG, "トーク空白: スキップ")
+                return
+            }
+
+            // 検知前に曲が少し流れた分を巻き戻す
+            spotifyService.seekTo(0)
             Log.d(TAG, "TTS再生: $talk")
             ttsService.speak(talk)
             Log.d(TAG, "TTS完了")

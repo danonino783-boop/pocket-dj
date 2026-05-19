@@ -117,7 +117,8 @@ class SpotifyWebApiClient(
                         val artist = if (artists.length() > 0) artists.getJSONObject(0).getString("name") else ""
                         val album = track.getJSONObject("album").getString("name")
                         val popularity = track.optInt("popularity", 0)
-                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity))
+                        val uri = track.optString("uri", "")
+                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity, uri = uri))
                     } catch (_: Exception) { /* 個別トラック解析失敗はスキップ */ }
                 }
             }
