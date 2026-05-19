@@ -12,45 +12,36 @@ import java.net.URLEncoder
 private const val TAG = "WikipediaClient"
 private const val MIN_LENGTH = 80
 private const val MAX_LENGTH = 400
-private const val BASE_URL = "https://ja.wikipedia.org/w/api.php"
 
-class WikipediaClient(private val httpClient: OkHttpClient) {
+class WikipediaClient(
+    private val httpClient: OkHttpClient,
+    private val baseUrlForLang: (String) -> String = { lang -> "https://$lang.wikipedia.org/w/api.php" },
+) {
 
     /**
      * 曲名でWikipedia記事を検索し、DJトークに使える本文テキストを返す。
      * 曲固有の記事が見つからない場合は null を返す（アーティスト記事は使わない）。
      * 検索順序:
-     *   1. "曲名 日本語アーティスト名" (artistJaName が有効な場合)
-     *   2. "曲名 英語アーティスト名"
-     *   3. "曲名 曲"（日本語アーティスト名で本文検証あり）
+     *   1. 日本語Wikipedia（現行）
+     *   2. 出身国言語のWikipedia（country が指定されており JP 以外の場合）
      */
     suspend fun fetchTrackContext(
         title: String,
         artist: String,
         artistJaName: String? = null,
+        country: String? = null,
     ): String? = withContext(Dispatchers.IO) {
         try {
-            // "曲名 日本語アーティスト名" で検索（最も精度が高い）
-            if (!artistJaName.isNullOrBlank()) {
-                val byJaName = fetchContextChecked("$title $artistJaName", title)
-                if (byJaName != null) {
-                    Log.d(TAG, "曲記事(title+jaName)で取得: $title (${byJaName.length}文字)")
-                    return@withContext byJaName
+            val jaResult = fetchFromWikipedia("ja", title, artist, artistJaName)
+            if (jaResult != null) return@withContext jaResult
+
+            val lang = country?.let { countryToWikiLang[it.uppercase()] }
+            if (lang != null && lang != "ja") {
+                val countryResult = fetchFromWikipedia(lang, title, artist, artistJaName = null)
+                if (countryResult != null) {
+                    Log.d(TAG, "国別言語($lang)Wikipedia取得: $title")
+                    return@withContext countryResult
                 }
-            }
-
-            // "曲名 英語アーティスト名" で検索
-            val byTitleArtist = fetchContextChecked("$title $artist", title)
-            if (byTitleArtist != null) {
-                Log.d(TAG, "曲記事(title+artist)で取得: $title (${byTitleArtist.length}文字)")
-                return@withContext byTitleArtist
-            }
-
-            // "曲名 曲" で検索（タイトル一致 + 日本語アーティスト名が本文に含まれるか検証）
-            val bySongKeyword = fetchContextChecked("$title 曲", title, artistJaName)
-            if (bySongKeyword != null) {
-                Log.d(TAG, "曲記事(曲keyword)で取得: $title (${bySongKeyword.length}文字)")
-                return@withContext bySongKeyword
             }
 
             Log.d(TAG, "曲記事なし: $title / $artist")
@@ -62,11 +53,56 @@ class WikipediaClient(private val httpClient: OkHttpClient) {
     }
 
     /**
+     * 指定言語のWikipediaで曲記事を検索する。
+     * 検索クエリ順序:
+     *   1. "曲名 日本語アーティスト名" (lang=ja かつ artistJaName が有効な場合)
+     *   2. "曲名 英語アーティスト名"
+     *   3. "曲名 曲" (lang=ja のみ、日本語アーティスト名で本文検証あり)
+     */
+    private fun fetchFromWikipedia(
+        lang: String,
+        title: String,
+        artist: String,
+        artistJaName: String?,
+    ): String? {
+        val baseUrl = baseUrlForLang(lang)
+
+        if (lang == "ja" && !artistJaName.isNullOrBlank()) {
+            val byJaName = fetchContextChecked(baseUrl, "$title $artistJaName", title)
+            if (byJaName != null) {
+                Log.d(TAG, "曲記事(title+jaName)で取得: $title (${byJaName.length}文字)")
+                return byJaName
+            }
+        }
+
+        val byTitleArtist = fetchContextChecked(baseUrl, "$title $artist", title)
+        if (byTitleArtist != null) {
+            Log.d(TAG, "曲記事(title+artist/$lang)で取得: $title (${byTitleArtist.length}文字)")
+            return byTitleArtist
+        }
+
+        if (lang == "ja") {
+            val bySongKeyword = fetchContextChecked(baseUrl, "$title 曲", title, artistJaName)
+            if (bySongKeyword != null) {
+                Log.d(TAG, "曲記事(曲keyword)で取得: $title (${bySongKeyword.length}文字)")
+                return bySongKeyword
+            }
+        }
+
+        return null
+    }
+
+    /**
      * opensearch で返った記事タイトルに trackTitle が含まれる場合のみ本文を返す。
      * artistJaName が指定された場合は本文にも含まれるか検証し、別アーティストの同名曲を排除する。
      */
-    private fun fetchContextChecked(query: String, trackTitle: String, artistJaName: String? = null): String? {
-        val articleTitle = searchArticleTitle(query) ?: run {
+    private fun fetchContextChecked(
+        baseUrl: String,
+        query: String,
+        trackTitle: String,
+        artistJaName: String? = null,
+    ): String? {
+        val articleTitle = searchArticleTitle(baseUrl, query) ?: run {
             Log.d(TAG, "検索ヒットなし: $query")
             return null
         }
@@ -75,7 +111,7 @@ class WikipediaClient(private val httpClient: OkHttpClient) {
             Log.d(TAG, "タイトル不一致: '$articleTitle' に '$trackTitle' が含まれない → スキップ")
             return null
         }
-        val extract = fetchExtract(articleTitle) ?: return null
+        val extract = fetchExtract(baseUrl, articleTitle) ?: return null
         val cleaned = extract.replace(Regex("<[^>]+>"), "").trim()
         Log.d(TAG, "本文取得: ${cleaned.length}文字")
         if (cleaned.length < MIN_LENGTH) return null
@@ -86,9 +122,9 @@ class WikipediaClient(private val httpClient: OkHttpClient) {
         return cleaned.take(MAX_LENGTH)
     }
 
-    private fun searchArticleTitle(query: String): String? {
+    private fun searchArticleTitle(baseUrl: String, query: String): String? {
         val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = "$BASE_URL?action=opensearch&search=$encoded&limit=1&format=json"
+        val url = "$baseUrl?action=opensearch&search=$encoded&limit=1&format=json"
         val body = get(url) ?: return null
         // opensearch は JSONArray を返す: [query, [titles], [descriptions], [urls]]
         val root = JSONArray(body)
@@ -96,9 +132,9 @@ class WikipediaClient(private val httpClient: OkHttpClient) {
         return titles.optString(0).takeIf { it.isNotEmpty() }
     }
 
-    private fun fetchExtract(articleTitle: String): String? {
+    private fun fetchExtract(baseUrl: String, articleTitle: String): String? {
         val encoded = URLEncoder.encode(articleTitle, "UTF-8")
-        val url = "$BASE_URL?action=query&prop=extracts&exintro=1&titles=$encoded&format=json&utf8=1"
+        val url = "$baseUrl?action=query&prop=extracts&exintro=1&titles=$encoded&format=json&utf8=1"
         val body = get(url) ?: return null
         val pages = JSONObject(body)
             .optJSONObject("query")
@@ -123,5 +159,23 @@ class WikipediaClient(private val httpClient: OkHttpClient) {
             }
             response.body?.string()
         }
+    }
+
+    companion object {
+        val countryToWikiLang = mapOf(
+            "US" to "en", "GB" to "en", "AU" to "en", "CA" to "en", "IE" to "en", "NZ" to "en",
+            "KR" to "ko",
+            "FR" to "fr",
+            "DE" to "de",
+            "ES" to "es",
+            "IT" to "it",
+            "SE" to "sv",
+            "NO" to "no",
+            "DK" to "da",
+            "FI" to "fi",
+            "NL" to "nl",
+            "BR" to "pt", "PT" to "pt",
+            "JP" to "ja",
+        )
     }
 }

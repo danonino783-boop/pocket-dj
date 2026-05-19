@@ -2,6 +2,7 @@ package io.pocketdj.app.playback
 
 import io.mockk.*
 import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
@@ -26,6 +27,7 @@ class PlaybackControllerTest {
     private lateinit var talkGeneratorService: TalkGeneratorService
     private lateinit var ttsService: TtsService
     private lateinit var musicMetaClient: MusicMetaClient
+    private lateinit var wikipediaClient: WikipediaClient
     private lateinit var controller: PlaybackController
 
     private val currentTrack = TrackInfo(
@@ -48,8 +50,10 @@ class PlaybackControllerTest {
         talkGeneratorService = mockk(relaxed = true)
         ttsService = mockk(relaxed = true)
         musicMetaClient = mockk(relaxed = true)
+        wikipediaClient = mockk(relaxed = true)
         coEvery { musicMetaClient.fetch(any(), any()) } returns null
-        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient)
+        coEvery { wikipediaClient.fetchTrackContext(any(), any(), any(), any()) } returns null
+        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient)
     }
 
     @After

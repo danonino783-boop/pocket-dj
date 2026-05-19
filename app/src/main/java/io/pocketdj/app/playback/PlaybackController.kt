@@ -128,7 +128,12 @@ class PlaybackController(
                 musicMetaClient.fetch(track.title, track.artist)
             }
             val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                wikipediaClient.fetchTrackContext(track.title, track.artist, meta?.artistJaName)
+                wikipediaClient.fetchTrackContext(
+                        title = track.title,
+                        artist = track.artist,
+                        artistJaName = meta?.artistJaName,
+                        country = meta?.artistCountry,
+                    )
             }
             val talk = talkGeneratorService.generateTalk(track, meta, richContext)
             if (currentCoroutineContext().isActive) {
@@ -170,7 +175,12 @@ class PlaybackController(
                     musicMetaClient.fetch(trackForTalk.title, trackForTalk.artist)
                 }
                 val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                    wikipediaClient.fetchTrackContext(trackForTalk.title, trackForTalk.artist, meta?.artistJaName)
+                    wikipediaClient.fetchTrackContext(
+                        title = trackForTalk.title,
+                        artist = trackForTalk.artist,
+                        artistJaName = meta?.artistJaName,
+                        country = meta?.artistCountry,
+                    )
                 }
                 Log.d(TAG, "先読み生成開始: ${trackForTalk.title} (meta=${meta != null}, jaName=${meta?.artistJaName}, richContext=${richContext?.length}文字)")
                 talkGeneratorService.generateTalk(trackForTalk, meta, richContext).also { talkCache.put(trackForTalk, it) }
@@ -199,7 +209,12 @@ class PlaybackController(
                     musicMetaClient.fetch(upcoming.title, upcoming.artist)
                 }
                 val bgRichContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                    wikipediaClient.fetchTrackContext(upcoming.title, upcoming.artist, bgMeta?.artistJaName)
+                    wikipediaClient.fetchTrackContext(
+                        title = upcoming.title,
+                        artist = upcoming.artist,
+                        artistJaName = bgMeta?.artistJaName,
+                        country = bgMeta?.artistCountry,
+                    )
                 }
                 val bgTalk = talkGeneratorService.generateTalk(upcoming, bgMeta, bgRichContext)
                 if (isActive) {
