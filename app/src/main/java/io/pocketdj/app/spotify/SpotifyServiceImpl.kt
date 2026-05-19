@@ -117,7 +117,9 @@ class SpotifyServiceImpl @Inject constructor(
         SpotifyAppRemote.disconnect(appRemote)
         appRemote = null
         lastKnownTrack = null
-        lastTrackUri = null
+        // lastTrackUri はリセットしない: 再接続時に同一トラックが重複 emit されるのを防ぐ。
+        // 再接続後に subscribeToPlayerState が現在曲を受け取っても、同じ URI であれば trackFlow に
+        // 流れないため、PlaybackController が不要な onTrackEnded を実行しない。
     }
 
     // Spotify App Remote の playerApi 呼び出しは Binder IPC を含むため

@@ -302,15 +302,16 @@ class PocketDjViewModel @Inject constructor(
             is ScreenState.Generating -> state.current
             else -> return
         }
+        // 現在のキャッシュ状態を取得してバッジを正確に反映する。
+        // スリープ復帰後は cachedTrackKeysFlow が再 emit されないことがあるため、
+        // ここで最新値を読み取って withDjBadges を適用する。
+        val cachedKeys = playbackController.cachedTrackKeysFlow.value
         viewModelScope.launch {
             try {
                 val raw = spotifyService.getQueueData()
                 if (raw.currentlyPlayingTitle == null && raw.queue.isEmpty()) return@launch
                 val filtered = raw.queue.filter { it.title != track.title || it.artist != track.artist }
-                val nextList = buildList {
-                    filtered.firstOrNull()?.let { add(it.toUiModel().copy(hasDjBadge = true)) }
-                    addAll(filtered.drop(1).take(19).map { it.toUiModel() })
-                }
+                val nextList = filtered.take(20).map { it.toUiModel() }.withDjBadges(cachedKeys)
                 _state.update { s ->
                     when (s) {
                         is ScreenState.Connected -> s.copy(next = nextList)
