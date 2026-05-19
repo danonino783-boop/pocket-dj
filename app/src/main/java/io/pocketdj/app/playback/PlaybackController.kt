@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -42,6 +43,15 @@ class PlaybackController(
     // nextTrack は null の場合あり（Web API 未認証時）。その場合も emit して Generating 状態を解除する
     private val _talkFlow = MutableSharedFlow<Pair<TrackInfo?, String>>(replay = 0, extraBufferCapacity = 4)
     val talkFlow: SharedFlow<Pair<TrackInfo?, String>> = _talkFlow.asSharedFlow()
+
+    /** トークがキャッシュされているトラックのキー集合。背景生成完了の通知に使用 */
+    val cachedTrackKeysFlow: StateFlow<Set<String>> = talkCache.keysFlow
+
+    /** キャッシュ済みトークを覗き見る（再生消費しない）。キャッシュミス時は null */
+    suspend fun peekCachedTalk(uri: String, title: String, artist: String): String? {
+        val key = uri.takeIf { it.isNotBlank() } ?: "$title::$artist"
+        return talkCache.getByKey(key)
+    }
 
     /**
      * Spotify接続・trackFlow購読を開始し、パイプラインを起動する。
