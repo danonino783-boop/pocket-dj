@@ -3,6 +3,7 @@ package io.pocketdj.app.playback
 import android.util.Log
 import io.pocketdj.app.llm.TalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
@@ -13,12 +14,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -26,19 +30,24 @@ private const val PAUSE_SETTLE_MS = 400L
 
 private const val TAG = "PlaybackController"
 
-private const val META_FETCH_TIMEOUT_MS = 3_000L
+private const val META_FETCH_TIMEOUT_MS = 8_000L
+private const val WIKI_FETCH_TIMEOUT_MS = 5_000L
 
 class PlaybackController(
     private val spotifyService: SpotifyService,
     private val talkGeneratorService: TalkGeneratorService,
     private val ttsService: TtsService,
     private val musicMetaClient: MusicMetaClient,
+    private val wikipediaClient: WikipediaClient,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     private val talkCache = TalkCache()
     private var prefetchJob: Job? = null
     private var pipelineJob: Job? = null
+
+    // LLM未準備時にフォールバックを格納したキャッシュキーの集合（再生成対象）
+    private val fallbackKeys = mutableSetOf<String>()
 
     // nextTrack は null の場合あり（Web API 未認証時）。その場合も emit して Generating 状態を解除する
     private val _talkFlow = MutableSharedFlow<Pair<TrackInfo?, String>>(replay = 0, extraBufferCapacity = 4)
@@ -60,6 +69,9 @@ class PlaybackController(
     fun start() {
         if (pipelineJob?.isActive == true) return
         pipelineJob = scope.launch {
+            // LLM起動完了を待ってフォールバックキャッシュを再生成
+            launch { onLlmReady() }
+
             while (isActive) {
                 try {
                     Log.d(TAG, "Spotify接続開始")
@@ -86,7 +98,49 @@ class PlaybackController(
     }
 
     /**
+     * LLM起動完了を待ち、フォールバックとしてキャッシュされたトークを再生成する。
+     * 起動完了が先に来た場合（fallbackKeys が空）は何もしない。
+     */
+    private suspend fun onLlmReady() {
+        talkGeneratorService.isReadyFlow.filter { it }.first()
+        if (fallbackKeys.isEmpty()) {
+            Log.d(TAG, "LLM起動完了: フォールバックなし")
+            return
+        }
+        Log.d(TAG, "LLM起動完了: フォールバック${fallbackKeys.size}件を再生成")
+        val keysToRegen = fallbackKeys.toSet()
+        fallbackKeys.clear()
+
+        val queue = try {
+            spotifyService.getQueue()
+        } catch (e: Exception) {
+            Log.w(TAG, "LLM起動後キュー取得失敗: ${e.message}")
+            return
+        }
+        for (track in queue) {
+            if (!currentCoroutineContext().isActive) break
+            val key = keyOf(track)
+            if (key !in keysToRegen) continue
+            if (talkCache.getByKey(key) == null) continue  // 既にキャッシュ削除済み
+            talkCache.remove(track)
+            Log.d(TAG, "フォールバック再生成: ${track.title}")
+            val meta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
+                musicMetaClient.fetch(track.title, track.artist)
+            }
+            val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                wikipediaClient.fetchTrackContext(track.title, track.artist, meta?.artistJaName)
+            }
+            val talk = talkGeneratorService.generateTalk(track, meta, richContext)
+            if (currentCoroutineContext().isActive) {
+                talkCache.put(track, talk)
+                Log.d(TAG, "フォールバック再生成完了: ${track.title} (richContext=${richContext != null})")
+            }
+        }
+    }
+
+    /**
      * 曲Aの再生開始時に次曲以降の情報を取得してトークを先読み生成する。
+     * LLM未準備時はメタ・Wikipedia取得をスキップしてフォールバックを即返す。
      * 1曲目は必須生成（talkFlow emit あり）、2〜3曲目はバックグラウンドでキャッシュに積む。
      */
     fun onTrackStarted(currentTrack: TrackInfo) {
@@ -105,12 +159,21 @@ class PlaybackController(
             val talk = if (cached != null) {
                 Log.d(TAG, "キャッシュヒット: ${trackForTalk.title}")
                 cached
+            } else if (!talkGeneratorService.isReady) {
+                Log.d(TAG, "LLM未準備: メタ取得スキップ → フォールバック: ${trackForTalk.title}")
+                talkGeneratorService.generateTalk(trackForTalk).also {
+                    talkCache.put(trackForTalk, it)
+                    fallbackKeys.add(keyOf(trackForTalk))
+                }
             } else {
                 val meta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
                     musicMetaClient.fetch(trackForTalk.title, trackForTalk.artist)
                 }
-                Log.d(TAG, "先読み生成開始: ${trackForTalk.title} (meta=${meta != null})")
-                talkGeneratorService.generateTalk(trackForTalk, meta).also { talkCache.put(trackForTalk, it) }
+                val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                    wikipediaClient.fetchTrackContext(trackForTalk.title, trackForTalk.artist, meta?.artistJaName)
+                }
+                Log.d(TAG, "先読み生成開始: ${trackForTalk.title} (meta=${meta != null}, jaName=${meta?.artistJaName}, richContext=${richContext?.length}文字)")
+                talkGeneratorService.generateTalk(trackForTalk, meta, richContext).also { talkCache.put(trackForTalk, it) }
             }
             Log.d(TAG, "先読み完了: $talk")
             _talkFlow.emit(nextTrack to talk)
@@ -122,11 +185,23 @@ class PlaybackController(
                     Log.d(TAG, "バックグラウンドスキップ (キャッシュ済み): ${upcoming.title}")
                     continue
                 }
+                if (!talkGeneratorService.isReady) {
+                    Log.d(TAG, "LLM未準備: バックグラウンドフォールバック: ${upcoming.title}")
+                    val fallback = talkGeneratorService.generateTalk(upcoming)
+                    if (isActive) {
+                        talkCache.put(upcoming, fallback)
+                        fallbackKeys.add(keyOf(upcoming))
+                    }
+                    continue
+                }
                 Log.d(TAG, "バックグラウンド生成開始: ${upcoming.title}")
                 val bgMeta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
                     musicMetaClient.fetch(upcoming.title, upcoming.artist)
                 }
-                val bgTalk = talkGeneratorService.generateTalk(upcoming, bgMeta)
+                val bgRichContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                    wikipediaClient.fetchTrackContext(upcoming.title, upcoming.artist, bgMeta?.artistJaName)
+                }
+                val bgTalk = talkGeneratorService.generateTalk(upcoming, bgMeta, bgRichContext)
                 if (isActive) {
                     talkCache.put(upcoming, bgTalk)
                     Log.d(TAG, "バックグラウンド生成完了: ${upcoming.title}")
@@ -173,4 +248,7 @@ class PlaybackController(
         pipelineJob?.cancel()
         prefetchJob?.cancel()
     }
+
+    private fun keyOf(track: TrackInfo) =
+        track.uri.takeIf { it.isNotBlank() } ?: "${track.title}::${track.artist}"
 }

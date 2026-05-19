@@ -26,8 +26,11 @@ class MusicMetaClient(
 
             val recordings = recordingJson.optJSONArray("recordings")
             if (recordings == null || recordings.length() == 0) {
-                Log.d(TAG, "録音情報なし: $title / $artist")
-                return@withContext null
+                Log.d(TAG, "録音情報なし: $title / $artist → アーティスト単独検索にフォールバック")
+                val artistJaName = fetchArtistJaName(artist)
+                return@withContext if (artistJaName != null)
+                    MusicMeta(releaseYear = null, artistCountry = null, tags = emptyList(), artistJaName = artistJaName)
+                else null
             }
 
             val recording = recordings.getJSONObject(0)
@@ -46,13 +49,37 @@ class MusicMetaClient(
 
             delay(RATE_LIMIT_DELAY_MS)
 
-            val artistJson = get("$baseUrl/artist/$artistMbid?fmt=json")
+            val artistJson = get("$baseUrl/artist/$artistMbid?fmt=json&inc=aliases")
             val country = artistJson?.optString("country")?.takeIf { it.isNotEmpty() }
+            val artistJaName = extractJaAlias(artistJson)
 
-            Log.d(TAG, "取得完了: $title / $artist → year=$releaseYear, country=$country, tags=$tags")
-            MusicMeta(releaseYear = releaseYear, artistCountry = country, tags = tags)
+            Log.d(TAG, "取得完了: $title / $artist → year=$releaseYear, country=$country, jaName=$artistJaName, tags=$tags")
+            MusicMeta(releaseYear = releaseYear, artistCountry = country, tags = tags, artistJaName = artistJaName)
         } catch (e: Exception) {
             Log.w(TAG, "MusicBrainz取得失敗 ($title / $artist): ${e.message}")
+            null
+        }
+    }
+
+    private suspend fun fetchArtistJaName(artist: String): String? {
+        return try {
+            val encoded = URLEncoder.encode("\"$artist\"", "UTF-8")
+            val json = get("$baseUrl/artist?query=$encoded&fmt=json&limit=1")
+            if (json == null) { Log.w(TAG, "アーティスト検索: HTTPエラーまたはbodynull: $artist"); return null }
+            val artists = json.optJSONArray("artists")
+            if (artists == null || artists.length() == 0) { Log.d(TAG, "アーティスト検索: 0件: $artist"); return null }
+            val firstArtist = artists.getJSONObject(0)
+            val mbid = firstArtist.optString("id").takeIf { it.isNotEmpty() }
+            Log.d(TAG, "アーティスト検索ヒット: ${firstArtist.optString("name")} mbid=$mbid")
+            if (mbid == null) return null
+            delay(RATE_LIMIT_DELAY_MS)
+            val artistJson = get("$baseUrl/artist/$mbid?fmt=json&inc=aliases")
+            if (artistJson == null) { Log.w(TAG, "アーティスト詳細: HTTPエラー: $mbid"); return null }
+            val aliases = artistJson.optJSONArray("aliases")
+            Log.d(TAG, "aliases件数: ${aliases?.length() ?: 0}")
+            extractJaAlias(artistJson).also { Log.d(TAG, "アーティスト単独検索: $artist → $it") }
+        } catch (e: Exception) {
+            Log.w(TAG, "アーティスト単独検索失敗: $artist: ${e.message}")
             null
         }
     }
@@ -62,6 +89,17 @@ class MusicMetaClient(
         for (i in 0 until releases.length()) {
             val date = releases.getJSONObject(i).optString("date")
             if (date.length >= 4) return date.substring(0, 4).toIntOrNull()
+        }
+        return null
+    }
+
+    private fun extractJaAlias(artistJson: JSONObject?): String? {
+        val aliases = artistJson?.optJSONArray("aliases") ?: return null
+        for (i in 0 until aliases.length()) {
+            val alias = aliases.getJSONObject(i)
+            val locale = alias.optString("locale")
+            val name = alias.optString("name").takeIf { it.isNotEmpty() } ?: continue
+            if (locale == "ja") return name
         }
         return null
     }

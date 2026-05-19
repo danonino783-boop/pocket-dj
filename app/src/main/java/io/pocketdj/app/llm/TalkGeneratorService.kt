@@ -53,8 +53,19 @@ class TalkGeneratorService(private val context: Context) {
         }
     }
 
-    suspend fun generateTalk(nextTrack: TrackInfo, meta: MusicMeta? = null): String = withContext(Dispatchers.Default) {
+    suspend fun generateTalk(
+        nextTrack: TrackInfo,
+        meta: MusicMeta? = null,
+        richContext: String? = null,
+    ): String = withContext(Dispatchers.Default) {
         generationMutex.withLock {
+            // richContext がない場合はLLMをスキップして定型文を返す
+            if (richContext == null) {
+                val fallback = buildFallbackTalk(nextTrack, meta)
+                Log.d(TAG, "richContextなし: フォールバック使用: $fallback")
+                return@withLock fallback
+            }
+
             val currentEngine = engine
             if (!isReady || currentEngine == null) {
                 val fallback = buildFallbackTalk(nextTrack, meta)
@@ -69,7 +80,7 @@ class TalkGeneratorService(private val context: Context) {
                 return@withLock buildFallbackTalk(nextTrack, meta)
             }
 
-            val prompt = buildPrompt(nextTrack, meta)
+            val prompt = buildPrompt(nextTrack, meta, richContext)
             Log.d(TAG, "生成プロンプト: $prompt")
             val result = try {
                 conv.sendMessage(prompt)
@@ -128,46 +139,30 @@ class TalkGeneratorService(private val context: Context) {
         isReady = false
     }
 
-    private fun buildPrompt(track: TrackInfo, meta: MusicMeta?): String {
+    private fun buildPrompt(track: TrackInfo, meta: MusicMeta?, richContext: String): String {
         val artistLine = buildString {
             append("アーティスト: ${track.artist}")
             val country = meta?.artistCountry?.let { countryName(it) }?.takeIf { it.isNotEmpty() }
             if (country != null) append("（${country}出身）")
         }
-        val albumLine = buildString {
-            append("アルバム: ${track.album}")
-            if (meta?.releaseYear != null) append("（${meta.releaseYear}年リリース）")
-        }
-        val genreLine = if (meta?.tags?.isNotEmpty() == true) {
-            meta.tags.take(3).joinToString("、")
-        } else {
-            track.genre
-        }
         return """
-            ラジオDJとして、次にかける曲を紹介してください。
+            ラジオDJとして、次の曲を1〜2文で自然に紹介してください。
 
             曲名: ${track.title}
             $artistLine
-            $albumLine
-            ジャンル: $genreLine
-            人気度: ${track.popularity}/100
+
+            【参考情報】
+            $richContext
 
             ルール：
-            - 日本語で1〜2文
             - 「次は」「続いては」「お次は」のいずれかでランダムに始める
-            - 句点で終わる
-            - アーティスト名・出身国・リリース年・ジャンルなど事実の情報を1〜2個だけ自然に盛り込む
-            - 曲の内容・歌詞・感情・テーマについては想像で語らない
+            - 句点で終わる（「ですよ」は使わない）
+            - 参考情報の客観的な事実を1つ盛り込み、1文で完結させる
+            - 曲名・アーティスト名を必ず含める
+            - 感想・評価・主観的な表現は一切使わない（「素敵な」「魅力」「心に響く」「中毒性」等は禁止）
+            - 参考情報にない内容は絶対に書かない
 
-            良い例：
-            - 「次は、アメリカ出身の Coldplay で、2008年リリースの Viva la Vida です。」
-            - 「続いては、スウェーデン発のポップグループ ABBA で、Dancing Queen。」
-            - 「お次は、オルタナティブロックの Radiohead で Creep です。」
-            - 「次は Coldplay。アメリカ出身、2008年リリースの Viva la Vida をお届けします。」
-
-            悪い例（やってはいけない）：
-            - 「次は、切なさと希望が交錯する美しいバラードをお届けします。」← 曲内容の想像
-            - 「次は、胸に響くメロディーが印象的な〜。」← 感情・雰囲気の想像
+            例：「次は、TBS系ドラマ『アンナチュラル』の主題歌として話題になった、米津玄師の Lemon です。」
         """.trimIndent()
     }
 

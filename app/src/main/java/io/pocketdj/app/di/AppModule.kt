@@ -8,6 +8,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.pocketdj.app.BuildConfig
 import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.playback.AudioFocusHelper
 import io.pocketdj.app.playback.PlaybackController
@@ -103,10 +104,17 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideWikipediaClient(
+        httpClient: OkHttpClient,
+    ): WikipediaClient = WikipediaClient(httpClient)
+
+    @Provides
+    @Singleton
     fun providePlaybackController(
         spotifyService: SpotifyService,
         talkGeneratorService: TalkGeneratorService,
         ttsService: TtsService,
         musicMetaClient: MusicMetaClient,
-    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient)
+        wikipediaClient: WikipediaClient,
+    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient)
 }
