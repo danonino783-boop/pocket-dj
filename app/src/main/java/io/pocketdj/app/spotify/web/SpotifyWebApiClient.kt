@@ -5,6 +5,7 @@ import io.pocketdj.app.spotify.QueueData
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.spotify.auth.TokenProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -79,20 +80,38 @@ class SpotifyWebApiClient(
         }
     }
 
-    private fun fetchQueueData(token: String): QueueData? {
-        return try {
+    private suspend fun fetchQueueData(token: String): QueueData? = withContext(Dispatchers.IO) {
+        try {
             val request = Request.Builder()
                 .url(queueUrl)
                 .header("Authorization", "Bearer $token")
                 .build()
             val response = httpClient.newCall(request).execute()
-            if (response.code == 401) return null
-            val body = response.body?.string()
-            if (!response.isSuccessful || body == null) {
-                Log.w(TAG, "キュー取得失敗: HTTP ${response.code}")
-                return QueueData(null, null, emptyList())
+            when {
+                response.code == 401 -> null
+                response.code == 429 -> {
+                    val retryAfterSec = response.header("Retry-After")?.toLongOrNull() ?: 10L
+                    Log.w(TAG, "キュー取得失敗: HTTP 429 - ${retryAfterSec}秒後にリトライ")
+                    delay(retryAfterSec * 1_000L)
+                    val retryRequest = Request.Builder()
+                        .url(queueUrl)
+                        .header("Authorization", "Bearer $token")
+                        .build()
+                    val retryResponse = httpClient.newCall(retryRequest).execute()
+                    val retryBody = retryResponse.body?.string()
+                    if (!retryResponse.isSuccessful || retryBody == null) {
+                        Log.w(TAG, "キュー取得失敗 (リトライ後): HTTP ${retryResponse.code}")
+                        QueueData(null, null, emptyList())
+                    } else {
+                        parseQueueData(retryBody)
+                    }
+                }
+                !response.isSuccessful || response.body == null -> {
+                    Log.w(TAG, "キュー取得失敗: HTTP ${response.code}")
+                    QueueData(null, null, emptyList())
+                }
+                else -> parseQueueData(response.body!!.string())
             }
-            parseQueueData(body)
         } catch (e: Exception) {
             Log.e(TAG, "キュー取得例外", e)
             QueueData(null, null, emptyList())

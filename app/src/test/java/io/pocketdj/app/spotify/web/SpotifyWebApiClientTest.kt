@@ -109,6 +109,30 @@ class SpotifyWebApiClientTest {
         assertNull(result.currentlyPlayingTitle)
         assertTrue(result.queue.isEmpty())
     }
+
+    @Test
+    fun `429レスポンス後にリトライしてキューを返す`() = runBlocking {
+        fakeTokenProvider.accessToken = "test_token"
+        mockWebServer.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "0"))
+        mockWebServer.enqueue(MockResponse().setBody(queueJson).setResponseCode(200))
+
+        val result = client.getQueueData()
+
+        assertEquals("Next Track", result.queue.firstOrNull()?.title)
+        assertEquals(2, mockWebServer.requestCount)
+    }
+
+    @Test
+    fun `429リトライも失敗した場合は空キューを返す`() = runBlocking {
+        fakeTokenProvider.accessToken = "test_token"
+        mockWebServer.enqueue(MockResponse().setResponseCode(429).addHeader("Retry-After", "0"))
+        mockWebServer.enqueue(MockResponse().setResponseCode(500))
+
+        val result = client.getQueueData()
+
+        assertTrue(result.queue.isEmpty())
+        assertEquals(2, mockWebServer.requestCount)
+    }
 }
 
 private class FakeTokenProvider(
