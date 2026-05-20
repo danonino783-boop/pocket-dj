@@ -51,7 +51,7 @@ class MusicMetaClient(
 
             val artistJson = get("$baseUrl/artist/$artistMbid?fmt=json&inc=aliases")
             val country = artistJson?.optString("country")?.takeIf { it.isNotEmpty() }
-            val artistJaName = extractJaAlias(artistJson)
+            val artistJaName = extractJaName(artistJson)
 
             Log.d(TAG, "取得完了: $title / $artist → year=$releaseYear, country=$country, jaName=$artistJaName, tags=$tags")
             MusicMeta(releaseYear = releaseYear, artistCountry = country, tags = tags, artistJaName = artistJaName)
@@ -77,7 +77,7 @@ class MusicMetaClient(
             if (artistJson == null) { Log.w(TAG, "アーティスト詳細: HTTPエラー: $mbid"); return null }
             val aliases = artistJson.optJSONArray("aliases")
             Log.d(TAG, "aliases件数: ${aliases?.length() ?: 0}")
-            extractJaAlias(artistJson).also { Log.d(TAG, "アーティスト単独検索: $artist → $it") }
+            extractJaName(artistJson).also { Log.d(TAG, "アーティスト単独検索: $artist → $it") }
         } catch (e: Exception) {
             Log.w(TAG, "アーティスト単独検索失敗: $artist: ${e.message}")
             null
@@ -102,6 +102,13 @@ class MusicMetaClient(
             if (locale == "ja") return name
         }
         return null
+    }
+
+    // aliases に ja locale がない場合、メインのアーティスト名が日本語ならそれを返す
+    private fun extractJaName(artistJson: JSONObject?): String? {
+        extractJaAlias(artistJson)?.let { return it }
+        val mainName = artistJson?.optString("name")?.takeIf { it.isNotEmpty() } ?: return null
+        return mainName.takeIf { name -> name.any { c -> c in '぀'..'鿿' } }
     }
 
     private fun extractTags(recording: JSONObject): List<String> {

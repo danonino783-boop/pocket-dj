@@ -82,7 +82,10 @@ class WikipediaClient(
         }
 
         if (lang == "ja") {
-            val bySongKeyword = fetchContextChecked(baseUrl, "$title 曲", title, artistJaName)
+            // "曲" キーワード検索は別アーティストの同名曲がヒットしやすいため、
+            // artistJaName がない場合は英語アーティスト名でも本文を検証する
+            val artistFallback = artist.takeIf { artistJaName == null }
+            val bySongKeyword = fetchContextChecked(baseUrl, "$title 曲", title, artistJaName, artistFallback)
             if (bySongKeyword != null) {
                 Log.d(TAG, "曲記事(曲keyword)で取得: $title (${bySongKeyword.length}文字)")
                 return bySongKeyword
@@ -95,12 +98,14 @@ class WikipediaClient(
     /**
      * opensearch で返った記事タイトルに trackTitle が含まれる場合のみ本文を返す。
      * artistJaName が指定された場合は本文にも含まれるか検証し、別アーティストの同名曲を排除する。
+     * artistJaName が null かつ artistName が指定された場合は英語名で代わりに検証する。
      */
     private fun fetchContextChecked(
         baseUrl: String,
         query: String,
         trackTitle: String,
         artistJaName: String? = null,
+        artistName: String? = null,
     ): String? {
         val articleTitle = searchArticleTitle(baseUrl, query) ?: run {
             Log.d(TAG, "検索ヒットなし: $query")
@@ -112,11 +117,19 @@ class WikipediaClient(
             return null
         }
         val extract = fetchExtract(baseUrl, articleTitle) ?: return null
-        val cleaned = extract.replace(Regex("<[^>]+>"), "").trim()
+        val cleaned = extract
+            .replace(Regex("<h[1-6][^>]*>.*?</h[1-6]>", RegexOption.DOT_MATCHES_ALL), " ")
+            .replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
         Log.d(TAG, "本文取得: ${cleaned.length}文字")
         if (cleaned.length < MIN_LENGTH) return null
         if (artistJaName != null && !cleaned.contains(artistJaName)) {
-            Log.d(TAG, "アーティスト不一致: '$articleTitle' に '$artistJaName' 含まれない → スキップ")
+            Log.d(TAG, "アーティスト不一致(日本語名): '$articleTitle' に '$artistJaName' 含まれない → スキップ")
+            return null
+        }
+        if (artistJaName == null && artistName != null && !cleaned.contains(artistName)) {
+            Log.d(TAG, "アーティスト不一致(英語名): '$articleTitle' に '$artistName' 含まれない → スキップ")
             return null
         }
         return cleaned.take(MAX_LENGTH)
@@ -134,7 +147,7 @@ class WikipediaClient(
 
     private fun fetchExtract(baseUrl: String, articleTitle: String): String? {
         val encoded = URLEncoder.encode(articleTitle, "UTF-8")
-        val url = "$baseUrl?action=query&prop=extracts&exintro=1&titles=$encoded&format=json&utf8=1"
+        val url = "$baseUrl?action=query&prop=extracts&titles=$encoded&format=json&utf8=1"
         val body = get(url) ?: return null
         val pages = JSONObject(body)
             .optJSONObject("query")
