@@ -14,6 +14,7 @@ import io.pocketdj.app.BuildConfig
 import io.pocketdj.app.spotify.web.SpotifyWebApiClient
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -38,6 +39,9 @@ class SpotifyServiceImpl @Inject constructor(
     // extraBufferCapacity でコールバックスレッドからの tryEmit がコレクター遅延時にも成功するようにする
     private val _trackFlow = MutableSharedFlow<TrackInfo>(replay = 1, extraBufferCapacity = 16)
     override val trackFlow: Flow<TrackInfo> = _trackFlow.asSharedFlow()
+
+    private val _connectionLostFlow = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    override val connectionLostFlow: SharedFlow<Unit> = _connectionLostFlow.asSharedFlow()
 
     private val _playerStateFlow = MutableSharedFlow<SpotifyPlayerState>(replay = 1, extraBufferCapacity = 64)
     override val playerStateFlow: Flow<SpotifyPlayerState> = _playerStateFlow.asSharedFlow()
@@ -74,7 +78,13 @@ class SpotifyServiceImpl @Inject constructor(
 
                 override fun onFailure(error: Throwable) {
                     Log.e(TAG, "onFailure: ${error.javaClass.simpleName} - ${error.message}")
-                    if (cont.isActive) cont.resumeWithException(error)
+                    if (cont.isActive) {
+                        cont.resumeWithException(error)
+                    } else {
+                        // 接続確立後に切断された場合（SpotifyConnectionTerminatedException 等）
+                        appRemote = null
+                        _connectionLostFlow.tryEmit(Unit)
+                    }
                 }
             })
 
@@ -86,7 +96,13 @@ class SpotifyServiceImpl @Inject constructor(
     }
 
     private fun subscribeToPlayerState(remote: SpotifyAppRemote) {
-        remote.playerApi.subscribeToPlayerState().setEventCallback { state ->
+        val subscription = remote.playerApi.subscribeToPlayerState()
+        subscription.setErrorCallback { error ->
+            Log.e(TAG, "playerState購読エラー: Spotify App Remote 切断を検知", error)
+            appRemote = null
+            _connectionLostFlow.tryEmit(Unit)
+        }
+        subscription.setEventCallback { state ->
             val track = state.track
 
             _playerStateFlow.tryEmit(

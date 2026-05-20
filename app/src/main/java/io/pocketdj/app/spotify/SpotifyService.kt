@@ -2,6 +2,7 @@ package io.pocketdj.app.spotify
 
 import android.graphics.Bitmap
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.emptyFlow
 
 data class TrackInfo(
@@ -32,6 +33,8 @@ interface SpotifyService {
     val trackFlow: Flow<TrackInfo>
     val playerStateFlow: Flow<SpotifyPlayerState>
     val albumArtFlow: Flow<Bitmap>
+    /** Spotify App Remote の切断を通知するフロー。PlaybackController の再接続トリガーに使用 */
+    val connectionLostFlow: SharedFlow<Unit>
     suspend fun connect()
     suspend fun disconnect()
     suspend fun pause()
@@ -52,6 +55,7 @@ class SpotifyServiceStub : SpotifyService {
     override val trackFlow: Flow<TrackInfo> = emptyFlow()
     override val playerStateFlow: Flow<SpotifyPlayerState> = emptyFlow()
     override val albumArtFlow: Flow<Bitmap> = emptyFlow()
+    override val connectionLostFlow: SharedFlow<Unit> = kotlinx.coroutines.flow.MutableSharedFlow()
     override suspend fun connect() = Unit
     override suspend fun disconnect() = Unit
     override suspend fun pause() = Unit

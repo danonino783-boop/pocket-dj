@@ -14,6 +14,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
@@ -77,17 +79,31 @@ class PlaybackController(
                     Log.d(TAG, "Spotify接続開始")
                     spotifyService.connect()
                     Log.d(TAG, "Spotify接続完了")
-                    spotifyService.trackFlow.collect { currentTrack ->
-                        Log.d(TAG, "トラック変更: ${currentTrack.title}")
-                        onTrackEnded(currentTrack)
-                        onTrackStarted(currentTrack)
+                    coroutineScope {
+                        val trackingScope = this
+                        // 切断を検知したらスコープをキャンセルして再接続ループへ
+                        launch {
+                            spotifyService.connectionLostFlow.first()
+                            Log.w(TAG, "Spotify App Remote 切断を検知: 再接続します")
+                            trackingScope.cancel()
+                        }
+                        spotifyService.trackFlow.collect { currentTrack ->
+                            Log.d(TAG, "トラック変更: ${currentTrack.title}")
+                            onTrackEnded(currentTrack)
+                            onTrackStarted(currentTrack)
+                        }
                     }
                 } catch (e: TimeoutCancellationException) {
                     Log.w(TAG, "Spotify接続タイムアウト: 5秒後にリトライ")
                     spotifyService.disconnect()
                     delay(5_000)
                 } catch (e: CancellationException) {
-                    throw e
+                    // pipelineJob 自体がキャンセルされた場合は再スロー
+                    if (!isActive) throw e
+                    // coroutineScope 内の切断検知キャンセルはリトライ
+                    Log.w(TAG, "Spotify切断による再接続: 5秒後にリトライ")
+                    spotifyService.disconnect()
+                    delay(5_000)
                 } catch (e: Exception) {
                     Log.e(TAG, "パイプラインエラー: 5秒後にリトライ", e)
                     spotifyService.disconnect()
