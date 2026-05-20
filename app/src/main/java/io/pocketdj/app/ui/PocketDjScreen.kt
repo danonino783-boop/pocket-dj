@@ -117,7 +117,6 @@ fun PocketDjScreen(
             onSkipNext = viewModel::onSkipNext,
             onSkipPrevious = viewModel::onSkipPrevious,
             onSeekTo = viewModel::onSeekTo,
-            onLengthPref = viewModel::setLengthPref,
             onQueueItemClick = viewModel::onQueueItemClick,
         )
         is ScreenState.Generating -> GeneratingScreen(
@@ -145,7 +144,6 @@ private fun ConnectedScreen(
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
-    onLengthPref: (LengthPref) -> Unit,
     onQueueItemClick: (TrackUiModel) -> Unit,
 ) {
     Column(
@@ -164,8 +162,6 @@ private fun ConnectedScreen(
                 djIntro = state.djIntro,
                 nextTrack = state.next.firstOrNull(),
                 djPreview = state.djPreview,
-                lengthPref = state.lengthPref,
-                onLengthPref = onLengthPref,
             )
             QueueSection(state.next, onEditPlaylist, onQueueItemClick)
         }
@@ -292,7 +288,7 @@ private fun GeneratingScreen(
             DjHeader(state.playlistName, onNavigateBack, onOpenSpotify)
             NowPlayingSection(state.current, state.playback, onSeekTo)
             GeneratingDjCard(state.next.firstOrNull())
-            QueueSection(state.next, onEditPlaylist)
+            QueueSection(state.next, onEditPlaylist, generatingFirst = true)
         }
         PlaybackBar(state.playback, onPlayPause, onSkipNext, onSkipPrevious)
         Spacer(Modifier.height(24.dp))
@@ -445,13 +441,10 @@ private fun DjIntroCard(
     djIntro: DjIntroState,
     nextTrack: TrackUiModel?,
     djPreview: DjPreviewState?,
-    lengthPref: LengthPref,
-    onLengthPref: (LengthPref) -> Unit,
 ) {
     val isPreview = djPreview != null
-    val text = djPreview?.text ?: if (lengthPref == LengthPref.Short) djIntro.shortText else djIntro.longText
+    val text = djPreview?.text ?: djIntro.longText
     val displayTrack = djPreview?.track ?: nextTrack
-    val durSec = if (lengthPref == LengthPref.Short) djIntro.shortDurationSec else djIntro.longDurationSec
     Column(
         Modifier
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
@@ -463,21 +456,18 @@ private fun DjIntroCard(
         Row(
             Modifier.fillMaxWidth().padding(bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    Modifier.size(24.dp).clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
-                    contentAlignment = Alignment.Center,
-                ) { SparkleIcon(14.dp, Color.White) }
-                Text(
-                    if (isPreview) "Pocket DJ・先読み確認" else "Pocket DJ・次の曲の紹介",
-                    color = DjBrand2, fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp,
-                )
-            }
-            if (!isPreview) LengthToggle(lengthPref, onLengthPref)
+            Box(
+                Modifier.size(24.dp).clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
+                contentAlignment = Alignment.Center,
+            ) { SparkleIcon(14.dp, Color.White) }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "Pocket DJ・曲の紹介",
+                color = DjBrand2, fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp,
+            )
         }
         val bracketStyle = SpanStyle(color = DjBrand2, fontWeight = FontWeight.Bold)
         Text(
@@ -488,7 +478,7 @@ private fun DjIntroCard(
             },
             color = DjText, fontSize = 14.sp, lineHeight = (14 * 1.65).sp,
         )
-        if (displayTrack != null) CardFooter(displayTrack, if (isPreview) 0 else durSec, generating = false, isPreview = isPreview)
+        if (displayTrack != null) CardFooter(displayTrack, generating = false, isPreview = isPreview)
     }
 }
 
@@ -513,43 +503,28 @@ private fun GeneratingDjCard(nextTrack: TrackUiModel?) {
         Row(
             Modifier.fillMaxWidth().padding(bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    Modifier.size(24.dp).scale(pulseScale).alpha(pulseAlpha)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
-                    contentAlignment = Alignment.Center,
-                ) { SparkleIcon(14.dp, Color.White) }
-                Text("Pocket DJ・生成中", color = DjBrand2, fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
-                ThinkingDots()
-            }
-            // Disabled length toggle
-            Row(
-                Modifier.alpha(0.45f)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0x59000000))
-                    .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(999.dp))
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                listOf("短め", "長め").forEach {
-                    Text(it, color = DjTextDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp))
-                }
-            }
+            Box(
+                Modifier.size(24.dp).scale(pulseScale).alpha(pulseAlpha)
+                    .clip(CircleShape)
+                    .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
+                contentAlignment = Alignment.Center,
+            ) { SparkleIcon(14.dp, Color.White) }
+            Spacer(Modifier.width(8.dp))
+            Text("Pocket DJ・曲の紹介", color = DjBrand2, fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
+            Spacer(Modifier.width(6.dp))
+            ThinkingDots()
         }
         Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(bottom = 6.dp)) {
             ShimmerLine(0.92f); ShimmerLine(1.0f); ShimmerLine(0.74f)
         }
-        if (nextTrack != null) CardFooter(nextTrack, 0, generating = true)
+        if (nextTrack != null) CardFooter(nextTrack, generating = true)
     }
 }
 
 @Composable
-private fun CardFooter(track: TrackUiModel, durationSec: Int, generating: Boolean, isPreview: Boolean = false) {
+private fun CardFooter(track: TrackUiModel, generating: Boolean, isPreview: Boolean = false) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -569,8 +544,8 @@ private fun CardFooter(track: TrackUiModel, durationSec: Int, generating: Boolea
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             when {
                 generating -> { AnimatedWaveBars(); Text("聴き取り中…", color = DjBrand2, fontSize = 11.sp) }
-                isPreview -> { MiniWaveBars(); Text("先読み済み", color = DjBrand2, fontSize = 11.sp) }
-                else -> { MiniWaveBars(); Text("曲間に再生・約${durationSec}秒", color = DjBrand2, fontSize = 11.sp) }
+                isPreview -> { MiniWaveBars(); Text("曲前に再生", color = DjBrand2, fontSize = 11.sp) }
+                else -> { MiniWaveBars(); Text("曲前に再生", color = DjBrand2, fontSize = 11.sp) }
             }
         }
     }
@@ -583,6 +558,7 @@ private fun QueueSection(
     next: List<TrackUiModel>,
     onEditPlaylist: () -> Unit,
     onQueueItemClick: ((TrackUiModel) -> Unit)? = null,
+    generatingFirst: Boolean = false,
 ) {
     Column(Modifier.padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 12.dp)) {
         QueueHeader(
@@ -600,10 +576,11 @@ private fun QueueSection(
                 }
             }
         )
-        next.forEach { track ->
+        next.forEachIndexed { index, track ->
             QueueRow(
                 track = track,
                 hasDjBadge = track.hasDjBadge,
+                isGenerating = generatingFirst && index == 0,
                 onClick = if (track.hasDjBadge && onQueueItemClick != null) {
                     { onQueueItemClick(track) }
                 } else null,
@@ -628,7 +605,13 @@ private fun QueueHeader(label: String, sub: String? = null, action: (@Composable
 }
 
 @Composable
-private fun QueueRow(track: TrackUiModel, dim: Boolean = false, hasDjBadge: Boolean = false, onClick: (() -> Unit)? = null) {
+private fun QueueRow(
+    track: TrackUiModel,
+    dim: Boolean = false,
+    hasDjBadge: Boolean = false,
+    isGenerating: Boolean = false,
+    onClick: (() -> Unit)? = null,
+) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -644,7 +627,16 @@ private fun QueueRow(track: TrackUiModel, dim: Boolean = false, hasDjBadge: Bool
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(track.title, color = DjText, fontSize = 14.sp, fontWeight = FontWeight(500),
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (hasDjBadge) {
+                if (isGenerating) {
+                    Row(
+                        Modifier
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(DjBrandSoft)
+                            .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) { ThinkingDots() }
+                } else if (hasDjBadge) {
                     Text("DJ", color = DjBrand2, fontSize = 9.sp, fontWeight = FontWeight.Bold,
                         letterSpacing = 0.4.sp,
                         modifier = Modifier
