@@ -434,5 +434,6 @@ class PocketDjViewModel @Inject constructor(
         uri = uri,
         coverColors = listOf(Color(0xFF16365C), Color(0xFF6EC5FF), Color(0xFFC9E6FF)),
         coverMotif = CoverMotif.Wave,
+        albumImageUrl = albumImageUrl,
     )
 }

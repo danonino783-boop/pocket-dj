@@ -85,6 +85,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.graphics.PathParser
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
 import io.pocketdj.app.ui.theme.DjBg
 import io.pocketdj.app.ui.theme.DjBorder
 import io.pocketdj.app.ui.theme.DjBrand
@@ -756,7 +757,7 @@ private fun CardFooter(track: TrackUiModel, generating: Boolean, isPreview: Bool
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CoverArt(32.dp, track.coverColors, track.coverMotif, 4.dp)
+        TrackThumbnail(32.dp, track, 4.dp)
         Column(Modifier.weight(1f)) {
             Text(track.title, color = DjText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -824,6 +825,27 @@ private fun QueueHeader(label: String, action: (@Composable () -> Unit)? = null)
 }
 
 @Composable
+private fun TrackThumbnail(size: Dp, track: TrackUiModel, corner: Dp) {
+    val art = track.albumArt
+    val imageUrl = track.albumImageUrl
+    when {
+        art != null -> Image(
+            bitmap = art.asImageBitmap(),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(RoundedCornerShape(corner)),
+        )
+        imageUrl != null -> AsyncImage(
+            model = imageUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(size).clip(RoundedCornerShape(corner)),
+        )
+        else -> CoverArt(size, track.coverColors, track.coverMotif, corner)
+    }
+}
+
+@Composable
 private fun QueueRow(
     track: TrackUiModel,
     dim: Boolean = false,
@@ -855,7 +877,7 @@ private fun QueueRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CoverArt(44.dp, track.coverColors, track.coverMotif, 5.dp)
+        TrackThumbnail(44.dp, track, 5.dp)
         Column(Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -1216,19 +1238,7 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 val nextTrack = overlay.nextTrack
-                val art = nextTrack.albumArt
-                if (art != null) {
-                    Image(
-                        bitmap = art.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(RoundedCornerShape(5.dp)),
-                    )
-                } else {
-                    CoverArt(32.dp, nextTrack.coverColors, nextTrack.coverMotif, 5.dp)
-                }
+                TrackThumbnail(32.dp, nextTrack, 5.dp)
                 Column(Modifier.weight(1f)) {
                     if (nextTrack.title.isNotEmpty()) {
                         Text(

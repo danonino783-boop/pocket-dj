@@ -12,6 +12,7 @@ data class TrackUiModel(
     val coverMotif: CoverMotif = CoverMotif.Circle,
     val hasDjBadge: Boolean = false,
     val albumArt: Bitmap? = null,
+    val albumImageUrl: String? = null,
 )
 
 /** キューアイテムをクリックして確認中のDJ先読みテキスト */
