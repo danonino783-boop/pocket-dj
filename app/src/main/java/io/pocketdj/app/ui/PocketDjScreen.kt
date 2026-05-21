@@ -55,7 +55,9 @@ import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
@@ -434,25 +436,44 @@ private fun NowPlayingSection(
     val pct = if (playback.durationMs > 0) playback.positionMs.toFloat() / playback.durationMs else 0f
     var draggingRatio by remember { mutableStateOf<Float?>(null) }
     val displayPct = draggingRatio ?: pct
+
+    val albumGlowInf = rememberInfiniteTransition(label = "albumGlow")
+    val albumGlowAlpha by albumGlowInf.animateFloat(
+        0.1f, 0.75f,
+        infiniteRepeatable(tween(4000, easing = FastOutSlowInEasing), AnimRepeatMode.Reverse),
+        "albumGlowAlpha",
+    )
+    val effectiveGlow = if (playback.isPlaying) albumGlowAlpha else 0f
+
     Column(Modifier.padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            // アルバムアート（実画像あれば表示、なければプレースホルダー）
-            Box(
-                Modifier
-                    .size(72.dp)
-                    .shadow(8.dp, RoundedCornerShape(8.dp))
-                    .clip(RoundedCornerShape(8.dp))
-            ) {
-                val art = track.albumArt
-                if (art != null) {
-                    Image(
-                        bitmap = art.asImageBitmap(),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    CoverArt(72.dp, track.coverColors, track.coverMotif, 8.dp)
+            // アルバムアート（グローレイヤー + アートワーク）
+            Box(contentAlignment = Alignment.Center) {
+                // グロー: Unbounded blur でアートワーク外周に橙色を滲み出す
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .blur(20.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                        .background(Color(0xFFFF7A59).copy(alpha = effectiveGlow), RoundedCornerShape(10.dp))
+                )
+                // アートワーク本体（グロー Box の上に重ねる）
+                Box(
+                    Modifier
+                        .size(72.dp)
+                        .shadow(8.dp, RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(10.dp))
+                ) {
+                    val art = track.albumArt
+                    if (art != null) {
+                        Image(
+                            bitmap = art.asImageBitmap(),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        CoverArt(72.dp, track.coverColors, track.coverMotif, 10.dp)
+                    }
                 }
             }
             Column(Modifier.weight(1f)) {
@@ -497,7 +518,9 @@ private fun NowPlayingSection(
             val h = 3.dp.toPx(); val cy = size.height / 2
             drawRoundRect(ProgressTrack, Offset(0f, cy - h / 2), Size(size.width, h), CornerRadius(h))
             if (displayPct > 0) drawRoundRect(DjText, Offset(0f, cy - h / 2), Size(size.width * displayPct, h), CornerRadius(h))
-            drawCircle(DjText, 5.dp.toPx(), Offset(size.width * displayPct, cy))
+            val thumbX = size.width * displayPct
+            drawCircle(Color.White.copy(alpha = 0.28f), 9.dp.toPx(), Offset(thumbX, cy + 1.dp.toPx()))
+            drawCircle(DjText, 6.dp.toPx(), Offset(thumbX, cy))
         }
         Row(Modifier.fillMaxWidth().padding(top = 2.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(fmtMs(playback.positionMs), color = DjTextDim, fontSize = 11.sp)
@@ -519,44 +542,107 @@ private fun DjIntroCard(
     val isPreview = djPreview != null
     val text = djPreview?.text ?: djIntro.longText
     val displayTrack = djPreview?.track ?: nextTrack
-    Column(
+
+    val edgeSweepInf = rememberInfiniteTransition(label = "edgeSweep")
+    val sweepAlpha by edgeSweepInf.animateFloat(
+        0.55f, 1.0f,
+        infiniteRepeatable(tween(4000, easing = FastOutSlowInEasing), AnimRepeatMode.Reverse),
+        "sweepAlpha",
+    )
+
+    Box(
         Modifier
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.verticalGradient(listOf(Color(0x21FF7A59), Color(0x0AFF7A59))))
+            .drawBehind {
+                // Composite background: vertical + 2 radial gradients
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color(0x21FF7A59),
+                        0.6f to Color(0x0AFF7A59),
+                        1f to Color(0x0FFF7A59),
+                    )
+                )
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x0FFFB86B), Color.Transparent),
+                        center = Offset(size.width * 0.2f, size.height * 0.15f),
+                        radius = size.width * 0.4f,
+                    )
+                )
+                drawRect(
+                    Brush.radialGradient(
+                        colors = listOf(Color(0x0DFF7A59), Color.Transparent),
+                        center = Offset(size.width * 0.8f, size.height * 0.85f),
+                        radius = size.width * 0.5f,
+                    )
+                )
+            }
             .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(18.dp))
-            .padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 14.dp)
     ) {
-        // Badge row with toggle
-        Row(
-            Modifier.fillMaxWidth().padding(bottom = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                Modifier.size(28.dp).clip(CircleShape)
-                    .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
-                contentAlignment = Alignment.Center,
-            ) { SparkleIcon(16.dp, Color.White) }
-            Spacer(Modifier.width(10.dp))
+        Column(Modifier.padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 14.dp)) {
+            // Badge row with toggle
+            Row(
+                Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Badge with radial halo (-4dp outside)
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .drawBehind {
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(Color(0x40FF7A59), Color.Transparent),
+                                    center = Offset(size.width / 2f, size.height / 2f),
+                                    radius = size.width / 2f + 4.dp.toPx(),
+                                )
+                            )
+                        }
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
+                    contentAlignment = Alignment.Center,
+                ) { SparkleIcon(16.dp, Color.White) }
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    "Pocket DJ・曲の紹介",
+                    color = DjBrand2, fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                DjToggle(on = true, onClick = onDjToggle)
+            }
+            val bracketStyle = SpanStyle(color = DjBrand2, fontWeight = FontWeight.Bold)
             Text(
-                "Pocket DJ・曲の紹介",
-                color = DjBrand2, fontSize = 12.sp,
-                fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
+                buildAnnotatedString {
+                    pushStyle(bracketStyle); append("「"); pop()
+                    append(text)
+                    pushStyle(bracketStyle); append("」"); pop()
+                },
+                color = DjText, fontSize = 14.sp, lineHeight = (14 * 1.7).sp,
+                letterSpacing = 0.1.sp,
             )
-            Spacer(Modifier.weight(1f))
-            DjToggle(on = true, onClick = onDjToggle)
+            if (displayTrack != null) CardFooter(displayTrack, generating = false, isPreview = isPreview)
         }
-        val bracketStyle = SpanStyle(color = DjBrand2, fontWeight = FontWeight.Bold)
-        Text(
-            buildAnnotatedString {
-                pushStyle(bracketStyle); append("「"); pop()
-                append(text)
-                pushStyle(bracketStyle); append("」"); pop()
-            },
-            color = DjText, fontSize = 14.sp, lineHeight = (14 * 1.7).sp,
-            letterSpacing = 0.1.sp,
-        )
-        if (displayTrack != null) CardFooter(displayTrack, generating = false, isPreview = isPreview)
+
+        // Edge sweep: pdjEdgeSweep 4s opacity 0.55 ↔ 1.0
+        Canvas(
+            Modifier
+                .fillMaxWidth()
+                .height(1.5.dp)
+                .align(Alignment.TopCenter)
+                .alpha(sweepAlpha),
+        ) {
+            drawRect(
+                Brush.horizontalGradient(
+                    0f to Color.Transparent,
+                    0.3f to Color(0xFFFF7A59),
+                    0.5f to Color(0xFFFFB86B),
+                    0.7f to Color(0xFFFF7A59),
+                    1f to Color.Transparent,
+                )
+            )
+        }
     }
 }
 
@@ -822,29 +908,39 @@ private fun PlaybackBar(
             .fillMaxWidth()
             .drawBehind {
                 drawLine(DjBorder, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
-                drawRect(Brush.verticalGradient(listOf(Color(0x05FFFFFF), Color.Transparent)))
+                drawRect(Brush.verticalGradient(listOf(Color(0x06FFFFFF), Color.Transparent)))
             }
-            .padding(horizontal = 24.dp, vertical = 14.dp),
+            .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 18.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(36.dp, Alignment.CenterHorizontally),
     ) {
-        IconButton(onClick = onSkipPrevious, enabled = enabled, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Default.SkipPrevious, null, tint = DjText, modifier = Modifier.size(26.dp))
+        Box(
+            Modifier
+                .size(48.dp)
+                .let { if (enabled) it.clickable(onClick = onSkipPrevious) else it },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.SkipPrevious, null, tint = DjText, modifier = Modifier.size(28.dp))
         }
         Box(
             Modifier
-                .size(60.dp)
-                .shadow(8.dp, CircleShape)
+                .size(64.dp)
+                .shadow(10.dp, CircleShape)
                 .clip(CircleShape)
                 .background(DjText)
                 .let { if (enabled) it.clickable(onClick = onPlayPause) else it },
             contentAlignment = Alignment.Center,
         ) {
             val icon = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow
-            Icon(icon, null, tint = Color(0xFF000000), modifier = Modifier.size(26.dp))
+            Icon(icon, null, tint = Color(0xFF0A0A0D), modifier = Modifier.size(28.dp))
         }
-        IconButton(onClick = onSkipNext, enabled = enabled, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Default.SkipNext, null, tint = DjText, modifier = Modifier.size(26.dp))
+        Box(
+            Modifier
+                .size(48.dp)
+                .let { if (enabled) it.clickable(onClick = onSkipNext) else it },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.SkipNext, null, tint = DjText, modifier = Modifier.size(28.dp))
         }
     }
 }
