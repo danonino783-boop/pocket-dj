@@ -51,6 +51,7 @@ class SpotifyWebApiClient(
             val request = Request.Builder()
                 .url("https://api.spotify.com/v1/playlists/$playlistId?fields=name")
                 .header("Authorization", "Bearer $token")
+                .header("Accept-Language", "ja")
                 .build()
             val response = httpClient.newCall(request).execute()
             if (!response.isSuccessful) return null
@@ -131,13 +132,19 @@ class SpotifyWebApiClient(
                 for (i in 0 until queueArray.length()) {
                     try {
                         val track = queueArray.getJSONObject(i)
+                        if (track.optString("type") == "episode") continue
                         val title = track.getString("name")
                         val artists = track.getJSONArray("artists")
                         val artist = if (artists.length() > 0) artists.getJSONObject(0).getString("name") else ""
-                        val album = track.getJSONObject("album").getString("name")
+                        val albumObj = track.getJSONObject("album")
+                        val album = albumObj.getString("name")
                         val popularity = track.optInt("popularity", 0)
                         val uri = track.optString("uri", "")
-                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity, uri = uri))
+                        val images = albumObj.optJSONArray("images")
+                        val albumImageUrl = if (images != null && images.length() > 0)
+                            images.getJSONObject(images.length() - 1).optString("url").takeIf { it.isNotBlank() }
+                        else null
+                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity, uri = uri, albumImageUrl = albumImageUrl))
                     } catch (_: Exception) { /* 個別トラック解析失敗はスキップ */ }
                 }
             }
