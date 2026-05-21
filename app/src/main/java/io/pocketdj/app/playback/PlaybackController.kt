@@ -159,7 +159,7 @@ class PlaybackController(
             talkCache.remove(track)
             Log.d(TAG, "フォールバック再生成: ${track.title}")
             val meta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
-                musicMetaClient.fetch(track.title, track.artist)
+                musicMetaClient.fetch(track.title, track.artist, track.releaseYear)
             }
             val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
                 wikipediaClient.fetchTrackContext(
@@ -209,7 +209,7 @@ class PlaybackController(
                 }
             } else {
                 val meta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
-                    musicMetaClient.fetch(trackForTalk.title, trackForTalk.artist)
+                    musicMetaClient.fetch(trackForTalk.title, trackForTalk.artist, trackForTalk.releaseYear)
                 }
                 val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
                     wikipediaClient.fetchTrackContext(
@@ -246,7 +246,7 @@ class PlaybackController(
                 }
                 Log.d(TAG, "バックグラウンド生成開始: ${upcoming.title}")
                 val bgMeta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
-                    musicMetaClient.fetch(upcoming.title, upcoming.artist)
+                    musicMetaClient.fetch(upcoming.title, upcoming.artist, upcoming.releaseYear)
                 }
                 val bgRichContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
                     wikipediaClient.fetchTrackContext(
@@ -301,7 +301,7 @@ class PlaybackController(
                 paused = true
                 delay(PAUSE_SETTLE_MS)
                 val meta = withTimeoutOrNull(REALTIME_META_TIMEOUT_MS) {
-                    musicMetaClient.fetch(startingTrack.title, startingTrack.artist)
+                    musicMetaClient.fetch(startingTrack.title, startingTrack.artist, startingTrack.releaseYear)
                 }
                 val richContext = withTimeoutOrNull(REALTIME_WIKI_TIMEOUT_MS) {
                     wikipediaClient.fetchTrackContext(
@@ -358,7 +358,7 @@ class PlaybackController(
             }
             Log.d(TAG, "ステール裏生成開始: ${track.title}")
             val meta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
-                musicMetaClient.fetch(track.title, track.artist)
+                musicMetaClient.fetch(track.title, track.artist, track.releaseYear)
             }
             val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
                 wikipediaClient.fetchTrackContext(

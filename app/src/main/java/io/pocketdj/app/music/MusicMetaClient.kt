@@ -18,8 +18,28 @@ class MusicMetaClient(
     private val baseUrl: String = "https://musicbrainz.org/ws/2",
 ) {
 
-    suspend fun fetch(title: String, artist: String): MusicMeta? = withContext(Dispatchers.IO) {
+    suspend fun fetch(title: String, artist: String, knownReleaseYear: Int? = null): MusicMeta? = withContext(Dispatchers.IO) {
         try {
+            // knownReleaseYear が提供されている場合は recording 検索をスキップしてアーティスト情報のみ取得する
+            if (knownReleaseYear != null) {
+                Log.d(TAG, "Spotifyからリリース年取得済み ($knownReleaseYear): recording検索スキップ → $title / $artist")
+                val encoded = URLEncoder.encode("\"$artist\"", "UTF-8")
+                val artistSearchJson = get("$baseUrl/artist?query=$encoded&fmt=json&limit=1")
+                val artists = artistSearchJson?.optJSONArray("artists")
+                val artistMbid = if (artists != null && artists.length() > 0)
+                    artists.getJSONObject(0).optString("id").takeIf { it.isNotEmpty() }
+                else null
+                if (artistMbid == null) {
+                    return@withContext MusicMeta(releaseYear = knownReleaseYear, artistCountry = null, tags = emptyList())
+                }
+                delay(RATE_LIMIT_DELAY_MS)
+                val artistJson = get("$baseUrl/artist/$artistMbid?fmt=json&inc=aliases")
+                val country = artistJson?.optString("country")?.takeIf { it.isNotEmpty() }
+                val artistJaName = extractJaName(artistJson)
+                Log.d(TAG, "取得完了(skip recording): $title / $artist → year=$knownReleaseYear, country=$country, jaName=$artistJaName")
+                return@withContext MusicMeta(releaseYear = knownReleaseYear, artistCountry = country, tags = emptyList(), artistJaName = artistJaName)
+            }
+
             val query = URLEncoder.encode("recording:\"$title\" AND artist:\"$artist\"", "UTF-8")
             val recordingJson = get("$baseUrl/recording?query=$query&fmt=json&limit=1")
                 ?: return@withContext null

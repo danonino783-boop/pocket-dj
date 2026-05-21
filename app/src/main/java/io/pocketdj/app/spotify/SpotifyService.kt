@@ -13,6 +13,7 @@ data class TrackInfo(
     val popularity: Int = 0,
     val uri: String = "",  // spotify:track:XXXXX — キャッシュキーとして使用
     val albumImageUrl: String? = null,
+    val releaseYear: Int? = null,
 )
 
 data class QueueData(

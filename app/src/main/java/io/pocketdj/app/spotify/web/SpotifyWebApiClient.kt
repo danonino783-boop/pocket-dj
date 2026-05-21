@@ -144,7 +144,11 @@ class SpotifyWebApiClient(
                         val albumImageUrl = if (images != null && images.length() > 0)
                             images.getJSONObject(images.length() - 1).optString("url").takeIf { it.isNotBlank() }
                         else null
-                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity, uri = uri, albumImageUrl = albumImageUrl))
+                        val releaseYear = albumObj.optString("release_date")
+                            .takeIf { it.length >= 4 }
+                            ?.substring(0, 4)
+                            ?.toIntOrNull()
+                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity, uri = uri, albumImageUrl = albumImageUrl, releaseYear = releaseYear))
                     } catch (_: Exception) { /* 個別トラック解析失敗はスキップ */ }
                 }
             }

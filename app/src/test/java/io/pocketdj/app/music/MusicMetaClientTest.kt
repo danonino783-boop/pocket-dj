@@ -80,12 +80,14 @@ class MusicMetaClientTest {
 
     @Test
     fun `recordingsが空の場合はnullを返す`() = runBlocking {
+        // recording検索で0件→アーティスト単独検索へフォールバック（2リクエスト）
         mockWebServer.enqueue(MockResponse().setBody("""{"recordings":[]}""").setResponseCode(200))
+        mockWebServer.enqueue(MockResponse().setBody("""{"artists":[]}""").setResponseCode(200))
 
         val result = client.fetch("Unknown Song", "Unknown Artist")
 
         assertNull(result)
-        assertEquals(1, mockWebServer.requestCount)
+        assertEquals(2, mockWebServer.requestCount)
     }
 
     @Test
