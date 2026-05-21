@@ -35,6 +35,8 @@ class SpotifyServiceImpl @Inject constructor(
 
     // 複数スレッドから参照されるため Volatile で可視性を保証する
     @Volatile private var appRemote: SpotifyAppRemote? = null
+    @Volatile private var lastKnownIsPlaying: Boolean = false
+    override val isPlaying: Boolean get() = lastKnownIsPlaying
 
     // extraBufferCapacity でコールバックスレッドからの tryEmit がコレクター遅延時にも成功するようにする
     private val _trackFlow = MutableSharedFlow<TrackInfo>(replay = 1, extraBufferCapacity = 16)
@@ -105,6 +107,8 @@ class SpotifyServiceImpl @Inject constructor(
         subscription.setEventCallback { state ->
             val track = state.track
 
+            // trackFlow emit より先に更新し、PlaybackController が isPlaying を正確に参照できるようにする
+            lastKnownIsPlaying = !state.isPaused
             _playerStateFlow.tryEmit(
                 SpotifyPlayerState(
                     isPlaying = !state.isPaused,

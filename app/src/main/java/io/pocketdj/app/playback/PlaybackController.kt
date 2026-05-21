@@ -250,6 +250,13 @@ class PlaybackController(
     suspend fun onTrackEnded(startingTrack: TrackInfo) {
         prefetchJob?.cancel()
 
+        // ユーザーが意図的に停止中の場合はDJトーク紹介をスキップ
+        // （TTS用pause後にresume()してしまう自動再生を防ぐ）
+        if (!spotifyService.isPlaying) {
+            Log.d(TAG, "Spotify停止中: ${startingTrack.title} - 紹介スキップ")
+            return
+        }
+
         val talk = talkCache.get(startingTrack)
         if (talk == null) {
             Log.d(TAG, "キャッシュミス: ${startingTrack.title} - 紹介スキップ")

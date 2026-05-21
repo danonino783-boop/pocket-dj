@@ -35,6 +35,8 @@ interface SpotifyService {
     val albumArtFlow: Flow<Bitmap>
     /** Spotify App Remote の切断を通知するフロー。PlaybackController の再接続トリガーに使用 */
     val connectionLostFlow: SharedFlow<Unit>
+    /** 最後に受信した playerState での再生中フラグ。subscribeToPlayerState コールバックで同期更新される */
+    val isPlaying: Boolean
     suspend fun connect()
     suspend fun disconnect()
     suspend fun pause()
@@ -56,6 +58,7 @@ class SpotifyServiceStub : SpotifyService {
     override val playerStateFlow: Flow<SpotifyPlayerState> = emptyFlow()
     override val albumArtFlow: Flow<Bitmap> = emptyFlow()
     override val connectionLostFlow: SharedFlow<Unit> = kotlinx.coroutines.flow.MutableSharedFlow()
+    override val isPlaying: Boolean = true
     override suspend fun connect() = Unit
     override suspend fun disconnect() = Unit
     override suspend fun pause() = Unit
