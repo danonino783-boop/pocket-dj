@@ -7,6 +7,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import io.pocketdj.app.BuildConfig
+import io.pocketdj.app.llm.PersistentTalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
@@ -110,11 +111,18 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun providePersistentTalkCache(
+        @ApplicationContext context: Context,
+    ): PersistentTalkCache = PersistentTalkCache(context)
+
+    @Provides
+    @Singleton
     fun providePlaybackController(
         spotifyService: SpotifyService,
         talkGeneratorService: TalkGeneratorService,
         ttsService: TtsService,
         musicMetaClient: MusicMetaClient,
         wikipediaClient: WikipediaClient,
-    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient)
+        persistentTalkCache: PersistentTalkCache,
+    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache)
 }

@@ -93,8 +93,14 @@ class PocketDjViewModel @Inject constructor(
                                 (item.title == track.title && item.artist == track.artist)
                         }
                         when {
-                            matchIndex >= 0 -> isStaleModeActive = false  // プレイリスト内: ステールモード解除
-                            prevNext.isNotEmpty() -> isStaleModeActive = true  // プレイリスト外: ステールモード開始
+                            matchIndex >= 0 -> {
+                                isStaleModeActive = false
+                                playbackController.updateStaleMode(false)
+                            }
+                            prevNext.isNotEmpty() -> {
+                                isStaleModeActive = true
+                                playbackController.updateStaleMode(true)
+                            }
                         }
                         // マッチした場合はその曲までを消費、外れた場合は即クリア
                         val updatedNext = if (matchIndex >= 0) prevNext.drop(matchIndex + 1) else emptyList()
@@ -125,6 +131,7 @@ class PocketDjViewModel @Inject constructor(
                                     if (currentQueueUris != lastApiQueueUris) {
                                         lastApiQueueUris = currentQueueUris
                                         isStaleModeActive = false
+                                        playbackController.updateStaleMode(false)
                                     }
                                     // ステールモード中は古い予測リストを再表示しない（空のまま維持）
                                     val nextList = if (isStaleModeActive) emptyList()
@@ -405,6 +412,7 @@ class PocketDjViewModel @Inject constructor(
                 if (currentQueueUris != lastApiQueueUris) {
                     lastApiQueueUris = currentQueueUris
                     isStaleModeActive = false
+                    playbackController.updateStaleMode(false)
                 }
                 val nextList = if (isStaleModeActive) emptyList()
                 else filtered.take(20).map { it.toUiModel() }.withDjBadges(cachedKeys)

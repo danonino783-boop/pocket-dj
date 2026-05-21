@@ -1,6 +1,7 @@
 package io.pocketdj.app.playback
 
 import android.util.Log
+import io.pocketdj.app.llm.PersistentTalkCache
 import io.pocketdj.app.llm.TalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaClient
@@ -46,6 +47,7 @@ class PlaybackController(
     private val ttsService: TtsService,
     private val musicMetaClient: MusicMetaClient,
     private val wikipediaClient: WikipediaClient,
+    private val persistentTalkCache: PersistentTalkCache,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -55,6 +57,12 @@ class PlaybackController(
 
     // LLM未準備時にフォールバックを格納したキャッシュキーの集合（再生成対象）
     private val fallbackKeys = mutableSetOf<String>()
+
+    private var isStaleModeActive = false
+
+    fun updateStaleMode(isStale: Boolean) {
+        isStaleModeActive = isStale
+    }
 
     // nextTrack は null の場合あり（Web API 未認証時）。その場合も emit して Generating 状態を解除する
     private val _talkFlow = MutableSharedFlow<Pair<TrackInfo?, String>>(replay = 0, extraBufferCapacity = 4)
@@ -68,10 +76,10 @@ class PlaybackController(
     private val _ttsStateFlow = MutableStateFlow<TtsPlaybackState?>(null)
     val ttsStateFlow: StateFlow<TtsPlaybackState?> = _ttsStateFlow.asStateFlow()
 
-    /** キャッシュ済みトークを覗き見る（再生消費しない）。キャッシュミス時は null */
+    /** キャッシュ済みトークを覗き見る（再生消費しない）。L1→L2の順で探す。キャッシュミス時は null */
     suspend fun peekCachedTalk(uri: String, title: String, artist: String): String? {
         val key = uri.takeIf { it.isNotBlank() } ?: "$title::$artist"
-        return talkCache.getByKey(key)
+        return talkCache.getByKey(key) ?: persistentTalkCache.get(key)
     }
 
     /**
@@ -164,6 +172,7 @@ class PlaybackController(
             val talk = talkGeneratorService.generateTalk(track, meta, richContext)
             if (currentCoroutineContext().isActive) {
                 talkCache.put(track, talk)
+                persistentTalkCache.put(keyOf(track), talk)
                 Log.d(TAG, "フォールバック再生成完了: ${track.title} (richContext=${richContext != null})")
             }
         }
@@ -211,7 +220,10 @@ class PlaybackController(
                     )
                 }
                 Log.d(TAG, "先読み生成開始: ${trackForTalk.title} (meta=${meta != null}, jaName=${meta?.artistJaName}, richContext=${richContext?.length}文字)")
-                talkGeneratorService.generateTalk(trackForTalk, meta, richContext).also { talkCache.put(trackForTalk, it) }
+                talkGeneratorService.generateTalk(trackForTalk, meta, richContext).also {
+                    talkCache.put(trackForTalk, it)
+                    persistentTalkCache.put(keyOf(trackForTalk), it)
+                }
             }
             Log.d(TAG, "先読み完了: $talk")
             _talkFlow.emit(nextTrack to talk)
@@ -247,6 +259,7 @@ class PlaybackController(
                 val bgTalk = talkGeneratorService.generateTalk(upcoming, bgMeta, bgRichContext)
                 if (isActive) {
                     talkCache.put(upcoming, bgTalk)
+                    persistentTalkCache.put(keyOf(upcoming), bgTalk)
                     Log.d(TAG, "バックグラウンド生成完了: ${upcoming.title}")
                 }
             }
@@ -268,29 +281,39 @@ class PlaybackController(
 
         var paused = false
         var talk = talkCache.get(startingTrack)
+            ?: persistentTalkCache.get(keyOf(startingTrack))?.also {
+                Log.d(TAG, "永続キャッシュヒット: ${startingTrack.title}")
+            }
 
         if (talk == null) {
-            if (!talkGeneratorService.isReady) {
+            if (isStaleModeActive) {
+                // ステールモード + キャッシュミス: フォールバックを即再生し、裏でLLM生成して次回に備える
+                Log.d(TAG, "ステールモード+キャッシュミス: ${startingTrack.title} - フォールバック即再生")
+                talk = talkGeneratorService.generateTalk(startingTrack)
+                backgroundLlmAndPersist(startingTrack)
+            } else if (!talkGeneratorService.isReady) {
                 Log.d(TAG, "キャッシュミス+LLM未準備: ${startingTrack.title} - 紹介スキップ")
                 return
+            } else {
+                // 通常モード + キャッシュミス: pause してリアルタイム生成し永続化
+                Log.d(TAG, "キャッシュミス: ${startingTrack.title} - リアルタイム生成")
+                spotifyService.pause()
+                paused = true
+                delay(PAUSE_SETTLE_MS)
+                val meta = withTimeoutOrNull(REALTIME_META_TIMEOUT_MS) {
+                    musicMetaClient.fetch(startingTrack.title, startingTrack.artist)
+                }
+                val richContext = withTimeoutOrNull(REALTIME_WIKI_TIMEOUT_MS) {
+                    wikipediaClient.fetchTrackContext(
+                        title = startingTrack.title,
+                        artist = startingTrack.artist,
+                        artistJaName = meta?.artistJaName,
+                        country = meta?.artistCountry,
+                    )
+                }
+                talk = talkGeneratorService.generateTalk(startingTrack, meta, richContext)
+                persistentTalkCache.put(keyOf(startingTrack), talk)
             }
-            // キャッシュミス: 先に pause してリアルタイム生成（Web API キューと実際の再生順の乖離対策）
-            Log.d(TAG, "キャッシュミス: ${startingTrack.title} - リアルタイム生成")
-            spotifyService.pause()
-            paused = true
-            delay(PAUSE_SETTLE_MS)
-            val meta = withTimeoutOrNull(REALTIME_META_TIMEOUT_MS) {
-                musicMetaClient.fetch(startingTrack.title, startingTrack.artist)
-            }
-            val richContext = withTimeoutOrNull(REALTIME_WIKI_TIMEOUT_MS) {
-                wikipediaClient.fetchTrackContext(
-                    title = startingTrack.title,
-                    artist = startingTrack.artist,
-                    artistJaName = meta?.artistJaName,
-                    country = meta?.artistCountry,
-                )
-            }
-            talk = talkGeneratorService.generateTalk(startingTrack, meta, richContext)
         }
 
         talkCache.remove(startingTrack)
@@ -321,6 +344,34 @@ class PlaybackController(
     /** TTS読み上げを中断してすぐに次曲を再生する。speak() が onStop コールバック経由で正常終了する。 */
     fun skipCurrentTts() {
         ttsService.stopSpeaking()
+    }
+
+    /**
+     * ステールモード時のキャッシュミスで呼ばれる。再生をブロックせずLLMを生成し永続キャッシュに保存する。
+     * LLM未準備の場合は準備完了を待ってから生成する。
+     */
+    private fun backgroundLlmAndPersist(track: TrackInfo) {
+        scope.launch {
+            if (!talkGeneratorService.isReady) {
+                Log.d(TAG, "ステール裏生成: LLM準備待ち (${track.title})")
+                talkGeneratorService.isReadyFlow.filter { it }.first()
+            }
+            Log.d(TAG, "ステール裏生成開始: ${track.title}")
+            val meta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
+                musicMetaClient.fetch(track.title, track.artist)
+            }
+            val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                wikipediaClient.fetchTrackContext(
+                    title = track.title,
+                    artist = track.artist,
+                    artistJaName = meta?.artistJaName,
+                    country = meta?.artistCountry,
+                )
+            }
+            val talk = talkGeneratorService.generateTalk(track, meta, richContext)
+            persistentTalkCache.put(keyOf(track), talk)
+            Log.d(TAG, "ステール裏生成完了: ${track.title}")
+        }
     }
 
     fun cancel() {
