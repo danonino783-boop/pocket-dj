@@ -194,12 +194,17 @@ private fun ConnectedScreen(
             MainHeader(onOpenSpotify, onOpenSettings)
             NowPlayingSection(state.current, state.playback, onSeekTo)
             if (state.djEnabled) {
-                DjIntroCard(
-                    djIntro = state.djIntro,
-                    nextTrack = state.next.firstOrNull(),
-                    djPreview = state.djPreview,
-                    onDjToggle = onDjToggle,
-                )
+                if (state.djIntro != null || state.djPreview != null) {
+                    DjIntroCard(
+                        djIntro = state.djIntro,
+                        // 現在再生中の曲の紹介なのでフッターは djPreview 時のみ表示（nextTrack = null）
+                        nextTrack = null,
+                        djPreview = state.djPreview,
+                        onDjToggle = onDjToggle,
+                    )
+                } else {
+                    GeneratingDjCard(nextTrack = null)
+                }
             } else {
                 DjIntroCardOff(onDjToggle = onDjToggle)
             }
@@ -534,13 +539,13 @@ private fun NowPlayingSection(
 /** DJ紹介ON状態カード (A): バッジ行 + トグル + 紹介文 + フッター */
 @Composable
 private fun DjIntroCard(
-    djIntro: DjIntroState,
+    djIntro: DjIntroState?,
     nextTrack: TrackUiModel?,
     djPreview: DjPreviewState?,
     onDjToggle: () -> Unit,
 ) {
     val isPreview = djPreview != null
-    val text = djPreview?.text ?: djIntro.longText
+    val text = djPreview?.text ?: djIntro?.longText ?: ""
     val displayTrack = djPreview?.track ?: nextTrack
 
     val edgeSweepInf = rememberInfiniteTransition(label = "edgeSweep")

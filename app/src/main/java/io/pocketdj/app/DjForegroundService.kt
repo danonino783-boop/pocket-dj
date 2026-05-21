@@ -41,6 +41,12 @@ class DjForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        // ユーザーがタスクリストからアプリを明示的に終了した場合はサービスも停止する
+        stopSelf()
+        super.onTaskRemoved(rootIntent)
+    }
+
     override fun onDestroy() {
         playbackController.cancel()
         super.onDestroy()

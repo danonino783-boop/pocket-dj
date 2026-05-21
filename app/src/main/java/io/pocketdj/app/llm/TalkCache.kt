@@ -10,7 +10,9 @@ import kotlinx.coroutines.sync.withLock
 private const val MAX_SIZE = 5
 // トラック遷移は通常3〜5分以内に発生する。それ以上経過した DJ トークは
 // 再接続後の誤再生（Spotify 自動再生・長時間停止後の復帰）を防ぐため破棄する
-private const val TTL_MS = 5 * 60 * 1_000L
+// スリープ中に長い曲（5分超）を再生してもキャッシュが切れないよう30分に設定する。
+// isPlaying チェックで停止中の誤再生は防止されているため、長めの TTL でも安全。
+private const val TTL_MS = 30 * 60 * 1_000L
 
 class TalkCache {
     private val mutex = Mutex()
@@ -57,9 +59,4 @@ class TalkCache {
         _keysFlow.value = map.keys.toSet()
     }
 
-    suspend fun invalidateExcept(validTracks: List<TrackInfo>) = mutex.withLock {
-        val validKeys = validTracks.map { key(it) }.toSet()
-        map.keys.retainAll(validKeys)
-        _keysFlow.value = map.keys.toSet()
-    }
 }

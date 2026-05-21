@@ -56,7 +56,7 @@ sealed interface ScreenState {
         val previous: List<TrackUiModel>,
         val next: List<TrackUiModel>,
         val playlistName: String,
-        val djIntro: DjIntroState,
+        val djIntro: DjIntroState?,
         val djPreview: DjPreviewState? = null,
         val lengthPref: LengthPref,
         val playback: PlaybackState,

@@ -150,6 +150,8 @@ class SpotifyServiceImpl @Inject constructor(
 
     override suspend fun resume() {
         withContext(Dispatchers.IO) { appRemote?.playerApi?.resume()?.await() }
+        // コールバックが Doze Mode で遅延した場合に次曲の isPlaying チェックがスキップされないよう楽観的に更新
+        lastKnownIsPlaying = true
     }
 
     override suspend fun skipNext() {

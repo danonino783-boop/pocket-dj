@@ -36,6 +36,9 @@ private const val TAG = "PlaybackController"
 
 private const val META_FETCH_TIMEOUT_MS = 8_000L
 private const val WIKI_FETCH_TIMEOUT_MS = 5_000L
+// キャッシュミス時のリアルタイム生成用（短めに設定して TTS 開始まで数秒に抑える）
+private const val REALTIME_META_TIMEOUT_MS = 2_000L
+private const val REALTIME_WIKI_TIMEOUT_MS = 2_000L
 
 class PlaybackController(
     private val spotifyService: SpotifyService,
@@ -176,8 +179,9 @@ class PlaybackController(
         prefetchJob = scope.launch {
             Log.d(TAG, "キュー取得開始 (再生中: ${currentTrack.title})")
             val queue = spotifyService.getQueue()
-            // キューが空の場合（Web API 未認証など）はキャッシュを消去しない
-            if (queue.isNotEmpty()) talkCache.invalidateExcept(queue)
+            // invalidateExcept を廃止: Web API キューと実際の再生順が乖離する場合に
+            // スリープ前に正しく生成されたキャッシュまで消してしまう問題があるため。
+            // MAX_SIZE=5 の自然な押し出し + TTL 30分で十分管理できる。
 
             val nextTrack = queue.firstOrNull()
             if (nextTrack == null) Log.d(TAG, "次曲情報なし (Web API 未認証?): フォールバック紹介を使用")
@@ -251,37 +255,59 @@ class PlaybackController(
 
     /**
      * 曲A終了・曲B開始時に呼ばれる。
-     * startingTrack（B）のキャッシュ済みトークを使い Spotify を一時停止→TTS再生→Spotify再開する。
-     * キャッシュミスの場合は紹介をスキップして曲をそのまま流す。
+     * startingTrack（B）のトークを使い Spotify を一時停止→TTS再生→Spotify再開する。
+     * キャッシュヒット時は即座に使用、ミス時はリアルタイム生成（タイムアウト短め）して紹介する。
      */
     suspend fun onTrackEnded(startingTrack: TrackInfo) {
         prefetchJob?.cancel()
 
-        // ユーザーが意図的に停止中の場合はDJトーク紹介をスキップ
-        // （TTS用pause後にresume()してしまう自動再生を防ぐ）
         if (!spotifyService.isPlaying) {
             Log.d(TAG, "Spotify停止中: ${startingTrack.title} - 紹介スキップ")
             return
         }
 
-        val talk = talkCache.get(startingTrack)
+        var paused = false
+        var talk = talkCache.get(startingTrack)
+
         if (talk == null) {
-            Log.d(TAG, "キャッシュミス: ${startingTrack.title} - 紹介スキップ")
-            return
+            if (!talkGeneratorService.isReady) {
+                Log.d(TAG, "キャッシュミス+LLM未準備: ${startingTrack.title} - 紹介スキップ")
+                return
+            }
+            // キャッシュミス: 先に pause してリアルタイム生成（Web API キューと実際の再生順の乖離対策）
+            Log.d(TAG, "キャッシュミス: ${startingTrack.title} - リアルタイム生成")
+            spotifyService.pause()
+            paused = true
+            delay(PAUSE_SETTLE_MS)
+            val meta = withTimeoutOrNull(REALTIME_META_TIMEOUT_MS) {
+                musicMetaClient.fetch(startingTrack.title, startingTrack.artist)
+            }
+            val richContext = withTimeoutOrNull(REALTIME_WIKI_TIMEOUT_MS) {
+                wikipediaClient.fetchTrackContext(
+                    title = startingTrack.title,
+                    artist = startingTrack.artist,
+                    artistJaName = meta?.artistJaName,
+                    country = meta?.artistCountry,
+                )
+            }
+            talk = talkGeneratorService.generateTalk(startingTrack, meta, richContext)
         }
+
         talkCache.remove(startingTrack)
 
         if (talk.isBlank()) {
             Log.d(TAG, "トーク空白: スキップ")
+            if (paused) spotifyService.resume()
             return
         }
 
-        spotifyService.pause()
-        delay(PAUSE_SETTLE_MS)
+        if (!paused) {
+            spotifyService.pause()
+            delay(PAUSE_SETTLE_MS)
+        }
 
         _ttsStateFlow.value = TtsPlaybackState(text = talk, nextTrack = startingTrack)
         try {
-            // 検知前に曲が少し流れた分を巻き戻す
             spotifyService.seekTo(0)
             Log.d(TAG, "TTS再生: $talk")
             ttsService.speak(talk)

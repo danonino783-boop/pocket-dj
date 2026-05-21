@@ -34,6 +34,15 @@ class PocketDjViewModel @Inject constructor(
 
     private var isObservingTracks = false
 
+    // プレイリスト外判定: 再生曲が next リストに一致しない場合にステールモードへ移行し、
+    // API キューが変化するまで古い予測リストを表示しない
+    private var isStaleModeActive = false
+    private var lastApiQueueUris: List<String> = emptyList()
+
+    // TTS が Generating 状態中に再生される（onTrackEnded は suspend のため talkFlow より先に完了する）ため、
+    // 読み上げテキストを保持して talkFlow → Connected 遷移時に djIntro へ反映する
+    private var lastSpokenTalkText: String? = null
+
     init {
         initState()
     }
@@ -71,16 +80,28 @@ class PocketDjViewModel @Inject constructor(
             launch {
                 try {
                     spotifyService.trackFlow.collect { track ->
+                        lastSpokenTalkText = null  // 新曲開始時にリセット
                         val prev = currentTrack()
                         val prevNext = when (val s = _state.value) {
                             is ScreenState.Connected -> s.next
                             is ScreenState.Generating -> s.next
                             else -> emptyList()
                         }
+                        // 再生曲が予測リスト内にあるか確認してプレイリスト内/外を判定する
+                        val matchIndex = prevNext.indexOfFirst { item ->
+                            (item.uri.isNotBlank() && item.uri == track.uri) ||
+                                (item.title == track.title && item.artist == track.artist)
+                        }
+                        when {
+                            matchIndex >= 0 -> isStaleModeActive = false  // プレイリスト内: ステールモード解除
+                            prevNext.isNotEmpty() -> isStaleModeActive = true  // プレイリスト外: ステールモード開始
+                        }
+                        // マッチした場合はその曲までを消費、外れた場合は即クリア
+                        val updatedNext = if (matchIndex >= 0) prevNext.drop(matchIndex + 1) else emptyList()
                         _state.value = ScreenState.Generating(
                             current = track.toUiModel(),
                             previous = listOfNotNull(prev?.copy(hasDjBadge = false)),
-                            next = prevNext,
+                            next = updatedNext,
                             playlistName = "Now Playing",
                             playback = PlaybackState(isPlaying = true),
                         )
@@ -99,10 +120,15 @@ class PocketDjViewModel @Inject constructor(
                                     val filtered = raw.queue.filter {
                                         it.title != track.title || it.artist != track.artist
                                     }
-                                    val nextList = buildList {
-                                        filtered.firstOrNull()?.let { add(it.toUiModel().copy(hasDjBadge = true)) }
-                                        addAll(filtered.drop(1).take(19).map { it.toUiModel() })
+                                    // APIキューの変化を検知: 変化した場合はプレイリスト外判定を解除して最新データを表示する
+                                    val currentQueueUris = filtered.map { it.uri }
+                                    if (currentQueueUris != lastApiQueueUris) {
+                                        lastApiQueueUris = currentQueueUris
+                                        isStaleModeActive = false
                                     }
+                                    // ステールモード中は古い予測リストを再表示しない（空のまま維持）
+                                    val nextList = if (isStaleModeActive) emptyList()
+                                    else filtered.take(20).map { it.toUiModel() }
                                     // currentlyPlayingTitle が null でキューも空の場合はネットワーク失敗の可能性があるため
                                     // 既存キューを空で上書きしない
                                     val shouldUpdate = raw.currentlyPlayingTitle != null || nextList.isNotEmpty()
@@ -133,16 +159,16 @@ class PocketDjViewModel @Inject constructor(
                 }
             }
 
-            // DJ紹介生成完了 → Connected 状態へ遷移（キューは取得済みのものを引き継ぐ）
+            // DJ紹介生成完了 → Connected 状態へ遷移（djIntro は TTS 再生時に更新）
             launch {
-                playbackController.talkFlow.collect { (_, talkText) ->
+                playbackController.talkFlow.collect { _ ->
                     val s = _state.value as? ScreenState.Generating ?: return@collect
                     _state.value = ScreenState.Connected(
                         current = s.current,
                         previous = s.previous,
                         next = s.next,
                         playlistName = s.playlistName,
-                        djIntro = DjIntroState(shortText = talkText, longText = talkText),
+                        djIntro = lastSpokenTalkText?.let { DjIntroState(shortText = it, longText = it) },
                         lengthPref = LengthPref.Short,
                         playback = s.playback,
                     )
@@ -216,7 +242,7 @@ class PocketDjViewModel @Inject constructor(
                 }
             }
 
-            // TTS再生状態 → オーバーレイ表示/非表示
+            // TTS再生状態 → オーバーレイ表示/非表示 + DJ カードを実際の読み上げ内容で更新
             launch {
                 playbackController.ttsStateFlow.collect { ttsState ->
                     _ttsOverlay.value = ttsState?.let { ts ->
@@ -231,6 +257,15 @@ class PocketDjViewModel @Inject constructor(
                                     coverMotif = CoverMotif.Wave,
                                 ),
                         )
+                    }
+                    // TTS再生開始時: Web API キューの予測テキストではなく実際に読み上げるテキストで DJ カードを更新する
+                    if (ttsState != null) {
+                        lastSpokenTalkText = ttsState.text  // Generating中に読み上げたテキストを保持
+                        _state.update { s ->
+                            if (s is ScreenState.Connected)
+                                s.copy(djIntro = DjIntroState(shortText = ttsState.text, longText = ttsState.text))
+                            else s
+                        }
                     }
                 }
             }
@@ -366,7 +401,13 @@ class PocketDjViewModel @Inject constructor(
                 val raw = spotifyService.getQueueData()
                 if (raw.currentlyPlayingTitle == null && raw.queue.isEmpty()) return@launch
                 val filtered = raw.queue.filter { it.title != track.title || it.artist != track.artist }
-                val nextList = filtered.take(20).map { it.toUiModel() }.withDjBadges(cachedKeys)
+                val currentQueueUris = filtered.map { it.uri }
+                if (currentQueueUris != lastApiQueueUris) {
+                    lastApiQueueUris = currentQueueUris
+                    isStaleModeActive = false
+                }
+                val nextList = if (isStaleModeActive) emptyList()
+                else filtered.take(20).map { it.toUiModel() }.withDjBadges(cachedKeys)
                 _state.update { s ->
                     when (s) {
                         is ScreenState.Connected -> s.copy(next = nextList)
