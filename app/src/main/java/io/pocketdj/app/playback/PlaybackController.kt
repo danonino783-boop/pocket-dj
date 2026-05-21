@@ -20,9 +20,11 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
@@ -57,6 +59,11 @@ class PlaybackController(
 
     /** トークがキャッシュされているトラックのキー集合。背景生成完了の通知に使用 */
     val cachedTrackKeysFlow: StateFlow<Set<String>> = talkCache.keysFlow
+
+    /** TTS再生中の状態。null=再生なし、非null=再生中（text=読み上げ文、nextTrack=直後に再生される曲） */
+    data class TtsPlaybackState(val text: String, val nextTrack: TrackInfo?)
+    private val _ttsStateFlow = MutableStateFlow<TtsPlaybackState?>(null)
+    val ttsStateFlow: StateFlow<TtsPlaybackState?> = _ttsStateFlow.asStateFlow()
 
     /** キャッシュ済みトークを覗き見る（再生消費しない）。キャッシュミス時は null */
     suspend fun peekCachedTalk(uri: String, title: String, artist: String): String? {
@@ -272,6 +279,7 @@ class PlaybackController(
         spotifyService.pause()
         delay(PAUSE_SETTLE_MS)
 
+        _ttsStateFlow.value = TtsPlaybackState(text = talk, nextTrack = startingTrack)
         try {
             // 検知前に曲が少し流れた分を巻き戻す
             spotifyService.seekTo(0)
@@ -279,8 +287,14 @@ class PlaybackController(
             ttsService.speak(talk)
             Log.d(TAG, "TTS完了")
         } finally {
+            _ttsStateFlow.value = null
             spotifyService.resume()
         }
+    }
+
+    /** TTS読み上げを中断してすぐに次曲を再生する。speak() が onStop コールバック経由で正常終了する。 */
+    fun skipCurrentTts() {
+        ttsService.stopSpeaking()
     }
 
     fun cancel() {

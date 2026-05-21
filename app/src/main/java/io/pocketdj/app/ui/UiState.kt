@@ -20,6 +20,12 @@ data class DjPreviewState(
     val text: String,
 )
 
+/** TTS読み上げ中オーバーレイ（G）: 読み上げ進行テキストと直後に再生される曲 */
+data class TTSOverlay(
+    val spokenSoFar: String,
+    val nextTrack: TrackUiModel,
+)
+
 enum class CoverMotif { Circle, Stripe, Square, Dot, Wave }
 
 enum class LengthPref { Short, Long }

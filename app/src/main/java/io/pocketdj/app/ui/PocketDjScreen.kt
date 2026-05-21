@@ -1,5 +1,6 @@
 package io.pocketdj.app.ui
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode as AnimRepeatMode
@@ -7,6 +8,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -43,10 +46,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -103,39 +109,58 @@ fun PocketDjScreen(
 ) {
     var showSettings by remember { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val ttsOverlay by viewModel.ttsOverlay.collectAsStateWithLifecycle()
 
-    if (showSettings) {
-        SettingsScreen(onBack = { showSettings = false })
-        return
-    }
+    Box(Modifier.fillMaxSize()) {
+        if (showSettings) {
+            SettingsScreen(onBack = { showSettings = false })
+        } else {
+            when (val s = state) {
+                is ScreenState.Disconnected -> DisconnectedScreen(
+                    isReAuth = s.isReAuth,
+                    onConnectSpotify = onConnectSpotify,
+                )
+                is ScreenState.Connected -> ConnectedScreen(
+                    state = s,
+                    onOpenSpotify = onOpenSpotify,
+                    onEditPlaylist = onEditPlaylist,
+                    onPlayPause = viewModel::onPlayPause,
+                    onSkipNext = viewModel::onSkipNext,
+                    onSkipPrevious = viewModel::onSkipPrevious,
+                    onSeekTo = viewModel::onSeekTo,
+                    onQueueItemClick = viewModel::onQueueItemClick,
+                    onDjToggle = viewModel::onDjToggle,
+                    onOpenSettings = { showSettings = true },
+                )
+                is ScreenState.Generating -> GeneratingScreen(
+                    state = s,
+                    onOpenSpotify = onOpenSpotify,
+                    onEditPlaylist = onEditPlaylist,
+                    onPlayPause = viewModel::onPlayPause,
+                    onSkipNext = viewModel::onSkipNext,
+                    onSkipPrevious = viewModel::onSkipPrevious,
+                    onSeekTo = viewModel::onSeekTo,
+                    onOpenSettings = { showSettings = true },
+                )
+            }
+        }
 
-    when (val s = state) {
-        is ScreenState.Disconnected -> DisconnectedScreen(
-            isReAuth = s.isReAuth,
-            onConnectSpotify = onConnectSpotify,
-        )
-        is ScreenState.Connected -> ConnectedScreen(
-            state = s,
-            onOpenSpotify = onOpenSpotify,
-            onEditPlaylist = onEditPlaylist,
-            onPlayPause = viewModel::onPlayPause,
-            onSkipNext = viewModel::onSkipNext,
-            onSkipPrevious = viewModel::onSkipPrevious,
-            onSeekTo = viewModel::onSeekTo,
-            onQueueItemClick = viewModel::onQueueItemClick,
-            onDjToggle = viewModel::onDjToggle,
-            onOpenSettings = { showSettings = true },
-        )
-        is ScreenState.Generating -> GeneratingScreen(
-            state = s,
-            onOpenSpotify = onOpenSpotify,
-            onEditPlaylist = onEditPlaylist,
-            onPlayPause = viewModel::onPlayPause,
-            onSkipNext = viewModel::onSkipNext,
-            onSkipPrevious = viewModel::onSkipPrevious,
-            onSeekTo = viewModel::onSeekTo,
-            onOpenSettings = { showSettings = true },
-        )
+        // TTS再生中オーバーレイ (G): 画面全体の上にスライドイン
+        AnimatedVisibility(
+            visible = ttsOverlay != null,
+            enter = slideInVertically(
+                initialOffsetY = { it },
+                animationSpec = tween(280, easing = FastOutSlowInEasing),
+            ),
+            exit = slideOutVertically(
+                targetOffsetY = { it },
+                animationSpec = tween(200, easing = FastOutSlowInEasing),
+            ),
+        ) {
+            ttsOverlay?.let { overlay ->
+                TTSOverlaySheet(overlay = overlay, onSkip = viewModel::onSkipTts)
+            }
+        }
     }
 }
 
@@ -966,6 +991,167 @@ private fun ShimmerLine(fraction: Float) {
                 listOf(Color(0x1AFF7A59), Color(0x38FFB86B), Color(0x1AFF7A59)),
                 Offset(x - w, 0f), Offset(x + w, 0f),
             ))
+        }
+    }
+}
+
+// ── TTS Overlay (G) ───────────────────────────────────────────────
+
+/**
+ * TTS読み上げ中に画面全体を覆うボトムシート型オーバーレイ。
+ * ディムレイヤー + カスタムシートで構成し、テキストをタイプライター式に表示する。
+ */
+@Composable
+private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
+    val fullText = overlay.spokenSoFar
+    var displayedChars by remember { mutableIntStateOf(0) }
+
+    // テキストを段階的に表示（文字/80msのペース）。TTS終了でオーバーレイ自体が消える。
+    LaunchedEffect(fullText) {
+        displayedChars = 0
+        for (i in fullText.indices) {
+            delay(80L)
+            displayedChars = i + 1
+        }
+    }
+    val displayText = fullText.take(displayedChars)
+    val isTyping = displayedChars < fullText.length
+
+    Box(Modifier.fillMaxSize()) {
+        // ── Dim overlay ──────────────────────────────────────────
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color(0x80000000))
+        )
+
+        // ── Bottom sheet ─────────────────────────────────────────
+        Column(
+            Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .drawBehind {
+                    // 上端ボーダー (brandSoftBorder)
+                    drawLine(DjBrandSoftBorder, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
+                }
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(
+                    Brush.verticalGradient(listOf(DjSurface, DjBg))
+                )
+                .padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 32.dp)
+        ) {
+            // Handle
+            Box(
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0x38FFFFFF))
+            )
+
+            Spacer(Modifier.height(18.dp))
+
+            // Header: pulsing badge + "DJ が話しています" + wave
+            val inf = rememberInfiniteTransition(label = "ttsHeaderPulse")
+            val pulseScale by inf.animateFloat(
+                1f, 1.1f,
+                infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), AnimRepeatMode.Reverse),
+                "ttsScale",
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .scale(pulseScale)
+                        .clip(CircleShape)
+                        .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
+                    contentAlignment = Alignment.Center,
+                ) { SparkleIcon(16.dp, Color.White) }
+                Text(
+                    "DJ が話しています",
+                    color = DjBrand2,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.4.sp,
+                )
+                Spacer(Modifier.weight(1f))
+                AnimatedWaveBars()
+            }
+
+            Spacer(Modifier.height(14.dp))
+
+            // Spoken text with bracket decoration
+            val bracketStyle = SpanStyle(color = DjBrand2, fontWeight = FontWeight.Bold)
+            Text(
+                buildAnnotatedString {
+                    pushStyle(bracketStyle); append("「"); pop()
+                    append(displayText)
+                    if (isTyping) append("…")
+                    pushStyle(bracketStyle); append("」"); pop()
+                },
+                color = DjText,
+                fontSize = 15.sp,
+                lineHeight = (15 * 1.7).sp,
+                letterSpacing = 0.1.sp,
+            )
+
+            // Divider
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 16.dp)
+                    .height(1.dp)
+                    .background(DjBorder)
+            )
+
+            // Footer: next track + skip button
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                val nextTrack = overlay.nextTrack
+                val art = nextTrack.albumArt
+                if (art != null) {
+                    Image(
+                        bitmap = art.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(5.dp)),
+                    )
+                } else {
+                    CoverArt(32.dp, nextTrack.coverColors, nextTrack.coverMotif, 5.dp)
+                }
+                Column(Modifier.weight(1f)) {
+                    if (nextTrack.title.isNotEmpty()) {
+                        Text(
+                            nextTrack.title,
+                            color = DjText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            nextTrack.artist,
+                            color = DjTextDim, fontSize = 11.sp,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Text(
+                    "スキップ",
+                    color = DjTextMute,
+                    fontSize = 12.sp,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(4.dp))
+                        .clickable(onClick = onSkip)
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
         }
     }
 }

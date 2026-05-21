@@ -13,6 +13,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import io.pocketdj.app.ui.theme.DjBrand
+import io.pocketdj.app.ui.theme.DjBrand2
+import io.pocketdj.app.ui.theme.DjSurface
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -25,6 +28,9 @@ class PocketDjViewModel @Inject constructor(
 
     private val _state = MutableStateFlow<ScreenState>(ScreenState.Disconnected())
     val state: StateFlow<ScreenState> = _state.asStateFlow()
+
+    private val _ttsOverlay = MutableStateFlow<TTSOverlay?>(null)
+    val ttsOverlay: StateFlow<TTSOverlay?> = _ttsOverlay.asStateFlow()
 
     private var isObservingTracks = false
 
@@ -210,6 +216,25 @@ class PocketDjViewModel @Inject constructor(
                 }
             }
 
+            // TTS再生状態 → オーバーレイ表示/非表示
+            launch {
+                playbackController.ttsStateFlow.collect { ttsState ->
+                    _ttsOverlay.value = ttsState?.let { ts ->
+                        TTSOverlay(
+                            spokenSoFar = ts.text,
+                            nextTrack = ts.nextTrack?.toUiModel()
+                                ?: TrackUiModel(
+                                    id = "tts-next",
+                                    title = "",
+                                    artist = "",
+                                    coverColors = listOf(DjSurface, DjBrand, DjBrand2),
+                                    coverMotif = CoverMotif.Wave,
+                                ),
+                        )
+                    }
+                }
+            }
+
             // キャッシュ更新 → hasDjBadge を反映（背景生成完了を即時表示）
             launch {
                 playbackController.cachedTrackKeysFlow.collect { cachedKeys ->
@@ -314,6 +339,10 @@ class PocketDjViewModel @Inject constructor(
             try { spotifyService.seekTo(positionMs) }
             catch (e: Exception) { android.util.Log.w("PocketDjViewModel", "seekTo failed", e) }
         }
+    }
+
+    fun onSkipTts() {
+        playbackController.skipCurrentTts()
     }
 
     fun onConnectSpotify() {

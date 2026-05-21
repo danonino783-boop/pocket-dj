@@ -76,6 +76,10 @@ class AndroidTtsService(private val context: Context) : TtsService {
         }
     }
 
+    override fun stopSpeaking() {
+        tts?.stop()
+    }
+
     override fun shutdown() {
         tts?.shutdown()
         tts = null
