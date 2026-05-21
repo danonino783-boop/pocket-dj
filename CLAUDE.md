@@ -77,6 +77,19 @@ gh pr create ...
 
 ---
 
+## API リファレンス
+
+Spotify Web API を使用する実装・調査を行う際は、必ず公式リファレンスを確認すること。
+
+| API | URL |
+|---|---|
+| Spotify Web API リファレンス | https://developer.spotify.com/documentation/web-api |
+
+- エンドポイントのパラメータ・レスポンスフィールドは公式に照らして確認する
+- 「取得できない」と判断する前に公式 Try It で実際の挙動を検証する
+
+---
+
 ## プロジェクトドキュメント
 
 詳細は以下のファイルを参照すること。
