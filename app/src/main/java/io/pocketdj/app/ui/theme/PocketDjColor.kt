@@ -19,6 +19,7 @@ val DjBrandSoftBorder = Color(0x47FF7A59) // rgba(255,122,89,0.28)
 
 val SpotifyGreen = Color(0xFF1ED760)
 val SpotifyFg = Color(0xFF0A0A0D)
+val DjDanger = Color(0xFFFF6B6B)
 
 // ── Derived constants ──
 val ProgressTrack = Color(0x1EFFFFFF)    // rgba(255,255,255,0.12)

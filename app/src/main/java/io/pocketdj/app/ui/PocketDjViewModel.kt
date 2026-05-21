@@ -7,6 +7,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.pocketdj.app.playback.PlaybackController
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
+import io.pocketdj.app.spotify.auth.TokenStore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,19 +20,36 @@ import javax.inject.Inject
 class PocketDjViewModel @Inject constructor(
     private val spotifyService: SpotifyService,
     private val playbackController: PlaybackController,
+    private val tokenStore: TokenStore,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow<ScreenState>(ScreenState.Disconnected)
+    private val _state = MutableStateFlow<ScreenState>(ScreenState.Disconnected())
     val state: StateFlow<ScreenState> = _state.asStateFlow()
+
+    private var isObservingTracks = false
 
     init {
         initState()
     }
 
     private fun initState() {
-        // App Remote SDK は独自に認証を管理するため常に購読開始する
-        // Web API トークン (TokenStore) は getNextTrack() 専用で、無効でも再生制御は動作する
+        if (tokenStore.getRefreshToken() == null) {
+            // 初回起動 — Web API 未認証。認証完了後に checkAuthAndStart() で再開する
+            _state.value = ScreenState.Disconnected(isReAuth = false)
+            return
+        }
+        // リフレッシュトークンあり → 通常フロー（アクセストークン失効時は API 側で自動更新）
         observeTracks()
+    }
+
+    /**
+     * SpotifyAuthActivity 完了後に MainActivity.onResume() から呼ぶ。
+     * Disconnected 状態かつトークンが保存済みの場合のみトラック監視を開始する。
+     */
+    fun checkAuthAndStart() {
+        if (tokenStore.getRefreshToken() != null && _state.value is ScreenState.Disconnected && !isObservingTracks) {
+            observeTracks()
+        }
     }
 
     private fun cacheKey(track: TrackUiModel) =
@@ -41,6 +59,7 @@ class PocketDjViewModel @Inject constructor(
         map { track -> track.copy(hasDjBadge = cacheKey(track) in cachedKeys) }
 
     private fun observeTracks() {
+        isObservingTracks = true
         viewModelScope.launch {
             // 曲変化 → Generating 状態へ遷移し、キューを独立取得
             launch {
@@ -103,7 +122,8 @@ class PocketDjViewModel @Inject constructor(
                         }
                     }
                 } catch (_: Exception) {
-                    _state.value = ScreenState.Disconnected
+                    isObservingTracks = false
+                    _state.value = ScreenState.Disconnected(isReAuth = tokenStore.getRefreshToken() != null)
                 }
             }
 
@@ -213,6 +233,12 @@ class PocketDjViewModel @Inject constructor(
 
     fun setLengthPref(pref: LengthPref) {
         _state.update { if (it is ScreenState.Connected) it.copy(lengthPref = pref) else it }
+    }
+
+    fun onDjToggle() {
+        _state.update { s ->
+            if (s is ScreenState.Connected) s.copy(djEnabled = !s.djEnabled) else s
+        }
     }
 
     fun onQueueItemClick(track: TrackUiModel) {

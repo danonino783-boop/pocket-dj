@@ -14,13 +14,26 @@ import kotlinx.coroutines.withContext
 
 private const val TAG = "TalkGeneratorService"
 private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
+private const val COPY_BUFFER_SIZE = 256 * 1024  // 256 KB
+
+sealed interface ModelState {
+    data object Idle : ModelState
+    data class Downloading(val progress: Float) : ModelState  // 0.0..1.0
+    data object Loading : ModelState   // エンジン初期化中（コピー後）
+    data object Ready : ModelState
+    data object Failed : ModelState
+}
 
 class TalkGeneratorService(private val context: Context) {
 
     private val generationMutex = Mutex()
+    private val initMutex = Mutex()
 
     private val _isReadyFlow = MutableStateFlow(false)
     val isReadyFlow: StateFlow<Boolean> = _isReadyFlow.asStateFlow()
+
+    private val _modelStateFlow = MutableStateFlow<ModelState>(ModelState.Idle)
+    val modelStateFlow: StateFlow<ModelState> = _modelStateFlow.asStateFlow()
 
     var isReady: Boolean = false
         private set(value) {
@@ -31,25 +44,93 @@ class TalkGeneratorService(private val context: Context) {
     private var engine: com.google.ai.edge.litertlm.Engine? = null
 
     suspend fun initialize() = withContext(Dispatchers.IO) {
-        try {
-            val modelFile = java.io.File(context.filesDir, MODEL_ASSET_PATH)
-            if (!modelFile.exists()) {
-                Log.i(TAG, "モデルファイルを assets から filesDir へコピー中（2.59 GB）")
-                context.assets.open(MODEL_ASSET_PATH).use { input ->
-                    modelFile.outputStream().use { output -> input.copyTo(output) }
+        initMutex.withLock {
+            val current = _modelStateFlow.value
+            if (current is ModelState.Ready || current is ModelState.Downloading || current is ModelState.Loading) return@withLock
+            try {
+                val modelFile = resolveModelFile()
+                if (modelFile == null) {
+                    _modelStateFlow.value = ModelState.Failed
+                    Log.e(TAG, "モデルファイルが見つかりません")
+                    return@withLock
                 }
-                Log.i(TAG, "コピー完了")
+                _modelStateFlow.value = ModelState.Loading
+                val engineConfig = com.google.ai.edge.litertlm.EngineConfig(
+                    modelPath = modelFile.absolutePath,
+                    backend = com.google.ai.edge.litertlm.Backend.CPU()
+                )
+                engine = com.google.ai.edge.litertlm.Engine(engineConfig)
+                engine?.initialize()
+                isReady = true
+                _modelStateFlow.value = ModelState.Ready
+                Log.i(TAG, "LiteRT-LM エンジン初期化完了")
+            } catch (e: Exception) {
+                _modelStateFlow.value = ModelState.Failed
+                Log.e(TAG, "LiteRT-LM エンジン初期化失敗: ${e.message}", e)
             }
-            val engineConfig = com.google.ai.edge.litertlm.EngineConfig(
-                modelPath = modelFile.absolutePath,
-                backend = com.google.ai.edge.litertlm.Backend.CPU()
-            )
-            engine = com.google.ai.edge.litertlm.Engine(engineConfig)
-            engine?.initialize()
-            isReady = true
-            Log.i(TAG, "LiteRT-LM エンジン初期化完了")
-        } catch (e: Exception) {
-            Log.e(TAG, "LiteRT-LM エンジン初期化失敗: ${e.message}", e)
+        }
+    }
+
+    /**
+     * モデルファイルの場所を優先順位で解決する。
+     * 1. filesDir（通常運用・Play Asset Delivery 転送後）
+     * 2. /data/local/tmp/（adb push デバッグ運用）
+     * 3. assets（バンドル同梱の場合は filesDir へコピーして返す）
+     */
+    private fun resolveModelFile(): java.io.File? {
+        // 1. filesDir
+        val inFiles = java.io.File(context.filesDir, MODEL_ASSET_PATH)
+        if (inFiles.exists()) {
+            Log.i(TAG, "モデル: filesDir から使用")
+            return inFiles
+        }
+        // 2. /data/local/tmp (adb push デバッグ) — in-place 参照
+        val inTmp = java.io.File("/data/local/tmp", MODEL_ASSET_PATH)
+        if (inTmp.exists()) {
+            Log.i(TAG, "モデル: /data/local/tmp から直接参照（デバッグ）")
+            return inTmp
+        }
+        // 3. assets → filesDir へコピー
+        return runCatching {
+            Log.i(TAG, "モデル: assets から filesDir へコピー中")
+            copyWithProgress(inFiles)
+            Log.i(TAG, "コピー完了")
+            inFiles
+        }.getOrElse { e ->
+            Log.e(TAG, "assets からのコピー失敗: ${e.message}")
+            null
+        }
+    }
+
+    /** 失敗後のリトライ。ファイルが壊れている場合は削除して再コピーする。 */
+    suspend fun retryInitialize() = withContext(Dispatchers.IO) {
+        if (_modelStateFlow.value is ModelState.Downloading || _modelStateFlow.value is ModelState.Loading) return@withContext
+        val modelFile = java.io.File(context.filesDir, MODEL_ASSET_PATH)
+        if (modelFile.exists()) modelFile.delete()
+        isReady = false
+        _modelStateFlow.value = ModelState.Idle
+        initialize()
+    }
+
+    private fun copyWithProgress(dest: java.io.File) {
+        val totalBytes = runCatching {
+            context.assets.openFd(MODEL_ASSET_PATH).use { it.length }
+        }.getOrDefault(-1L)
+
+        context.assets.open(MODEL_ASSET_PATH).use { input ->
+            dest.outputStream().use { output ->
+                val buf = ByteArray(COPY_BUFFER_SIZE)
+                var copied = 0L
+                var read = input.read(buf)
+                while (read >= 0) {
+                    output.write(buf, 0, read)
+                    copied += read
+                    if (totalBytes > 0) {
+                        _modelStateFlow.value = ModelState.Downloading(copied.toFloat() / totalBytes)
+                    }
+                    read = input.read(buf)
+                }
+            }
         }
     }
 

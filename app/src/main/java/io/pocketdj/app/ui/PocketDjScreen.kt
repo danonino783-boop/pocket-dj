@@ -32,17 +32,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.foundation.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -102,15 +101,21 @@ fun PocketDjScreen(
     onEditPlaylist: () -> Unit = {},
     viewModel: PocketDjViewModel = hiltViewModel(),
 ) {
+    var showSettings by remember { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
+
+    if (showSettings) {
+        SettingsScreen(onBack = { showSettings = false })
+        return
+    }
+
     when (val s = state) {
         is ScreenState.Disconnected -> DisconnectedScreen(
+            isReAuth = s.isReAuth,
             onConnectSpotify = onConnectSpotify,
-            onNavigateBack = onNavigateBack,
         )
         is ScreenState.Connected -> ConnectedScreen(
             state = s,
-            onNavigateBack = onNavigateBack,
             onOpenSpotify = onOpenSpotify,
             onEditPlaylist = onEditPlaylist,
             onPlayPause = viewModel::onPlayPause,
@@ -118,26 +123,27 @@ fun PocketDjScreen(
             onSkipPrevious = viewModel::onSkipPrevious,
             onSeekTo = viewModel::onSeekTo,
             onQueueItemClick = viewModel::onQueueItemClick,
+            onDjToggle = viewModel::onDjToggle,
+            onOpenSettings = { showSettings = true },
         )
         is ScreenState.Generating -> GeneratingScreen(
             state = s,
-            onNavigateBack = onNavigateBack,
             onOpenSpotify = onOpenSpotify,
             onEditPlaylist = onEditPlaylist,
             onPlayPause = viewModel::onPlayPause,
             onSkipNext = viewModel::onSkipNext,
             onSkipPrevious = viewModel::onSkipPrevious,
             onSeekTo = viewModel::onSeekTo,
+            onOpenSettings = { showSettings = true },
         )
     }
 }
 
-// ── State A: Connected ────────────────────────────────────────────
+// ── State A / A2: Connected ───────────────────────────────────────
 
 @Composable
 private fun ConnectedScreen(
     state: ScreenState.Connected,
-    onNavigateBack: () -> Unit,
     onOpenSpotify: () -> Unit,
     onEditPlaylist: () -> Unit,
     onPlayPause: () -> Unit,
@@ -145,6 +151,8 @@ private fun ConnectedScreen(
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
     onQueueItemClick: (TrackUiModel) -> Unit,
+    onDjToggle: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Column(
         Modifier
@@ -156,13 +164,18 @@ private fun ConnectedScreen(
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
         ) {
-            DjHeader(state.playlistName, onNavigateBack, onOpenSpotify)
+            MainHeader(onOpenSpotify, onOpenSettings)
             NowPlayingSection(state.current, state.playback, onSeekTo)
-            DjIntroCard(
-                djIntro = state.djIntro,
-                nextTrack = state.next.firstOrNull(),
-                djPreview = state.djPreview,
-            )
+            if (state.djEnabled) {
+                DjIntroCard(
+                    djIntro = state.djIntro,
+                    nextTrack = state.next.firstOrNull(),
+                    djPreview = state.djPreview,
+                    onDjToggle = onDjToggle,
+                )
+            } else {
+                DjIntroCardOff(onDjToggle = onDjToggle)
+            }
             QueueSection(state.next, onEditPlaylist, onQueueItemClick)
         }
         PlaybackBar(state.playback, onPlayPause, onSkipNext, onSkipPrevious)
@@ -174,15 +187,22 @@ private fun ConnectedScreen(
 
 @Composable
 private fun DisconnectedScreen(
+    isReAuth: Boolean,
     onConnectSpotify: () -> Unit,
-    onNavigateBack: () -> Unit,
 ) {
+    val title = if (isReAuth) "Spotifyの再連携が必要です" else "Spotifyと連携する"
+    val description = if (isReAuth)
+        "Spotify の認証が切れています。\n再連携するとキューとDJトークが復活します。"
+    else
+        "曲のキュー表示と DJトーク読み上げには\nSpotify アカウントの連携が必要です。"
+    val buttonLabel = if (isReAuth) "Spotifyと再連携する" else "Spotifyを開いて連携"
+
     Column(
         Modifier
             .fillMaxSize()
             .background(DjBg)
     ) {
-        DisconnectedHeader(onNavigateBack)
+        DisconnectedHeader()
         Column(
             Modifier
                 .weight(1f)
@@ -228,14 +248,15 @@ private fun DisconnectedScreen(
             }
 
             Text(
-                "Spotifyに接続してください",
+                title,
                 color = DjText, fontSize = 22.sp, fontWeight = FontWeight.Bold,
                 lineHeight = (22 * 1.4).sp,
                 modifier = Modifier.padding(bottom = 10.dp),
             )
             Text(
-                "曲情報の読み込みと再生コントロールには\nSpotify アカウントの連携が必要です。",
+                description,
                 color = DjTextDim, fontSize = 13.sp, lineHeight = (13 * 1.7).sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(bottom = 28.dp),
             )
 
@@ -254,12 +275,9 @@ private fun DisconnectedScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     SpotifyGlyphIcon(20.dp)
-                    Text("Spotifyを開いて連携", color = SpotifyFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                    Text(buttonLabel, color = SpotifyFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Icon(Icons.Default.OpenInNew, null, tint = SpotifyFg, modifier = Modifier.size(14.dp))
                 }
-            }
-            TextButton(onClick = {}, modifier = Modifier.padding(top = 8.dp)) {
-                Text("連携にお困りですか？", color = DjTextMute, fontSize = 12.sp)
             }
         }
 
@@ -275,17 +293,17 @@ private fun DisconnectedScreen(
 @Composable
 private fun GeneratingScreen(
     state: ScreenState.Generating,
-    onNavigateBack: () -> Unit,
     onOpenSpotify: () -> Unit,
     onEditPlaylist: () -> Unit,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().glowBackground()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
-            DjHeader(state.playlistName, onNavigateBack, onOpenSpotify)
+            MainHeader(onOpenSpotify, onOpenSettings)
             NowPlayingSection(state.current, state.playback, onSeekTo)
             GeneratingDjCard(state.next.firstOrNull())
             QueueSection(state.next, onEditPlaylist, generatingFirst = true)
@@ -297,38 +315,67 @@ private fun GeneratingScreen(
 
 // ── Header ────────────────────────────────────────────────────────
 
+/** メイン画面ヘッダー: 左=PocketDJバッジ+アプリ名、右=Spotifyピル+設定アイコン */
 @Composable
-private fun DjHeader(playlistName: String, onNavigateBack: () -> Unit, onOpenSpotify: () -> Unit) {
+private fun MainHeader(onOpenSpotify: () -> Unit, onOpenSettings: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(48.dp).padding(start = 4.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .height(48.dp)
+            .padding(start = 16.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onNavigateBack, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Default.KeyboardArrowDown, null, tint = DjText, modifier = Modifier.size(22.dp))
-        }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("プレイリストを再生中", color = DjTextDim, fontSize = 11.sp, letterSpacing = 0.4.sp)
-            Text(playlistName, color = DjText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
-        }
+        // Left: Pocket DJ branding
+        PocketDjBadge(size = 28.dp)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            "Pocket DJ",
+            color = DjText,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.3.sp,
+        )
+        Spacer(Modifier.weight(1f))
+        // Right: Spotify pill + settings
         SpotifyPill(onOpenSpotify)
+        Spacer(Modifier.width(4.dp))
+        IconButton(onClick = onOpenSettings, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Default.Settings, null, tint = DjTextDim, modifier = Modifier.size(20.dp))
+        }
     }
 }
 
+/** Disconnected/Error 系ヘッダー: 中央テキストのみ */
 @Composable
-private fun DisconnectedHeader(onNavigateBack: () -> Unit) {
+private fun DisconnectedHeader() {
     Row(
-        Modifier.fillMaxWidth().statusBarsPadding().height(48.dp).padding(start = 4.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
+        Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .height(48.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
     ) {
-        IconButton(onClick = onNavigateBack, modifier = Modifier.size(40.dp)) {
-            Icon(Icons.Default.KeyboardArrowDown, null, tint = DjText, modifier = Modifier.size(22.dp))
-        }
-        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text("Pocket DJ", color = DjTextDim, fontSize = 11.sp, letterSpacing = 0.4.sp)
             Text("未接続", color = DjTextMute, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
-        Spacer(Modifier.size(40.dp))
+    }
+}
+
+/** ヘッダー左端のサンセットバッジ (28dp 円 + sparkle) */
+@Composable
+private fun PocketDjBadge(size: Dp = 28.dp) {
+    Box(
+        Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
+        contentAlignment = Alignment.Center,
+    ) {
+        SparkleIcon(size * 0.57f, Color.White)
     }
 }
 
@@ -436,11 +483,13 @@ private fun NowPlayingSection(
 
 // ── DJ Intro Card ─────────────────────────────────────────────────
 
+/** DJ紹介ON状態カード (A): バッジ行 + トグル + 紹介文 + フッター */
 @Composable
 private fun DjIntroCard(
     djIntro: DjIntroState,
     nextTrack: TrackUiModel?,
     djPreview: DjPreviewState?,
+    onDjToggle: () -> Unit,
 ) {
     val isPreview = djPreview != null
     val text = djPreview?.text ?: djIntro.longText
@@ -448,26 +497,29 @@ private fun DjIntroCard(
     Column(
         Modifier
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(Brush.verticalGradient(listOf(Color(0x1AFF7A59), Color(0x0AFF7A59))))
-            .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(16.dp))
-            .padding(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 14.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.verticalGradient(listOf(Color(0x21FF7A59), Color(0x0AFF7A59))))
+            .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(18.dp))
+            .padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 14.dp)
     ) {
+        // Badge row with toggle
         Row(
-            Modifier.fillMaxWidth().padding(bottom = 12.dp),
+            Modifier.fillMaxWidth().padding(bottom = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(24.dp).clip(CircleShape)
+                Modifier.size(28.dp).clip(CircleShape)
                     .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
                 contentAlignment = Alignment.Center,
-            ) { SparkleIcon(14.dp, Color.White) }
-            Spacer(Modifier.width(8.dp))
+            ) { SparkleIcon(16.dp, Color.White) }
+            Spacer(Modifier.width(10.dp))
             Text(
                 "Pocket DJ・曲の紹介",
                 color = DjBrand2, fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp,
+                fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
             )
+            Spacer(Modifier.weight(1f))
+            DjToggle(on = true, onClick = onDjToggle)
         }
         val bracketStyle = SpanStyle(color = DjBrand2, fontWeight = FontWeight.Bold)
         Text(
@@ -476,9 +528,63 @@ private fun DjIntroCard(
                 append(text)
                 pushStyle(bracketStyle); append("」"); pop()
             },
-            color = DjText, fontSize = 14.sp, lineHeight = (14 * 1.65).sp,
+            color = DjText, fontSize = 14.sp, lineHeight = (14 * 1.7).sp,
+            letterSpacing = 0.1.sp,
         )
         if (displayTrack != null) CardFooter(displayTrack, generating = false, isPreview = isPreview)
+    }
+}
+
+/** DJ紹介OFF状態カード (A2): コンパクト休止表示 */
+@Composable
+private fun DjIntroCardOff(onDjToggle: () -> Unit) {
+    Row(
+        Modifier
+            .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(Brush.verticalGradient(listOf(Color(0x06FFFFFF), Color(0x03FFFFFF))))
+            .border(1.dp, Color(0x0FFFFFFF), RoundedCornerShape(18.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // Dim badge
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(Color(0x0FFFFFFF))
+                .border(1.dp, Color(0x0FFFFFFF), CircleShape),
+            contentAlignment = Alignment.Center,
+        ) { SparkleIcon(14.dp, DjTextMute) }
+        Column(Modifier.weight(1f)) {
+            Text("曲の紹介は休止中", color = DjTextDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("オンにすると曲間でDJが話します", color = DjTextMute, fontSize = 11.sp,
+                modifier = Modifier.padding(top = 2.dp))
+        }
+        DjToggle(on = false, onClick = onDjToggle)
+    }
+}
+
+/** 42×24dp のカスタムトグルスイッチ */
+@Composable
+private fun DjToggle(on: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(width = 42.dp, height = 24.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (on) DjBrand else Color(0x1FFFFFFF))
+            .clickable(onClick = onClick)
+    ) {
+        Box(
+            Modifier
+                .padding(2.dp)
+                .size(20.dp)
+                .align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
+                .clip(CircleShape)
+                .background(Color.White)
+        )
     }
 }
 
@@ -563,7 +669,6 @@ private fun QueueSection(
     Column(Modifier.padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 12.dp)) {
         QueueHeader(
             label = "次に再生",
-            sub = "Late Night Lofi から",
             action = {
                 Row(
                     Modifier.clickable(onClick = onEditPlaylist).padding(4.dp),
@@ -579,6 +684,7 @@ private fun QueueSection(
         next.forEachIndexed { index, track ->
             QueueRow(
                 track = track,
+                highlight = index == 0,
                 hasDjBadge = track.hasDjBadge,
                 isGenerating = generatingFirst && index == 0,
                 onClick = if (track.hasDjBadge && onQueueItemClick != null) {
@@ -590,16 +696,13 @@ private fun QueueSection(
 }
 
 @Composable
-private fun QueueHeader(label: String, sub: String? = null, action: (@Composable () -> Unit)? = null) {
+private fun QueueHeader(label: String, action: (@Composable () -> Unit)? = null) {
     Row(
         Modifier.fillMaxWidth().padding(start = 12.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(label, color = DjText, fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.2.sp)
-        if (sub != null) {
-            Spacer(Modifier.width(8.dp))
-            Text(sub, color = DjTextMute, fontSize = 11.sp, modifier = Modifier.weight(1f))
-        } else Spacer(Modifier.weight(1f))
+        Spacer(Modifier.weight(1f))
         action?.invoke()
     }
 }
@@ -608,25 +711,47 @@ private fun QueueHeader(label: String, sub: String? = null, action: (@Composable
 private fun QueueRow(
     track: TrackUiModel,
     dim: Boolean = false,
+    highlight: Boolean = false,
     hasDjBadge: Boolean = false,
     isGenerating: Boolean = false,
     onClick: (() -> Unit)? = null,
 ) {
+    val accentBrush = Brush.verticalGradient(listOf(DjBrand, DjBrand2))
     Row(
         Modifier
             .fillMaxWidth()
             .alpha(if (dim) 0.5f else 1f)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (highlight) Color(0x0DFF7A59) else Color.Transparent)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .drawBehind {
+                if (highlight) {
+                    val lineW = 2.5.dp.toPx()
+                    val vPad = 10.dp.toPx()
+                    drawRect(
+                        brush = accentBrush,
+                        topLeft = Offset(0f, vPad),
+                        size = Size(lineW, size.height - vPad * 2),
+                    )
+                }
+            }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        CoverArt(44.dp, track.coverColors, track.coverMotif, 4.dp)
+        CoverArt(44.dp, track.coverColors, track.coverMotif, 5.dp)
         Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(track.title, color = DjText, fontSize = 14.sp, fontWeight = FontWeight(500),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    track.title, color = DjText,
+                    fontSize = 14.sp,
+                    fontWeight = if (highlight) FontWeight.SemiBold else FontWeight(500),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 if (isGenerating) {
                     Row(
                         Modifier
@@ -637,17 +762,22 @@ private fun QueueRow(
                         verticalAlignment = Alignment.CenterVertically,
                     ) { ThinkingDots() }
                 } else if (hasDjBadge) {
-                    Text("DJ", color = DjBrand2, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.4.sp,
+                    Text(
+                        "DJ", color = DjBrand2, fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .background(DjBrandSoft)
                             .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(4.dp))
-                            .padding(horizontal = 5.dp, vertical = 2.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.5.dp),
+                    )
                 }
             }
-            Text(track.artist, color = DjTextDim, fontSize = 12.sp,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
+            Text(
+                track.artist, color = DjTextDim, fontSize = 12.sp,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(top = 2.dp),
+            )
         }
     }
 }
@@ -782,34 +912,6 @@ private fun SparkleIcon(size: Dp, tint: Color) {
     }
 }
 
-@Composable
-private fun LengthToggle(value: LengthPref, onChange: (LengthPref) -> Unit) {
-    Row(
-        Modifier
-            .clip(RoundedCornerShape(999.dp))
-            .background(Color(0x59000000))
-            .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(999.dp))
-            .padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-    ) {
-        listOf(LengthPref.Short to "短め", LengthPref.Long to "長め").forEach { (pref, label) ->
-            val active = value == pref
-            Text(
-                label,
-                color = if (active) Color(0xFF1A0A05) else DjTextDim,
-                fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(
-                        if (active) Brush.linearGradient(listOf(DjBrand, DjBrand2))
-                        else Brush.linearGradient(listOf(Color.Transparent, Color.Transparent))
-                    )
-                    .clickable { onChange(pref) }
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
-            )
-        }
-    }
-}
 
 @Composable
 private fun MiniWaveBars() {

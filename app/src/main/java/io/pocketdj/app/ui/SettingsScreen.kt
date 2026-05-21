@@ -1,0 +1,466 @@
+package io.pocketdj.app.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.hilt.navigation.compose.hiltViewModel
+import io.pocketdj.app.llm.ModelState
+import io.pocketdj.app.ui.theme.DjBg
+import io.pocketdj.app.ui.theme.DjBorder
+import io.pocketdj.app.ui.theme.DjBrand
+import io.pocketdj.app.ui.theme.DjBrand2
+import io.pocketdj.app.ui.theme.DjBrandSoft
+import io.pocketdj.app.ui.theme.DjBrandSoftBorder
+import io.pocketdj.app.ui.theme.DjDanger
+import io.pocketdj.app.ui.theme.DjSurface
+import io.pocketdj.app.ui.theme.DjText
+import io.pocketdj.app.ui.theme.DjTextDim
+import io.pocketdj.app.ui.theme.DjTextMute
+import io.pocketdj.app.ui.theme.SpotifyGreen
+
+@Composable
+fun SettingsScreen(onBack: () -> Unit) {
+    var ttsSpeed by remember { mutableFloatStateOf(1.0f) }
+
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(DjBg)
+    ) {
+        // ── Header ──────────────────────────────────────────────────
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .height(48.dp)
+                .padding(start = 4.dp, end = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = DjText, modifier = Modifier.size(22.dp))
+            }
+            Text(
+                "設定",
+                color = DjText,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.size(40.dp))
+        }
+
+        // ── Body ────────────────────────────────────────────────────
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+        ) {
+
+            // Section 1: 読み上げ
+            SettingsSectionLabel("読み上げ")
+            SettingsCard {
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("読み上げ速度", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f))
+                        Text(
+                            "${String.format("%.1f", ttsSpeed)}×",
+                            color = DjBrand2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Slider(
+                        value = ttsSpeed,
+                        onValueChange = { ttsSpeed = it },
+                        valueRange = 0.75f..1.5f,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = DjBrand2,
+                            activeTrackColor = DjBrand,
+                            inactiveTrackColor = Color(0x14FFFFFF),
+                        ),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("遅め", color = DjTextMute, fontSize = 11.sp)
+                        Text("速め", color = DjTextMute, fontSize = 11.sp)
+                    }
+                }
+            }
+
+            // Section 2: 曲間コンテンツ
+            SettingsSectionLabel("曲間コンテンツ")
+            SettingsCard {
+                SettingsToggleRow(
+                    label = "ニュース読み上げ",
+                    sub = "最新ニュースを曲間に挨拶",
+                    comingSoon = true,
+                    checked = false,
+                    enabled = false,
+                    onToggle = {},
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    label = "天気予報読み上げ",
+                    sub = "今日・明日の天気を朝一つだけ挨拶",
+                    comingSoon = true,
+                    checked = false,
+                    enabled = false,
+                    onToggle = {},
+                )
+            }
+
+            // Section 3: AI生成
+            SettingsSectionLabel("AI 生成")
+            AiGenerationCard()
+
+            // Section 4: キャッシュ
+            SettingsSectionLabel("キャッシュ")
+            SettingsCard {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("DJトークキャッシュ", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f))
+                    Text("24 件 / 1.2 MB", color = DjTextMute, fontSize = 12.sp)
+                }
+                SettingsDivider()
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { }
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("キャッシュをクリア", color = DjDanger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+// ── AI Generation Card ────────────────────────────────────────────
+
+@Composable
+private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val modelState by viewModel.modelState.collectAsState()
+    val isReady = modelState is ModelState.Ready
+    val isDownloading = modelState is ModelState.Downloading || modelState is ModelState.Loading
+
+    SettingsCard {
+        // AI DJ Toggle row
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(32.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
+                contentAlignment = Alignment.Center,
+            ) { SparkleIconSettings(18.dp, Color.White) }
+            Column(Modifier.weight(1f)) {
+                Text("AI DJトーク", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Text("Gemma 4 E2B · 2.5 GB", color = DjTextMute, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 2.dp))
+            }
+            SettingsToggle(on = isReady, disabled = isDownloading, onClick = {})
+        }
+        SettingsDivider()
+
+        // Body — varies by state
+        when (val s = modelState) {
+            is ModelState.Idle, is ModelState.Failed -> {
+                Column(Modifier.padding(16.dp)) {
+                    if (s is ModelState.Failed) {
+                        Text(
+                            "初期化に失敗しました",
+                            color = DjBrand2, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    }
+                    BrandGradButton(
+                        label = if (s is ModelState.Failed) "再試行" else "モデルを初期化",
+                        onClick = { if (s is ModelState.Failed) viewModel.retryDownload() else viewModel.downloadModel() },
+                    )
+                    if (s is ModelState.Idle) {
+                        Text(
+                            "モデルは既にアプリに同梱されています",
+                            color = DjTextMute, fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        )
+                    }
+                }
+            }
+            is ModelState.Downloading -> {
+                val progress = s.progress
+                val copiedGb = String.format("%.1f", progress * 2.5f)
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("コピー中…", color = DjTextDim, fontSize = 12.sp)
+                        Text("$copiedGb GB / 2.5 GB", color = DjTextMute, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0x14FFFFFF))
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Brush.horizontalGradient(listOf(DjBrand, DjBrand2)))
+                        )
+                    }
+                }
+            }
+            is ModelState.Loading -> {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("初期化中…", color = DjTextDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                }
+            }
+            is ModelState.Ready -> {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = SpotifyGreen,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        "準備完了", color = SpotifyGreen, fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ── Shared Settings UI components ─────────────────────────────────
+
+@Composable
+private fun SettingsSectionLabel(text: String) {
+    Text(
+        text,
+        color = DjTextMute,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(DjSurface)
+            .border(1.dp, DjBorder, RoundedCornerShape(16.dp)),
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun SettingsDivider() {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp)
+            .height(1.dp)
+            .background(DjBorder),
+    )
+}
+
+@Composable
+private fun SettingsToggleRow(
+    label: String,
+    sub: String? = null,
+    comingSoon: Boolean = false,
+    checked: Boolean,
+    enabled: Boolean = true,
+    onToggle: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .then(if (!enabled) Modifier.then(Modifier) else Modifier)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    label, color = if (enabled) DjText else DjTextDim,
+                    fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                )
+                if (comingSoon) ComingSoonBadge()
+            }
+            if (sub != null) {
+                Text(sub, color = DjTextMute, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 3.dp))
+            }
+        }
+        SettingsToggle(on = checked, disabled = !enabled, onClick = onToggle)
+    }
+}
+
+@Composable
+private fun SettingsToggle(on: Boolean, disabled: Boolean = false, onClick: () -> Unit) {
+    val alpha = if (disabled) 0.5f else 1f
+    Box(
+        Modifier
+            .size(width = 42.dp, height = 24.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(if (on) DjBrand else Color(0x1FFFFFFF))
+            .then(if (!disabled) Modifier.clickable(onClick = onClick) else Modifier)
+            .then(Modifier.then(Modifier)), // opacity via parent if needed
+    ) {
+        Box(
+            Modifier
+                .padding(2.dp)
+                .size(20.dp)
+                .align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
+                .clip(CircleShape)
+                .background(Color.White.copy(alpha = alpha)),
+        )
+    }
+}
+
+@Composable
+private fun ComingSoonBadge() {
+    Text(
+        "Coming Soon",
+        color = DjBrand2,
+        fontSize = 9.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = 0.6.sp,
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(DjBrandSoft)
+            .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(4.dp))
+            .padding(horizontal = 6.dp, vertical = 2.5.dp),
+    )
+}
+
+@Composable
+private fun BrandGradButton(label: String, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.horizontalGradient(listOf(DjBrand, DjBrand2)))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, color = Color(0xFF1A0A05), fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun SparkleIconSettings(size: androidx.compose.ui.unit.Dp, tint: Color) {
+    androidx.compose.foundation.Canvas(Modifier.size(size)) {
+        val path = androidx.compose.ui.graphics.Path()
+        val s = this.size.minDimension / 24f
+        // outer star
+        val outerD = "M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2z"
+        // mini star
+        path.moveTo(19 * s, 14 * s)
+        path.lineTo(19.8f * s, 16.2f * s)
+        path.lineTo(22 * s, 17 * s)
+        path.lineTo(19.8f * s, 17.8f * s)
+        path.lineTo(19 * s, 20 * s)
+        path.lineTo(18.2f * s, 17.8f * s)
+        path.lineTo(16 * s, 17 * s)
+        path.lineTo(18.2f * s, 16.2f * s)
+        path.close()
+        drawPath(path, tint)
+        // outer star
+        val starPath = androidx.compose.ui.graphics.Path().apply {
+            moveTo(12 * s, 2 * s)
+            lineTo(13.8f * s, 7.2f * s)
+            lineTo(19 * s, 9 * s)
+            lineTo(13.8f * s, 10.8f * s)
+            lineTo(12 * s, 16 * s)
+            lineTo(10.2f * s, 10.8f * s)
+            lineTo(5 * s, 9 * s)
+            lineTo(10.2f * s, 7.2f * s)
+            close()
+        }
+        drawPath(starPath, tint)
+    }
+}

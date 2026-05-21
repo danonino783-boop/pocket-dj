@@ -46,6 +46,8 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         startForegroundService(Intent(this, DjForegroundService::class.java))
+        // 認証完了後に Disconnected 状態からトラック監視を開始する
+        viewModel.checkAuthAndStart()
         // スリープ中に Doze モードでキューが空になった場合に再取得する
         viewModel.refreshQueueOnResume()
     }

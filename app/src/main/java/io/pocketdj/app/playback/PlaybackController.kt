@@ -169,7 +169,8 @@ class PlaybackController(
         prefetchJob = scope.launch {
             Log.d(TAG, "キュー取得開始 (再生中: ${currentTrack.title})")
             val queue = spotifyService.getQueue()
-            talkCache.invalidateExcept(queue)
+            // キューが空の場合（Web API 未認証など）はキャッシュを消去しない
+            if (queue.isNotEmpty()) talkCache.invalidateExcept(queue)
 
             val nextTrack = queue.firstOrNull()
             if (nextTrack == null) Log.d(TAG, "次曲情報なし (Web API 未認証?): フォールバック紹介を使用")

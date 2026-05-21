@@ -42,7 +42,8 @@ data class DjIntroState(
 )
 
 sealed interface ScreenState {
-    data object Disconnected : ScreenState
+    /** isReAuth=false: 初回連携、isReAuth=true: トークン期限切れによる再連携 */
+    data class Disconnected(val isReAuth: Boolean = false) : ScreenState
 
     data class Connected(
         val current: TrackUiModel,
@@ -53,6 +54,7 @@ sealed interface ScreenState {
         val djPreview: DjPreviewState? = null,
         val lengthPref: LengthPref,
         val playback: PlaybackState,
+        val djEnabled: Boolean = true,
     ) : ScreenState
 
     data class Generating(
