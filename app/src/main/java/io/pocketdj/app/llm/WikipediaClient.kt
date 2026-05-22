@@ -12,6 +12,7 @@ import java.net.URLEncoder
 private const val TAG = "WikipediaClient"
 private const val MIN_LENGTH = 80
 private const val MAX_LENGTH = 400
+private const val YEAR_MAX_LENGTH = 2000
 
 class WikipediaClient(
     private val httpClient: OkHttpClient,
@@ -48,6 +49,28 @@ class WikipediaClient(
             null
         } catch (e: Exception) {
             Log.w(TAG, "Wikipedia取得失敗 ($title / $artist): ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * "YYYY年" の日本語Wikipedia記事を取得し、年代フレーズ生成用のテキストを返す。
+     */
+    suspend fun fetchYearContext(year: Int): String? = withContext(Dispatchers.IO) {
+        try {
+            val articleTitle = "${year}年"
+            val baseUrl = baseUrlForLang("ja")
+            val extract = fetchExtract(baseUrl, articleTitle) ?: return@withContext null
+            val cleaned = extract
+                .replace(Regex("<h[1-6][^>]*>.*?</h[1-6]>", RegexOption.DOT_MATCHES_ALL), " ")
+                .replace(Regex("<[^>]+>"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            if (cleaned.length < MIN_LENGTH) return@withContext null
+            Log.d(TAG, "${year}年 Wikipedia取得: ${cleaned.length}文字")
+            cleaned.take(YEAR_MAX_LENGTH)
+        } catch (e: Exception) {
+            Log.w(TAG, "年コンテキスト取得失敗 (${year}年): ${e.message}")
             null
         }
     }

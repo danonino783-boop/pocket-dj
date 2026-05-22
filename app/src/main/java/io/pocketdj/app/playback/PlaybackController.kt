@@ -6,6 +6,7 @@ import io.pocketdj.app.llm.TalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
+import io.pocketdj.app.radio.AnniversaryContextCache
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.spotify.SpotifyService
@@ -52,6 +53,7 @@ class PlaybackController(
     private val persistentTalkCache: PersistentTalkCache,
     private val radioPerformanceService: RadioPerformanceService,
     private val radioSettingsStore: RadioSettingsStore,
+    private val anniversaryContextCache: AnniversaryContextCache,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -266,6 +268,26 @@ class PlaybackController(
                     persistentTalkCache.put(keyOf(upcoming), bgTalk)
                     Log.d(TAG, "バックグラウンド生成完了: ${upcoming.title}")
                 }
+
+                // アニバーサリー対象曲の年代フレーズを先読み生成
+                val upcomingYear = upcoming.releaseYear
+                if (isActive && radioSettingsStore.settings.anniversaryTalkEnabled &&
+                    upcomingYear != null && anniversaryContextCache.get(upcomingYear) == null
+                ) {
+                    val elapsed = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - upcomingYear
+                    if (elapsed > 0 && elapsed % 5 == 0) {
+                        val yearWikiText = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                            wikipediaClient.fetchYearContext(upcomingYear)
+                        }
+                        if (yearWikiText != null && isActive) {
+                            val phrases = talkGeneratorService.generateYearPhrases(upcomingYear, yearWikiText)
+                            if (phrases.isNotEmpty()) {
+                                anniversaryContextCache.put(upcomingYear, phrases)
+                                Log.d(TAG, "${upcomingYear}年フレーズキャッシュ: ${phrases.size}件")
+                            }
+                        }
+                    }
+                }
             }
         }
     }
@@ -323,7 +345,14 @@ class PlaybackController(
         talkCache.remove(startingTrack)
 
         val playlistName = try { spotifyService.getCurrentPlaylistName() } catch (e: Exception) { null }
-        val radioText = radioPerformanceService.buildAnnouncement(radioSettingsStore.settings, playlistName)
+        val releaseYear = startingTrack.releaseYear
+        val yearPhrases = releaseYear?.let { anniversaryContextCache.get(it) }
+        val radioText = radioPerformanceService.buildAnnouncement(
+            radioSettingsStore.settings,
+            playlistName,
+            releaseYear,
+            yearPhrases,
+        )
         val fullText = listOf(radioText, talk.takeIf { it.isNotBlank() })
             .filterNotNull()
             .joinToString("　")

@@ -224,6 +224,59 @@ class TalkGeneratorService(private val context: Context) {
         }
     }
 
+    suspend fun generateYearPhrases(year: Int, wikiText: String): List<String> =
+        withContext(Dispatchers.Default) {
+            generationMutex.withLock {
+                val currentEngine = engine
+                if (!isReady || currentEngine == null) return@withLock emptyList()
+
+                val conv = try {
+                    currentEngine.createConversation()
+                } catch (e: Exception) {
+                    Log.w(TAG, "createConversation失敗(年フレーズ): ${e.message}")
+                    return@withLock emptyList()
+                }
+
+                val prompt = buildYearPhrasesPrompt(year, wikiText)
+                val result = try {
+                    conv.sendMessage(prompt)
+                } finally {
+                    runCatching { conv.close() }
+                }
+                val raw = extractText(result) ?: return@withLock emptyList()
+                parseYearPhrases(raw).also {
+                    Log.d(TAG, "${year}年フレーズ生成: ${it.size}件")
+                }
+            }
+        }
+
+    private fun buildYearPhrasesPrompt(year: Int, wikiText: String): String = """
+        以下は${year}年に関する情報です。
+        日本語リスナーが当時を懐かしむ短い一文をできるだけ多く（最大10個）作ってください。
+
+        【優先順位】
+        1. 音楽・アーティスト（ヒット曲・CD・アルバム・アーティストデビューなど）を最優先
+        2. 映画・ドラマ・テレビ番組
+        3. ゲーム
+        4. スポーツ・社会的出来事
+
+        【形式】各文を「・」で始め、1行に1文を記載してください。
+        例：
+        ・音楽は〇〇が大ヒットしていました
+        ・〇〇がデビューした年でもあります
+        ・ゲームは〇〇が大ヒットでした
+        ・スポーツでは〇〇が話題になった年です
+
+        【参考情報】
+        $wikiText
+    """.trimIndent()
+
+    private fun parseYearPhrases(raw: String): List<String> =
+        raw.lines()
+            .map { it.trimStart('・', '•', '-', '　', ' ').trim() }
+            .filter { it.isNotBlank() && it.length >= 10 }
+            .take(10)
+
     fun close() {
         engine?.close()
         engine = null

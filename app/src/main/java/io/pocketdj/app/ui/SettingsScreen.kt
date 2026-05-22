@@ -273,8 +273,10 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
         SettingsDivider()
         SettingsToggleRow(
             label = "音楽アニバーサリートーク",
-            sub = "名盤のリリース記念日などを紹介",
-            comingSoon = true, checked = true, enabled = false, onToggle = {},
+            sub = "リリースから5年・10年などの節目を紹介",
+            checked = radioSettings.anniversaryTalkEnabled,
+            enabled = true,
+            onToggle = { viewModel.setAnniversaryTalk(!radioSettings.anniversaryTalkEnabled) },
         )
         SettingsDivider()
         SettingsToggleRow(

@@ -5,6 +5,7 @@ import io.pocketdj.app.llm.PersistentTalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
+import io.pocketdj.app.radio.AnniversaryContextCache
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.RadioSettingsStore
@@ -35,6 +36,7 @@ class PlaybackControllerTest {
     private lateinit var persistentTalkCache: PersistentTalkCache
     private lateinit var radioPerformanceService: RadioPerformanceService
     private lateinit var radioSettingsStore: RadioSettingsStore
+    private lateinit var anniversaryContextCache: AnniversaryContextCache
     private lateinit var controller: PlaybackController
 
     private val currentTrack = TrackInfo(
@@ -61,14 +63,15 @@ class PlaybackControllerTest {
         persistentTalkCache = mockk(relaxed = true)
         radioPerformanceService = mockk(relaxed = true)
         radioSettingsStore = mockk(relaxed = true)
+        anniversaryContextCache = AnniversaryContextCache()
         every { spotifyService.isPlaying } returns true
         every { talkGeneratorService.isReady } returns true
         coEvery { musicMetaClient.fetch(any(), any(), any()) } returns null
         coEvery { wikipediaClient.fetchTrackContext(any(), any(), any(), any()) } returns null
-        every { radioPerformanceService.buildAnnouncement(any(), null) } returns null
+        every { radioPerformanceService.buildAnnouncement(any(), any(), any(), any()) } returns null
         every { radioSettingsStore.settings } returns RadioSettings()
         coEvery { spotifyService.getCurrentPlaylistName() } returns null
-        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore)
+        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache)
     }
 
     @After

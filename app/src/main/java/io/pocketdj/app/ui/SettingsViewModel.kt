@@ -94,4 +94,8 @@ class SettingsViewModel @Inject constructor(
     fun setFeatureHourInterval(songs: Int) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(featureHourIntervalSongs = songs.coerceIn(1, 99)))
     }
+
+    fun setAnniversaryTalk(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(anniversaryTalkEnabled = enabled))
+    }
 }
