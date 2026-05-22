@@ -93,7 +93,7 @@ class RadioPerformanceServiceTest {
         )
         val result = service.buildAnnouncement(settings)
         assertNotNull(result)
-        assertTrue(result!!.contains("こんにちは"))
+        assertTrue(result!!.contains(defaultSettings.noonGreeting))
     }
 
     @Test
@@ -131,14 +131,143 @@ class RadioPerformanceServiceTest {
         )
         val result = service.buildAnnouncement(defaultSettings)
         assertNotNull(result)
-        val greetingIdx = result!!.indexOf("こんにちは")
+        val greetingSnippet = defaultSettings.noonGreeting.take(6)
+        val greetingIdx = result!!.indexOf(greetingSnippet)
         val timeIdx = result.indexOf("12")
         assertTrue(greetingIdx >= 0)
         assertTrue(timeIdx >= 0)
         assertTrue("greeting should come before time call", greetingIdx < timeIdx)
     }
 
+    // ─── Station ID ───────────────────────────────────────────────────
+
+    @Test
+    fun `buildAnnouncement inserts station ID on Nth song`() {
+        val settings = baseSettings.copy(stationIdEnabled = true, stationIdIntervalSongs = 3,
+            stationIdTexts = listOf("Pocket DJ です"))
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
+        service.stationIdSongCount = 2  // 次の呼び出しが3曲目
+
+        val result = service.buildAnnouncement(settings)
+        assertNotNull(result)
+        assertTrue(result!!.contains("Pocket DJ です"))
+    }
+
+    @Test
+    fun `buildAnnouncement does not insert station ID before Nth song`() {
+        val settings = baseSettings.copy(stationIdEnabled = true, stationIdIntervalSongs = 3,
+            stationIdTexts = listOf("Pocket DJ です"))
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
+        service.stationIdSongCount = 1  // 次の呼び出しが2曲目
+
+        val result = service.buildAnnouncement(settings)
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement resets station ID counter after insertion`() {
+        val settings = baseSettings.copy(stationIdEnabled = true, stationIdIntervalSongs = 3,
+            stationIdTexts = listOf("Pocket DJ です"))
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
+        service.stationIdSongCount = 2
+
+        service.buildAnnouncement(settings)  // 挿入 → リセット
+        assert(service.stationIdSongCount == 0)
+
+        val result = service.buildAnnouncement(settings)
+        assertNull(result)  // リセット後は1曲目なので挿入されない
+    }
+
+    @Test
+    fun `buildAnnouncement does not insert station ID when disabled`() {
+        val settings = baseSettings.copy(stationIdEnabled = false,
+            stationIdTexts = listOf("Pocket DJ です"))
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
+        service.stationIdSongCount = 99
+
+        val result = service.buildAnnouncement(settings)
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement does not insert station ID when text list is empty`() {
+        val settings = baseSettings.copy(stationIdEnabled = true, stationIdIntervalSongs = 1,
+            stationIdTexts = emptyList())
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
+
+        val result = service.buildAnnouncement(settings)
+        assertNull(result)
+    }
+
+    // ─── Feature Hour ─────────────────────────────────────────────────
+
+    @Test
+    fun `buildAnnouncement inserts feature hour on Nth song with playlist name`() {
+        val settings = baseSettings.copy(featureHourEnabled = true, featureHourIntervalSongs = 5)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
+        service.featureHourSongCount = 4
+
+        val result = service.buildAnnouncement(settings, playlistName = "朝のジャズ")
+        assertNotNull(result)
+        assertTrue(result!!.contains("朝のジャズ"))
+    }
+
+    @Test
+    fun `buildAnnouncement does not insert feature hour before Nth song`() {
+        val settings = baseSettings.copy(featureHourEnabled = true, featureHourIntervalSongs = 5)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
+        service.featureHourSongCount = 3
+
+        val result = service.buildAnnouncement(settings, playlistName = "朝のジャズ")
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement does not insert feature hour when disabled`() {
+        val settings = baseSettings.copy(featureHourEnabled = false, featureHourIntervalSongs = 1)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
+        service.featureHourSongCount = 99
+
+        val result = service.buildAnnouncement(settings, playlistName = "朝のジャズ")
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement does not insert feature hour when playlistName is null`() {
+        val settings = baseSettings.copy(featureHourEnabled = true, featureHourIntervalSongs = 1)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
+        service.featureHourSongCount = 99
+
+        val result = service.buildAnnouncement(settings, playlistName = null)
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement does not insert feature hour when playlistName is blank`() {
+        val settings = baseSettings.copy(featureHourEnabled = true, featureHourIntervalSongs = 1)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
+        service.featureHourSongCount = 99
+
+        val result = service.buildAnnouncement(settings, playlistName = "  ")
+        assertNull(result)
+    }
+
     // ─── Helpers ──────────────────────────────────────────────────────
+
+    private val baseSettings = defaultSettings.copy(
+        stationIdEnabled = false,
+        featureHourEnabled = false,
+    )
 
     private fun makeServiceAt(
         hour: Int,

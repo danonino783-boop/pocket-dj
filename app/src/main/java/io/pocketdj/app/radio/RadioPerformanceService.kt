@@ -14,6 +14,8 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
     internal var lastAnnouncedSlot =
         computeSlot(currentTime().first, currentTime().second, initialSettings.timeCallIntervalMinutes)
     internal var lastAnnouncedPeriod: TimePeriod = initialSettings.periodOf(currentTime().first)
+    internal var stationIdSongCount = 0
+    internal var featureHourSongCount = 0
 
     internal fun setLastSlot(slot: Int) { lastAnnouncedSlot = slot }
     internal fun setLastPeriod(period: TimePeriod) { lastAnnouncedPeriod = period }
@@ -23,7 +25,7 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
         return cal.get(Calendar.HOUR_OF_DAY) to cal.get(Calendar.MINUTE)
     }
 
-    fun buildAnnouncement(settings: RadioSettings): String? {
+    fun buildAnnouncement(settings: RadioSettings, playlistName: String? = null): String? {
         val (hour, minute) = currentTime()
         val parts = mutableListOf<String>()
 
@@ -41,6 +43,22 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
                 lastAnnouncedSlot = currentSlot
                 val minutePart = if (minute == 0) "ちょうど" else "${minute}分"
                 parts.add(TIME_CALL_TEMPLATES.random()(hour, minutePart))
+            }
+        }
+
+        if (settings.featureHourEnabled && !playlistName.isNullOrBlank()) {
+            featureHourSongCount++
+            if (featureHourSongCount >= settings.featureHourIntervalSongs) {
+                featureHourSongCount = 0
+                parts.add("この時間帯は${playlistName}のプレイリストからお届けしています。")
+            }
+        }
+
+        if (settings.stationIdEnabled && settings.stationIdTexts.isNotEmpty()) {
+            stationIdSongCount++
+            if (stationIdSongCount >= settings.stationIdIntervalSongs) {
+                stationIdSongCount = 0
+                parts.add(settings.stationIdTexts.random())
             }
         }
 

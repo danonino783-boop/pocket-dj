@@ -65,8 +65,9 @@ class PlaybackControllerTest {
         every { talkGeneratorService.isReady } returns true
         coEvery { musicMetaClient.fetch(any(), any(), any()) } returns null
         coEvery { wikipediaClient.fetchTrackContext(any(), any(), any(), any()) } returns null
-        every { radioPerformanceService.buildAnnouncement(any()) } returns null
+        every { radioPerformanceService.buildAnnouncement(any(), null) } returns null
         every { radioSettingsStore.settings } returns RadioSettings()
+        coEvery { spotifyService.getCurrentPlaylistName() } returns null
         controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore)
     }
 

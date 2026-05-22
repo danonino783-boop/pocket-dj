@@ -18,6 +18,11 @@ private const val KEY_MORNING_GREETING = "morning_greeting"
 private const val KEY_NOON_GREETING = "noon_greeting"
 private const val KEY_EVENING_GREETING = "evening_greeting"
 private const val KEY_NIGHT_GREETING = "night_greeting"
+private const val KEY_STATION_ID_ENABLED = "station_id_enabled"
+private const val KEY_STATION_ID_INTERVAL = "station_id_interval"
+private const val KEY_STATION_ID_TEXTS = "station_id_texts"
+private const val KEY_FEATURE_HOUR_ENABLED = "feature_hour_enabled"
+private const val KEY_FEATURE_HOUR_INTERVAL = "feature_hour_interval"
 
 class RadioSettingsStore(context: Context) {
 
@@ -42,12 +47,23 @@ class RadioSettingsStore(context: Context) {
             .putString(KEY_NOON_GREETING, settings.noonGreeting)
             .putString(KEY_EVENING_GREETING, settings.eveningGreeting)
             .putString(KEY_NIGHT_GREETING, settings.nightGreeting)
+            .putBoolean(KEY_STATION_ID_ENABLED, settings.stationIdEnabled)
+            .putInt(KEY_STATION_ID_INTERVAL, settings.stationIdIntervalSongs)
+            .putString(KEY_STATION_ID_TEXTS, settings.stationIdTexts.joinToString("\n"))
+            .putBoolean(KEY_FEATURE_HOUR_ENABLED, settings.featureHourEnabled)
+            .putInt(KEY_FEATURE_HOUR_INTERVAL, settings.featureHourIntervalSongs)
             .apply()
         _settingsFlow.value = settings
     }
 
     private fun load(): RadioSettings {
         val defaults = RadioSettings()
+        val stationIdTextsRaw = prefs.getString(KEY_STATION_ID_TEXTS, null)
+        val stationIdTexts = stationIdTextsRaw
+            ?.split("\n")
+            ?.filter { it.isNotBlank() }
+            ?.takeIf { it.isNotEmpty() }
+            ?: defaults.stationIdTexts
         return RadioSettings(
             timeCallEnabled = prefs.getBoolean(KEY_TIME_CALL_ENABLED, true),
             timeCallIntervalMinutes = prefs.getInt(KEY_TIME_CALL_INTERVAL, 30),
@@ -60,6 +76,11 @@ class RadioSettingsStore(context: Context) {
             noonGreeting = prefs.getString(KEY_NOON_GREETING, defaults.noonGreeting)!!,
             eveningGreeting = prefs.getString(KEY_EVENING_GREETING, defaults.eveningGreeting)!!,
             nightGreeting = prefs.getString(KEY_NIGHT_GREETING, defaults.nightGreeting)!!,
+            stationIdEnabled = prefs.getBoolean(KEY_STATION_ID_ENABLED, true),
+            stationIdIntervalSongs = prefs.getInt(KEY_STATION_ID_INTERVAL, defaults.stationIdIntervalSongs),
+            stationIdTexts = stationIdTexts,
+            featureHourEnabled = prefs.getBoolean(KEY_FEATURE_HOUR_ENABLED, true),
+            featureHourIntervalSongs = prefs.getInt(KEY_FEATURE_HOUR_INTERVAL, defaults.featureHourIntervalSongs),
         )
     }
 }

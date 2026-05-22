@@ -322,7 +322,8 @@ class PlaybackController(
 
         talkCache.remove(startingTrack)
 
-        val radioText = radioPerformanceService.buildAnnouncement(radioSettingsStore.settings)
+        val playlistName = try { spotifyService.getCurrentPlaylistName() } catch (e: Exception) { null }
+        val radioText = radioPerformanceService.buildAnnouncement(radioSettingsStore.settings, playlistName)
         val fullText = listOf(radioText, talk.takeIf { it.isNotBlank() })
             .filterNotNull()
             .joinToString("　")

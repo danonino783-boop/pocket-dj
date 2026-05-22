@@ -7,6 +7,8 @@ import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.radio.GREETING_MAX_LENGTH
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.RadioSettingsStore
+import io.pocketdj.app.radio.STATION_ID_MAX_ITEMS
+import io.pocketdj.app.radio.STATION_ID_MAX_LENGTH
 import io.pocketdj.app.radio.TimePeriod
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -67,5 +69,29 @@ class SettingsViewModel @Inject constructor(
             TimePeriod.NIGHT   -> s.copy(nightGreeting = trimmed)
         }
         radioSettingsStore.update(updated)
+    }
+
+    fun setStationId(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(stationIdEnabled = enabled))
+    }
+
+    fun setStationIdInterval(songs: Int) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(stationIdIntervalSongs = songs.coerceIn(1, 99)))
+    }
+
+    fun setStationIdTexts(texts: List<String>) {
+        val sanitized = texts
+            .map { it.take(STATION_ID_MAX_LENGTH) }
+            .filter { it.isNotBlank() }
+            .take(STATION_ID_MAX_ITEMS)
+        radioSettingsStore.update(radioSettingsStore.settings.copy(stationIdTexts = sanitized))
+    }
+
+    fun setFeatureHour(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(featureHourEnabled = enabled))
+    }
+
+    fun setFeatureHourInterval(songs: Int) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(featureHourIntervalSongs = songs.coerceIn(1, 99)))
     }
 }

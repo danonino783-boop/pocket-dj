@@ -54,6 +54,8 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import io.pocketdj.app.llm.ModelState
 import io.pocketdj.app.radio.GREETING_MAX_LENGTH
 import io.pocketdj.app.radio.RadioSettings
+import io.pocketdj.app.radio.STATION_ID_MAX_ITEMS
+import io.pocketdj.app.radio.STATION_ID_MAX_LENGTH
 import io.pocketdj.app.radio.TimePeriod
 import io.pocketdj.app.ui.theme.DjBg
 import io.pocketdj.app.ui.theme.DjBorder
@@ -225,18 +227,49 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
 
         SettingsDivider()
 
-        // Coming Soon items
+        // ステーション ID
         SettingsToggleRow(
             label = "ステーション ID",
             sub = "定期的にラジオ局名を読み上げ",
-            comingSoon = true, checked = true, enabled = false, onToggle = {},
+            checked = radioSettings.stationIdEnabled,
+            enabled = true,
+            onToggle = { viewModel.setStationId(!radioSettings.stationIdEnabled) },
         )
+        if (radioSettings.stationIdEnabled) {
+            SettingsDivider()
+            SongIntervalRow(
+                label = "間隔",
+                presets = listOf(3, 5, 10),
+                currentValue = radioSettings.stationIdIntervalSongs,
+                onSelect = { viewModel.setStationIdInterval(it) },
+            )
+            SettingsDivider()
+            StationIdTextsEditor(
+                texts = radioSettings.stationIdTexts,
+                onChange = { viewModel.setStationIdTexts(it) },
+            )
+        }
+
         SettingsDivider()
+
+        // 特集アワー演出
         SettingsToggleRow(
             label = "特集アワー演出",
-            sub = "特定の時間帯にテーマ別の特集演出",
-            comingSoon = true, checked = true, enabled = false, onToggle = {},
+            sub = "プレイリスト名を定期的にアナウンス",
+            checked = radioSettings.featureHourEnabled,
+            enabled = true,
+            onToggle = { viewModel.setFeatureHour(!radioSettings.featureHourEnabled) },
         )
+        if (radioSettings.featureHourEnabled) {
+            SettingsDivider()
+            SongIntervalRow(
+                label = "間隔",
+                presets = listOf(5, 10, 15),
+                currentValue = radioSettings.featureHourIntervalSongs,
+                onSelect = { viewModel.setFeatureHourInterval(it) },
+            )
+        }
+
         SettingsDivider()
         SettingsToggleRow(
             label = "音楽アニバーサリートーク",
@@ -297,6 +330,143 @@ private fun TimeCallIntervalRow(intervalMinutes: Int, onSelect: (Int) -> Unit) {
                     fontSize = 12.sp,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SongIntervalRow(label: String, presets: List<Int>, currentValue: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(label, color = DjTextMute, fontSize = 12.sp, modifier = androidx.compose.ui.Modifier.width(32.dp))
+        presets.forEach { preset ->
+            val selected = currentValue == preset
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selected) DjBrand else Color(0x0FFFFFFF))
+                    .border(1.dp, if (selected) DjBrand else DjBorder, RoundedCornerShape(8.dp))
+                    .clickable { onSelect(preset) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${preset}曲",
+                    color = if (selected) Color.White else DjTextDim,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        // スピナー
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0x0FFFFFFF))
+                .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
+                .clickable { if (currentValue > 1) onSelect(currentValue - 1) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("−", color = DjTextDim, fontSize = 14.sp)
+        }
+        Text(
+            "$currentValue",
+            color = DjText,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = androidx.compose.ui.Modifier.width(28.dp),
+            textAlign = TextAlign.Center,
+        )
+        Box(
+            Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color(0x0FFFFFFF))
+                .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
+                .clickable { if (currentValue < 99) onSelect(currentValue + 1) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text("＋", color = DjTextDim, fontSize = 14.sp)
+        }
+    }
+}
+
+@Composable
+private fun StationIdTextsEditor(texts: List<String>, onChange: (List<String>) -> Unit) {
+    val focusManager = LocalFocusManager.current
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        texts.forEachIndexed { index, text ->
+            if (index > 0) Spacer(Modifier.height(6.dp))
+            var draft by remember(text) { mutableStateOf(text) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { new ->
+                        if (new.length <= STATION_ID_MAX_LENGTH) {
+                            draft = new
+                            onChange(texts.toMutableList().also { it[index] = new })
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 13.sp),
+                    placeholder = {
+                        Text("ステーションID文言", color = DjTextMute, fontSize = 12.sp)
+                    },
+                    suffix = {
+                        Text(
+                            "${draft.length}/$STATION_ID_MAX_LENGTH",
+                            color = if (draft.length >= STATION_ID_MAX_LENGTH) DjBrand2 else DjTextMute,
+                            fontSize = 11.sp,
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DjBrand,
+                        unfocusedBorderColor = DjBorder,
+                        cursorColor = DjBrand2,
+                    ),
+                )
+                if (texts.size > 1) {
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(Color(0x0FFFFFFF))
+                            .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
+                            .clickable { onChange(texts.toMutableList().also { it.removeAt(index) }) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("×", color = DjDanger, fontSize = 14.sp)
+                    }
+                }
+            }
+        }
+        if (texts.size < STATION_ID_MAX_ITEMS) {
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x0FFFFFFF))
+                    .border(1.dp, DjBorder, RoundedCornerShape(8.dp))
+                    .clickable { onChange(texts + "") }
+                    .padding(vertical = 8.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text("＋ 追加", color = DjTextDim, fontSize = 13.sp)
             }
         }
     }
