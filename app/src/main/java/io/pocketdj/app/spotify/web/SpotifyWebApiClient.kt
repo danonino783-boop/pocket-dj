@@ -151,7 +151,8 @@ class SpotifyWebApiClient(
                             .takeIf { it.length >= 4 }
                             ?.substring(0, 4)
                             ?.toIntOrNull()
-                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity, uri = uri, albumImageUrl = albumImageUrl, releaseYear = releaseYear))
+                        val albumType = albumObj.optString("album_type").takeIf { it.isNotBlank() }
+                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity, uri = uri, albumImageUrl = albumImageUrl, releaseYear = releaseYear, albumType = albumType))
                     } catch (_: Exception) { /* 個別トラック解析失敗はスキップ */ }
                 }
             }

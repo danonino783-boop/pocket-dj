@@ -62,4 +62,39 @@ class TalkGeneratorServiceTest {
         service.close()
         assertFalse(service.isReady)
     }
+
+    @Test
+    fun `albumType が album のとき フォールバックにアルバム名と アルバムより を含む`() = runTest {
+        val context = mockk<android.content.Context>(relaxed = true)
+        val service = TalkGeneratorService(context)
+        val track = sampleTrack.copy(albumType = "album")
+
+        // albumType バリアントが選ばれるまで複数回試行（ランダム選択のため）
+        val results = (1..30).map { service.generateTalk(track) }
+        val hasAlbumVariant = results.any {
+            it.contains("アルバム『A Night at the Opera』より")
+        }
+        assertTrue("album タイプのとき アルバム名入りバリアントが生成される", hasAlbumVariant)
+    }
+
+    @Test
+    fun `albumType が single のとき フォールバックに シングルより を含む`() = runTest {
+        val context = mockk<android.content.Context>(relaxed = true)
+        val service = TalkGeneratorService(context)
+        val track = sampleTrack.copy(albumType = "single")
+
+        val results = (1..30).map { service.generateTalk(track) }
+        val hasSingleVariant = results.any { it.contains("シングルより") }
+        assertTrue("single タイプのとき シングルより バリアントが生成される", hasSingleVariant)
+    }
+
+    @Test
+    fun `albumType が null のとき フォールバックはアーティスト名と曲名を含む`() = runTest {
+        val context = mockk<android.content.Context>(relaxed = true)
+        val service = TalkGeneratorService(context)
+
+        val result = service.generateTalk(sampleTrack)
+        assertTrue(result.contains("Queen"))
+        assertTrue(result.contains("Bohemian Rhapsody"))
+    }
 }

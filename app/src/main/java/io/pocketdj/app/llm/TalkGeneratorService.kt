@@ -187,10 +187,20 @@ class TalkGeneratorService(private val context: Context) {
             "$op ${track.artist}、${track.title}。",
             "$op ${track.artist} で ${track.title}。",
         )
+        val withAlbumType = when (track.albumType) {
+            "album" -> listOf("$op、${track.artist} のアルバム『${track.album}』より『${track.title}』です。")
+            "single" -> listOf("$op、${track.artist} のシングルより『${track.title}』です。")
+            else -> emptyList()
+        }
         val withYear = if (meta?.releaseYear != null) listOf(
             "$op ${meta.releaseYear}年リリース、${track.artist} の ${track.title} です。",
             "$op ${track.artist} で ${track.title}。${meta.releaseYear}年の作品です。",
         ) else emptyList()
+        val withYearAndAlbumType = if (meta?.releaseYear != null) when (track.albumType) {
+            "album" -> listOf("$op ${meta.releaseYear}年リリース、${track.artist} のアルバム『${track.album}』より『${track.title}』です。")
+            "single" -> listOf("$op ${meta.releaseYear}年リリース、${track.artist} のシングルより『${track.title}』です。")
+            else -> emptyList()
+        } else emptyList()
         val withCountry = if (meta?.artistCountry != null && countryName(meta.artistCountry).isNotEmpty()) listOf(
             "$op、${countryName(meta.artistCountry)}出身の ${track.artist} で ${track.title}。",
         ) else emptyList()
@@ -198,7 +208,7 @@ class TalkGeneratorService(private val context: Context) {
             "$op、${countryName(meta.artistCountry)}出身の ${track.artist}、${meta.releaseYear}年の ${track.title}。",
             "$op ${meta.releaseYear}年リリース、${track.artist} の ${track.title} です。",
         ) else emptyList()
-        return (withYearAndCountry + withYear + withCountry + basic).random()
+        return (withYearAndCountry + withYearAndAlbumType + withYear + withCountry + withAlbumType + basic).random()
     }
 
     private fun extractText(result: Any?): String? {
