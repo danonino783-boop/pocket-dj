@@ -180,33 +180,46 @@ class TalkGeneratorService(private val context: Context) {
     }
 
     private fun buildFallbackTalk(track: TrackInfo, meta: MusicMeta? = null): String {
-        val openers = listOf("次は", "続いては", "お次は")
+        val openers = listOf(
+            "次は",
+            "続いては",
+            "お次は",
+            "次の曲は",
+            "続いての曲は",
+        )
         val op = openers.random()
         val basic = listOf(
-            "$op、${track.artist} の ${track.title} です。",
-            "$op ${track.artist}、${track.title}。",
-            "$op ${track.artist} で ${track.title}。",
+            "$op、${track.artist} の ${track.title} をお届けします。",
+            "$op、${track.artist} で ${track.title} をどうぞ。",
+            "$op、${track.artist}、${track.title} をおおくりします。",
         )
         val withAlbumType = when (track.albumType) {
-            "album" -> listOf("$op、${track.artist} のアルバム『${track.album}』より『${track.title}』です。")
-            "single" -> listOf("$op、${track.artist} のシングルより『${track.title}』です。")
+            "album" -> listOf(
+                "$op、${track.artist} のアルバム『${track.album}』より ${track.title} をお届けします。",
+                "$op、${track.artist} のアルバム『${track.album}』から ${track.title} をどうぞ。",
+            )
+            "single" -> listOf(
+                "$op、${track.artist} のシングル ${track.title} をお届けします。",
+                "$op、${track.artist} のシングル ${track.title} をどうぞ。",
+            )
             else -> emptyList()
         }
         val withYear = if (meta?.releaseYear != null) listOf(
-            "$op ${meta.releaseYear}年リリース、${track.artist} の ${track.title} です。",
-            "$op ${track.artist} で ${track.title}。${meta.releaseYear}年の作品です。",
+            "$op、${meta.releaseYear}年リリース、${track.artist} の ${track.title} をお届けします。",
+            "$op、${track.artist} の ${track.title}、${meta.releaseYear}年の一曲をどうぞ。",
         ) else emptyList()
         val withYearAndAlbumType = if (meta?.releaseYear != null) when (track.albumType) {
-            "album" -> listOf("$op ${meta.releaseYear}年リリース、${track.artist} のアルバム『${track.album}』より『${track.title}』です。")
-            "single" -> listOf("$op ${meta.releaseYear}年リリース、${track.artist} のシングルより『${track.title}』です。")
+            "album" -> listOf("$op、${meta.releaseYear}年リリース、${track.artist} のアルバム『${track.album}』より ${track.title} をお届けします。")
+            "single" -> listOf("$op、${meta.releaseYear}年リリース、${track.artist} のシングル ${track.title} をどうぞ。")
             else -> emptyList()
         } else emptyList()
         val withCountry = if (meta?.artistCountry != null && countryName(meta.artistCountry).isNotEmpty()) listOf(
-            "$op、${countryName(meta.artistCountry)}出身の ${track.artist} で ${track.title}。",
+            "$op、${countryName(meta.artistCountry)}出身の ${track.artist} で ${track.title} をどうぞ。",
+            "$op、${countryName(meta.artistCountry)}出身の ${track.artist}、${track.title} をお届けします。",
         ) else emptyList()
         val withYearAndCountry = if (meta?.releaseYear != null && meta.artistCountry != null && countryName(meta.artistCountry).isNotEmpty()) listOf(
-            "$op、${countryName(meta.artistCountry)}出身の ${track.artist}、${meta.releaseYear}年の ${track.title}。",
-            "$op ${meta.releaseYear}年リリース、${track.artist} の ${track.title} です。",
+            "$op、${countryName(meta.artistCountry)}出身の ${track.artist}、${meta.releaseYear}年の ${track.title} をどうぞ。",
+            "$op、${meta.releaseYear}年リリース、${track.artist} の ${track.title} をおおくりします。",
         ) else emptyList()
         return (withYearAndCountry + withYearAndAlbumType + withYear + withCountry + withAlbumType + basic).random()
     }
