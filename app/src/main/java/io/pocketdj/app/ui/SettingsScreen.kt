@@ -25,6 +25,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
@@ -32,8 +34,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.pocketdj.app.llm.ModelState
+import io.pocketdj.app.radio.GREETING_MAX_LENGTH
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.TimePeriod
 import io.pocketdj.app.ui.theme.DjBg
@@ -208,7 +216,11 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
         )
         if (radioSettings.greetingEnabled) {
             SettingsDivider()
-            PeriodHourSettings(radioSettings = radioSettings, onHourChange = viewModel::setPeriodHour)
+            PeriodHourSettings(
+                radioSettings = radioSettings,
+                onHourChange = viewModel::setPeriodHour,
+                onGreetingChange = viewModel::setPeriodGreeting,
+            )
         }
 
         SettingsDivider()
@@ -294,21 +306,26 @@ private fun TimeCallIntervalRow(intervalMinutes: Int, onSelect: (Int) -> Unit) {
 private fun PeriodHourSettings(
     radioSettings: RadioSettings,
     onHourChange: (TimePeriod, Int) -> Unit,
+    onGreetingChange: (TimePeriod, String) -> Unit,
 ) {
+    val focusManager = LocalFocusManager.current
+    data class PeriodRow(val period: TimePeriod, val label: String, val hour: Int, val greeting: String)
     val periods = listOf(
-        Triple(TimePeriod.MORNING, "朝", radioSettings.morningHour),
-        Triple(TimePeriod.NOON, "昼", radioSettings.noonHour),
-        Triple(TimePeriod.EVENING, "夕", radioSettings.eveningHour),
-        Triple(TimePeriod.NIGHT, "夜", radioSettings.nightHour),
+        PeriodRow(TimePeriod.MORNING, "朝", radioSettings.morningHour, radioSettings.morningGreeting),
+        PeriodRow(TimePeriod.NOON,    "昼", radioSettings.noonHour,    radioSettings.noonGreeting),
+        PeriodRow(TimePeriod.EVENING, "夕", radioSettings.eveningHour, radioSettings.eveningGreeting),
+        PeriodRow(TimePeriod.NIGHT,   "夜", radioSettings.nightHour,   radioSettings.nightGreeting),
     )
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        periods.forEachIndexed { idx, (period, label, hour) ->
-            if (idx > 0) Spacer(Modifier.height(6.dp))
+        periods.forEachIndexed { idx, row ->
+            if (idx > 0) Spacer(Modifier.height(10.dp))
+
+            // 境界時刻 row
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label, color = DjTextMute, fontSize = 12.sp, modifier = Modifier.width(24.dp))
+                Text(row.label, color = DjTextMute, fontSize = 12.sp, modifier = Modifier.width(24.dp))
                 Spacer(Modifier.width(8.dp))
                 Box(
                     Modifier
@@ -316,14 +333,14 @@ private fun PeriodHourSettings(
                         .clip(RoundedCornerShape(6.dp))
                         .background(Color(0x0FFFFFFF))
                         .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
-                        .clickable { if (hour > 0) onHourChange(period, hour - 1) },
+                        .clickable { if (row.hour > 0) onHourChange(row.period, row.hour - 1) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("−", color = DjTextDim, fontSize = 14.sp)
                 }
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    String.format("%02d時", hour),
+                    String.format("%02d時", row.hour),
                     color = DjText,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -337,12 +354,48 @@ private fun PeriodHourSettings(
                         .clip(RoundedCornerShape(6.dp))
                         .background(Color(0x0FFFFFFF))
                         .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
-                        .clickable { if (hour < 23) onHourChange(period, hour + 1) },
+                        .clickable { if (row.hour < 23) onHourChange(row.period, row.hour + 1) },
                     contentAlignment = Alignment.Center,
                 ) {
                     Text("＋", color = DjTextDim, fontSize = 14.sp)
                 }
             }
+
+            // 挨拶文入力 row
+            Spacer(Modifier.height(4.dp))
+            var draft by remember(row.greeting) { mutableStateOf(row.greeting) }
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { new ->
+                    if (new.length <= GREETING_MAX_LENGTH) {
+                        draft = new
+                        onGreetingChange(row.period, new)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = DjText,
+                    fontSize = 13.sp,
+                ),
+                placeholder = {
+                    Text("挨拶文（最大${GREETING_MAX_LENGTH}文字）", color = DjTextMute, fontSize = 12.sp)
+                },
+                suffix = {
+                    Text(
+                        "${draft.length}/${GREETING_MAX_LENGTH}",
+                        color = if (draft.length >= GREETING_MAX_LENGTH) DjBrand2 else DjTextMute,
+                        fontSize = 11.sp,
+                    )
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = DjBrand,
+                    unfocusedBorderColor = DjBorder,
+                    cursorColor = DjBrand2,
+                ),
+            )
         }
     }
 }

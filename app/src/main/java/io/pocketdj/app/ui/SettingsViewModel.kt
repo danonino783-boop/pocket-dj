@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.pocketdj.app.llm.ModelState
 import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.radio.GREETING_MAX_LENGTH
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.radio.TimePeriod
@@ -52,6 +53,18 @@ class SettingsViewModel @Inject constructor(
             TimePeriod.NOON    -> s.copy(noonHour = hour)
             TimePeriod.EVENING -> s.copy(eveningHour = hour)
             TimePeriod.NIGHT   -> s.copy(nightHour = hour)
+        }
+        radioSettingsStore.update(updated)
+    }
+
+    fun setPeriodGreeting(period: TimePeriod, text: String) {
+        val trimmed = text.take(GREETING_MAX_LENGTH)
+        val s = radioSettingsStore.settings
+        val updated = when (period) {
+            TimePeriod.MORNING -> s.copy(morningGreeting = trimmed)
+            TimePeriod.NOON    -> s.copy(noonGreeting = trimmed)
+            TimePeriod.EVENING -> s.copy(eveningGreeting = trimmed)
+            TimePeriod.NIGHT   -> s.copy(nightGreeting = trimmed)
         }
         radioSettingsStore.update(updated)
     }

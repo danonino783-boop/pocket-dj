@@ -31,7 +31,7 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
             val currentPeriod = settings.periodOf(hour)
             if (currentPeriod != lastAnnouncedPeriod) {
                 lastAnnouncedPeriod = currentPeriod
-                parts.add(greetingText(currentPeriod))
+                parts.add(greetingText(currentPeriod, settings))
             }
         }
 
@@ -47,11 +47,11 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
         return parts.joinToString("").takeIf { it.isNotEmpty() }
     }
 
-    private fun greetingText(period: TimePeriod): String = when (period) {
-        TimePeriod.MORNING -> "おはようございます。"
-        TimePeriod.NOON    -> "こんにちは。"
-        TimePeriod.EVENING -> "こんばんは。今日もお疲れさまでした。"
-        TimePeriod.NIGHT   -> "夜も深まってきましたね。"
+    private fun greetingText(period: TimePeriod, settings: RadioSettings): String = when (period) {
+        TimePeriod.MORNING -> settings.morningGreeting
+        TimePeriod.NOON    -> settings.noonGreeting
+        TimePeriod.EVENING -> settings.eveningGreeting
+        TimePeriod.NIGHT   -> settings.nightGreeting
     }
 }
 

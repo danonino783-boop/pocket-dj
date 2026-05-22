@@ -14,6 +14,10 @@ private const val KEY_MORNING_HOUR = "morning_hour"
 private const val KEY_NOON_HOUR = "noon_hour"
 private const val KEY_EVENING_HOUR = "evening_hour"
 private const val KEY_NIGHT_HOUR = "night_hour"
+private const val KEY_MORNING_GREETING = "morning_greeting"
+private const val KEY_NOON_GREETING = "noon_greeting"
+private const val KEY_EVENING_GREETING = "evening_greeting"
+private const val KEY_NIGHT_GREETING = "night_greeting"
 
 class RadioSettingsStore(context: Context) {
 
@@ -34,17 +38,28 @@ class RadioSettingsStore(context: Context) {
             .putInt(KEY_NOON_HOUR, settings.noonHour)
             .putInt(KEY_EVENING_HOUR, settings.eveningHour)
             .putInt(KEY_NIGHT_HOUR, settings.nightHour)
+            .putString(KEY_MORNING_GREETING, settings.morningGreeting)
+            .putString(KEY_NOON_GREETING, settings.noonGreeting)
+            .putString(KEY_EVENING_GREETING, settings.eveningGreeting)
+            .putString(KEY_NIGHT_GREETING, settings.nightGreeting)
             .apply()
         _settingsFlow.value = settings
     }
 
-    private fun load() = RadioSettings(
-        timeCallEnabled = prefs.getBoolean(KEY_TIME_CALL_ENABLED, true),
-        timeCallIntervalMinutes = prefs.getInt(KEY_TIME_CALL_INTERVAL, 30),
-        greetingEnabled = prefs.getBoolean(KEY_GREETING_ENABLED, true),
-        morningHour = prefs.getInt(KEY_MORNING_HOUR, 6),
-        noonHour = prefs.getInt(KEY_NOON_HOUR, 12),
-        eveningHour = prefs.getInt(KEY_EVENING_HOUR, 18),
-        nightHour = prefs.getInt(KEY_NIGHT_HOUR, 22),
-    )
+    private fun load(): RadioSettings {
+        val defaults = RadioSettings()
+        return RadioSettings(
+            timeCallEnabled = prefs.getBoolean(KEY_TIME_CALL_ENABLED, true),
+            timeCallIntervalMinutes = prefs.getInt(KEY_TIME_CALL_INTERVAL, 30),
+            greetingEnabled = prefs.getBoolean(KEY_GREETING_ENABLED, true),
+            morningHour = prefs.getInt(KEY_MORNING_HOUR, 6),
+            noonHour = prefs.getInt(KEY_NOON_HOUR, 12),
+            eveningHour = prefs.getInt(KEY_EVENING_HOUR, 18),
+            nightHour = prefs.getInt(KEY_NIGHT_HOUR, 22),
+            morningGreeting = prefs.getString(KEY_MORNING_GREETING, defaults.morningGreeting)!!,
+            noonGreeting = prefs.getString(KEY_NOON_GREETING, defaults.noonGreeting)!!,
+            eveningGreeting = prefs.getString(KEY_EVENING_GREETING, defaults.eveningGreeting)!!,
+            nightGreeting = prefs.getString(KEY_NIGHT_GREETING, defaults.nightGreeting)!!,
+        )
+    }
 }
