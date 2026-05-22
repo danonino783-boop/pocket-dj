@@ -1,5 +1,6 @@
 package io.pocketdj.app.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -58,6 +60,7 @@ import io.pocketdj.app.ui.theme.SpotifyGreen
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
+    BackHandler(onBack = onBack)
     var ttsSpeed by remember { mutableFloatStateOf(1.0f) }
 
     Column(
@@ -69,6 +72,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         Row(
             Modifier
                 .fillMaxWidth()
+                .statusBarsPadding()
                 .height(48.dp)
                 .padding(start = 4.dp, end = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -129,12 +133,75 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
 
-            // Section 2: 曲間コンテンツ
-            SettingsSectionLabel("曲間コンテンツ")
+            // Section 2: ラジオ演出
+            SettingsSectionLabel("ラジオ演出")
             SettingsCard {
                 SettingsToggleRow(
+                    label = "タイムコール",
+                    sub = "毎時ちょうどに現在時刻をアナウンス",
+                    comingSoon = true,
+                    checked = true,
+                    enabled = false,
+                    onToggle = {},
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    label = "時間帯あいさつ",
+                    sub = "朝・昼・夜に合わせたオープニング挨拶",
+                    comingSoon = true,
+                    checked = true,
+                    enabled = false,
+                    onToggle = {},
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    label = "ステーション ID",
+                    sub = "定期的にラジオ局名を読み上げ",
+                    comingSoon = true,
+                    checked = true,
+                    enabled = false,
+                    onToggle = {},
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    label = "特集アワー演出",
+                    sub = "特定の時間帯にテーマ別の特集演出",
+                    comingSoon = true,
+                    checked = true,
+                    enabled = false,
+                    onToggle = {},
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    label = "音楽アニバーサリートーク",
+                    sub = "名盤のリリース記念日などを紹介",
+                    comingSoon = true,
+                    checked = true,
+                    enabled = false,
+                    onToggle = {},
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    label = "今日は〇〇の日トーク",
+                    sub = "記念日・語呂合わせを曲間に紹介",
+                    comingSoon = true,
+                    checked = true,
+                    enabled = false,
+                    onToggle = {},
+                )
+                SettingsDivider()
+                SettingsToggleRow(
+                    label = "フリートーク",
+                    sub = "AIが自由なテーマで話すトーク演出",
+                    comingSoon = true,
+                    checked = true,
+                    enabled = false,
+                    onToggle = {},
+                )
+                SettingsDivider()
+                SettingsToggleRow(
                     label = "ニュース読み上げ",
-                    sub = "最新ニュースを曲間に挨拶",
+                    sub = "最新ニュースを曲間に案内（外部APIが必要）",
                     comingSoon = true,
                     checked = false,
                     enabled = false,
@@ -143,7 +210,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 SettingsDivider()
                 SettingsToggleRow(
                     label = "天気予報読み上げ",
-                    sub = "今日・明日の天気を朝一つだけ挨拶",
+                    sub = "今日・明日の天気を朝一度だけ案内（位置情報が必要）",
                     comingSoon = true,
                     checked = false,
                     enabled = false,
