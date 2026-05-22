@@ -120,11 +120,19 @@ class PocketDjViewModel @Inject constructor(
                                 var retries = 4
                                 while (retries-- > 0) {
                                     val raw = spotifyService.getQueueData()
+                                    // URI が取れる場合は URI で比較（アーティスト名のロケール差異を回避）
                                     val apiUpdated = raw.currentlyPlayingTitle == null ||
-                                        (raw.currentlyPlayingTitle == track.title &&
-                                            raw.currentlyPlayingArtist == track.artist)
-                                    val filtered = raw.queue.filter {
-                                        it.title != track.title || it.artist != track.artist
+                                        if (raw.currentlyPlayingUri != null && track.uri.isNotBlank()) {
+                                            raw.currentlyPlayingUri == track.uri
+                                        } else {
+                                            raw.currentlyPlayingTitle == track.title
+                                        }
+                                    val filtered = raw.queue.filter { item ->
+                                        if (track.uri.isNotBlank() && item.uri.isNotBlank()) {
+                                            item.uri != track.uri
+                                        } else {
+                                            item.title != track.title
+                                        }
                                     }
                                     // APIキューの変化を検知: 変化した場合はプレイリスト外判定を解除して最新データを表示する
                                     val currentQueueUris = filtered.map { it.uri }
@@ -407,7 +415,13 @@ class PocketDjViewModel @Inject constructor(
             try {
                 val raw = spotifyService.getQueueData()
                 if (raw.currentlyPlayingTitle == null && raw.queue.isEmpty()) return@launch
-                val filtered = raw.queue.filter { it.title != track.title || it.artist != track.artist }
+                val filtered = raw.queue.filter { item ->
+                    if (track.uri.isNotBlank() && item.uri.isNotBlank()) {
+                        item.uri != track.uri
+                    } else {
+                        item.title != track.title
+                    }
+                }
                 val currentQueueUris = filtered.map { it.uri }
                 if (currentQueueUris != lastApiQueueUris) {
                     lastApiQueueUris = currentQueueUris

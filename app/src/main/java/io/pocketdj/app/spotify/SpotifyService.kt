@@ -20,6 +20,7 @@ data class QueueData(
     val currentlyPlayingTitle: String?,
     val currentlyPlayingArtist: String?,
     val queue: List<TrackInfo>,
+    val currentlyPlayingUri: String? = null,
 )
 
 data class SpotifyPlayerState(

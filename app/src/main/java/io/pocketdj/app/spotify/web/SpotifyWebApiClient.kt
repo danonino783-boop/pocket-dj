@@ -86,6 +86,7 @@ class SpotifyWebApiClient(
             val request = Request.Builder()
                 .url(queueUrl)
                 .header("Authorization", "Bearer $token")
+                .header("Accept-Language", "ja")
                 .build()
             val response = httpClient.newCall(request).execute()
             when {
@@ -97,6 +98,7 @@ class SpotifyWebApiClient(
                     val retryRequest = Request.Builder()
                         .url(queueUrl)
                         .header("Authorization", "Bearer $token")
+                        .header("Accept-Language", "ja")
                         .build()
                     val retryResponse = httpClient.newCall(retryRequest).execute()
                     val retryBody = retryResponse.body?.string()
@@ -127,7 +129,8 @@ class SpotifyWebApiClient(
             val currentArtist = currentlyPlaying?.optJSONArray("artists")
                 ?.let { if (it.length() > 0) it.getJSONObject(0).optString("name") else null }
                 ?.takeIf { it.isNotBlank() }
-            val queueArray = root.optJSONArray("queue") ?: return QueueData(currentTitle, currentArtist, emptyList())
+            val currentUri = currentlyPlaying?.optString("uri")?.takeIf { it.isNotBlank() }
+            val queueArray = root.optJSONArray("queue") ?: return QueueData(currentTitle, currentArtist, emptyList(), currentUri)
             val tracks = buildList {
                 for (i in 0 until queueArray.length()) {
                     try {
@@ -152,7 +155,7 @@ class SpotifyWebApiClient(
                     } catch (_: Exception) { /* 個別トラック解析失敗はスキップ */ }
                 }
             }
-            QueueData(currentTitle, currentArtist, tracks)
+            QueueData(currentTitle, currentArtist, tracks, currentUri)
         } catch (e: Exception) {
             Log.e(TAG, "キューJSON解析エラー", e)
             QueueData(null, null, emptyList())
