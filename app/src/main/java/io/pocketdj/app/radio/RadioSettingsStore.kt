@@ -23,6 +23,7 @@ private const val KEY_STATION_ID_INTERVAL = "station_id_interval"
 private const val KEY_STATION_ID_TEXTS = "station_id_texts"
 private const val KEY_FEATURE_HOUR_ENABLED = "feature_hour_enabled"
 private const val KEY_FEATURE_HOUR_INTERVAL = "feature_hour_interval"
+private const val KEY_ANNIVERSARY_TALK_ENABLED = "anniversary_talk_enabled"
 
 class RadioSettingsStore(context: Context) {
 
@@ -52,6 +53,7 @@ class RadioSettingsStore(context: Context) {
             .putString(KEY_STATION_ID_TEXTS, settings.stationIdTexts.joinToString("\n"))
             .putBoolean(KEY_FEATURE_HOUR_ENABLED, settings.featureHourEnabled)
             .putInt(KEY_FEATURE_HOUR_INTERVAL, settings.featureHourIntervalSongs)
+            .putBoolean(KEY_ANNIVERSARY_TALK_ENABLED, settings.anniversaryTalkEnabled)
             .apply()
         _settingsFlow.value = settings
     }
@@ -81,6 +83,7 @@ class RadioSettingsStore(context: Context) {
             stationIdTexts = stationIdTexts,
             featureHourEnabled = prefs.getBoolean(KEY_FEATURE_HOUR_ENABLED, true),
             featureHourIntervalSongs = prefs.getInt(KEY_FEATURE_HOUR_INTERVAL, defaults.featureHourIntervalSongs),
+            anniversaryTalkEnabled = prefs.getBoolean(KEY_ANNIVERSARY_TALK_ENABLED, true),
         )
     }
 }

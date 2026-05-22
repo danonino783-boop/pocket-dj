@@ -262,11 +262,86 @@ class RadioPerformanceServiceTest {
         assertNull(result)
     }
 
+    // ─── Anniversary Talk ──────────────────────────────────────────────
+
+    @Test
+    fun `buildAnnouncement returns anniversary text when elapsed is multiple of 5`() {
+        val settings = baseSettings.copy(anniversaryTalkEnabled = true)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
+        // 2026 - 2021 = 5年
+        val result = service.buildAnnouncement(settings, releaseYear = 2021)
+        assertNotNull(result)
+        assertTrue(result!!.contains("5年"))
+    }
+
+    @Test
+    fun `buildAnnouncement returns milestone text when elapsed is multiple of 10`() {
+        val settings = baseSettings.copy(anniversaryTalkEnabled = true)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
+        // 2026 - 2016 = 10年
+        val result = service.buildAnnouncement(settings, releaseYear = 2016)
+        assertNotNull(result)
+        assertTrue(result!!.contains("10年"))
+    }
+
+    @Test
+    fun `buildAnnouncement skips when elapsed is not multiple of 5`() {
+        val settings = baseSettings.copy(anniversaryTalkEnabled = true)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
+        // 2026 - 2023 = 3年
+        val result = service.buildAnnouncement(settings, releaseYear = 2023)
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement skips when releaseYear is null`() {
+        val settings = baseSettings.copy(anniversaryTalkEnabled = true)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
+        val result = service.buildAnnouncement(settings, releaseYear = null)
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement skips when elapsed is 0 or negative`() {
+        val settings = baseSettings.copy(anniversaryTalkEnabled = true)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
+        // 同年または未来のリリース
+        assertNull(service.buildAnnouncement(settings, releaseYear = 2026))
+        assertNull(service.buildAnnouncement(settings, releaseYear = 2030))
+    }
+
+    @Test
+    fun `buildAnnouncement skips when anniversaryTalkEnabled is false`() {
+        val settings = baseSettings.copy(anniversaryTalkEnabled = false)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
+        // 2026 - 2016 = 10年だが無効
+        val result = service.buildAnnouncement(settings, releaseYear = 2016)
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement includes yearPhrase when provided`() {
+        val settings = baseSettings.copy(anniversaryTalkEnabled = true)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
+        val phrases = listOf("音楽はSPEEDが大ヒットしていました")
+        val result = service.buildAnnouncement(settings, releaseYear = 2016, yearPhrases = phrases)
+        assertNotNull(result)
+        assertTrue(result!!.contains("SPEED"))
+    }
+
     // ─── Helpers ──────────────────────────────────────────────────────
 
     private val baseSettings = defaultSettings.copy(
         stationIdEnabled = false,
         featureHourEnabled = false,
+        anniversaryTalkEnabled = false,
     )
 
     private fun makeServiceAt(
@@ -275,6 +350,7 @@ class RadioPerformanceServiceTest {
         intervalMinutes: Int,
         lastSlot: Int,
         lastPeriod: TimePeriod = TimePeriod.NIGHT,
+        year: Int = 2026,
     ): RadioPerformanceService {
         every { store.settings } returns defaultSettings.copy(timeCallIntervalMinutes = intervalMinutes)
         return object : RadioPerformanceService(store) {
@@ -283,6 +359,7 @@ class RadioPerformanceServiceTest {
                 setLastPeriod(lastPeriod)
             }
             override fun currentTime(): Pair<Int, Int> = hour to minute
+            override fun currentYear(): Int = year
         }
     }
 }

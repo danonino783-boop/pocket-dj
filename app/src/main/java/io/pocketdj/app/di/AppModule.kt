@@ -13,6 +13,7 @@ import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.playback.AudioFocusHelper
 import io.pocketdj.app.playback.PlaybackController
+import io.pocketdj.app.radio.AnniversaryContextCache
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.spotify.SpotifyService
@@ -140,5 +141,6 @@ object AppModule {
         persistentTalkCache: PersistentTalkCache,
         radioPerformanceService: RadioPerformanceService,
         radioSettingsStore: RadioSettingsStore,
-    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore)
+        anniversaryContextCache: AnniversaryContextCache,
+    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache)
 }

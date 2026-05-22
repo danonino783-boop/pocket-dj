@@ -8,6 +8,18 @@ private val TIME_CALL_TEMPLATES: List<(Int, String) -> String> = listOf(
     { hour, minutePart -> "ただいまの時刻は${hour}時${minutePart}になります。" },
 )
 
+private val ANNIVERSARY_MILESTONE_TEMPLATES: List<(Int, Int) -> String> = listOf(
+    { year, years -> "${year}年のリリースからちょうど${years}年になりますね。" },
+    { year, years -> "${year}年リリースから、ついに${years}年の節目を迎えました。" },
+    { _, years -> "リリースからちょうど${years}年が経ちます。" },
+)
+
+private val ANNIVERSARY_REGULAR_TEMPLATES: List<(Int, Int) -> String> = listOf(
+    { year, years -> "${year}年リリースから${years}年になりますね。" },
+    { _, years -> "リリースからちょうど${years}年の作品です。" },
+    { year, years -> "${year}年の作品、リリースから${years}年経ちました。" },
+)
+
 open class RadioPerformanceService(store: RadioSettingsStore) {
 
     private val initialSettings = store.settings
@@ -25,7 +37,14 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
         return cal.get(Calendar.HOUR_OF_DAY) to cal.get(Calendar.MINUTE)
     }
 
-    fun buildAnnouncement(settings: RadioSettings, playlistName: String? = null): String? {
+    open fun currentYear(): Int = Calendar.getInstance().get(Calendar.YEAR)
+
+    fun buildAnnouncement(
+        settings: RadioSettings,
+        playlistName: String? = null,
+        releaseYear: Int? = null,
+        yearPhrases: List<String>? = null,
+    ): String? {
         val (hour, minute) = currentTime()
         val parts = mutableListOf<String>()
 
@@ -59,6 +78,16 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
             if (stationIdSongCount >= settings.stationIdIntervalSongs) {
                 stationIdSongCount = 0
                 parts.add(settings.stationIdTexts.random())
+            }
+        }
+
+        if (settings.anniversaryTalkEnabled && releaseYear != null) {
+            val elapsed = currentYear() - releaseYear
+            if (elapsed > 0 && elapsed % 5 == 0) {
+                val templates = if (elapsed % 10 == 0) ANNIVERSARY_MILESTONE_TEMPLATES else ANNIVERSARY_REGULAR_TEMPLATES
+                val anniversaryText = templates.random()(releaseYear, elapsed)
+                val phraseText = yearPhrases?.randomOrNull()?.let { "当時は$it" } ?: ""
+                parts.add(anniversaryText + phraseText)
             }
         }
 
