@@ -1,0 +1,159 @@
+package io.pocketdj.app.radio
+
+import io.mockk.every
+import io.mockk.mockk
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+class RadioPerformanceServiceTest {
+
+    private lateinit var store: RadioSettingsStore
+    private val defaultSettings = RadioSettings(
+        timeCallEnabled = true,
+        timeCallIntervalMinutes = 30,
+        greetingEnabled = true,
+    )
+
+    @Before
+    fun setUp() {
+        store = mockk()
+        every { store.settings } returns defaultSettings
+    }
+
+    // ─── computeSlot ──────────────────────────────────────────────────
+
+    @Test
+    fun `computeSlot with 30min interval`() {
+        assert(computeSlot(12, 0, 30) == 24)
+        assert(computeSlot(12, 29, 30) == 24)
+        assert(computeSlot(12, 30, 30) == 25)
+        assert(computeSlot(12, 59, 30) == 25)
+    }
+
+    @Test
+    fun `computeSlot with 60min interval`() {
+        assert(computeSlot(6, 0, 60) == 6)
+        assert(computeSlot(6, 59, 60) == 6)
+        assert(computeSlot(7, 0, 60) == 7)
+    }
+
+    @Test
+    fun `computeSlot with 15min interval`() {
+        assert(computeSlot(12, 0, 15) == 48)
+        assert(computeSlot(12, 14, 15) == 48)
+        assert(computeSlot(12, 15, 15) == 49)
+    }
+
+    // ─── Time call announcement ───────────────────────────────────────
+
+    @Test
+    fun `buildAnnouncement returns time call text when slot changes`() {
+        val service = makeServiceAt(hour = 12, minute = 5, intervalMinutes = 30, lastSlot = 99)
+        val result = service.buildAnnouncement(defaultSettings.copy(greetingEnabled = false))
+        assertNotNull(result)
+        assertTrue(result!!.contains("12"))
+        assertTrue(result.contains("5分"))
+    }
+
+    @Test
+    fun `buildAnnouncement uses ちょうど when minute is 0`() {
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30, lastSlot = 99)
+        val result = service.buildAnnouncement(defaultSettings.copy(greetingEnabled = false))
+        assertNotNull(result)
+        assertTrue(result!!.contains("ちょうど"))
+    }
+
+    @Test
+    fun `buildAnnouncement returns null when same slot called twice`() {
+        val slot = computeSlot(12, 5, 30)
+        val service = makeServiceAt(hour = 12, minute = 5, intervalMinutes = 30, lastSlot = slot)
+        val result = service.buildAnnouncement(defaultSettings.copy(greetingEnabled = false))
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement returns null when time call disabled`() {
+        val service = makeServiceAt(hour = 12, minute = 5, intervalMinutes = 30, lastSlot = 99)
+        val result = service.buildAnnouncement(defaultSettings.copy(timeCallEnabled = false, greetingEnabled = false))
+        assertNull(result)
+    }
+
+    // ─── Greeting announcement ────────────────────────────────────────
+
+    @Test
+    fun `buildAnnouncement returns greeting when period changes`() {
+        val settings = defaultSettings.copy(timeCallEnabled = false)
+        val service = makeServiceAt(
+            hour = 12, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(12, 0, 30),
+            lastPeriod = TimePeriod.MORNING,
+        )
+        val result = service.buildAnnouncement(settings)
+        assertNotNull(result)
+        assertTrue(result!!.contains("こんにちは"))
+    }
+
+    @Test
+    fun `buildAnnouncement returns null when period has not changed`() {
+        val settings = defaultSettings.copy(timeCallEnabled = false)
+        val service = makeServiceAt(
+            hour = 8, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(8, 0, 30),
+            lastPeriod = TimePeriod.MORNING,
+        )
+        val result = service.buildAnnouncement(settings)
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement returns null when greeting disabled`() {
+        val settings = defaultSettings.copy(timeCallEnabled = false, greetingEnabled = false)
+        val service = makeServiceAt(
+            hour = 12, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(12, 0, 30),
+            lastPeriod = TimePeriod.MORNING,
+        )
+        val result = service.buildAnnouncement(settings)
+        assertNull(result)
+    }
+
+    // ─── Combined announcement ────────────────────────────────────────
+
+    @Test
+    fun `buildAnnouncement puts greeting before time call when both trigger`() {
+        val service = makeServiceAt(
+            hour = 12, minute = 5, intervalMinutes = 30,
+            lastSlot = 99,
+            lastPeriod = TimePeriod.MORNING,
+        )
+        val result = service.buildAnnouncement(defaultSettings)
+        assertNotNull(result)
+        val greetingIdx = result!!.indexOf("こんにちは")
+        val timeIdx = result.indexOf("12")
+        assertTrue(greetingIdx >= 0)
+        assertTrue(timeIdx >= 0)
+        assertTrue("greeting should come before time call", greetingIdx < timeIdx)
+    }
+
+    // ─── Helpers ──────────────────────────────────────────────────────
+
+    private fun makeServiceAt(
+        hour: Int,
+        minute: Int,
+        intervalMinutes: Int,
+        lastSlot: Int,
+        lastPeriod: TimePeriod = TimePeriod.NIGHT,
+    ): RadioPerformanceService {
+        every { store.settings } returns defaultSettings.copy(timeCallIntervalMinutes = intervalMinutes)
+        return object : RadioPerformanceService(store) {
+            init {
+                setLastSlot(lastSlot)
+                setLastPeriod(lastPeriod)
+            }
+            override fun currentTime(): Pair<Int, Int> = hour to minute
+        }
+    }
+}

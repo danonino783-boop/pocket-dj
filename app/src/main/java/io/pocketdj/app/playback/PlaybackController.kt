@@ -6,6 +6,8 @@ import io.pocketdj.app.llm.TalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
+import io.pocketdj.app.radio.RadioPerformanceService
+import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
@@ -48,6 +50,8 @@ class PlaybackController(
     private val musicMetaClient: MusicMetaClient,
     private val wikipediaClient: WikipediaClient,
     private val persistentTalkCache: PersistentTalkCache,
+    private val radioPerformanceService: RadioPerformanceService,
+    private val radioSettingsStore: RadioSettingsStore,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -318,7 +322,12 @@ class PlaybackController(
 
         talkCache.remove(startingTrack)
 
-        if (talk.isBlank()) {
+        val radioText = radioPerformanceService.buildAnnouncement(radioSettingsStore.settings)
+        val fullText = listOf(radioText, talk.takeIf { it.isNotBlank() })
+            .filterNotNull()
+            .joinToString("　")
+
+        if (fullText.isBlank()) {
             Log.d(TAG, "トーク空白: スキップ")
             if (paused) spotifyService.resume()
             return
@@ -329,11 +338,11 @@ class PlaybackController(
             delay(PAUSE_SETTLE_MS)
         }
 
-        _ttsStateFlow.value = TtsPlaybackState(text = talk, nextTrack = startingTrack)
+        _ttsStateFlow.value = TtsPlaybackState(text = fullText, nextTrack = startingTrack)
         try {
             spotifyService.seekTo(0)
-            Log.d(TAG, "TTS再生: $talk")
-            ttsService.speak(talk)
+            Log.d(TAG, "TTS再生: $fullText")
+            ttsService.speak(fullText)
             Log.d(TAG, "TTS完了")
         } finally {
             _ttsStateFlow.value = null

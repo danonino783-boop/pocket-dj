@@ -45,6 +45,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.pocketdj.app.llm.ModelState
+import io.pocketdj.app.radio.RadioSettings
+import io.pocketdj.app.radio.TimePeriod
 import io.pocketdj.app.ui.theme.DjBg
 import io.pocketdj.app.ui.theme.DjBorder
 import io.pocketdj.app.ui.theme.DjBrand
@@ -135,88 +137,7 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             // Section 2: ラジオ演出
             SettingsSectionLabel("ラジオ演出")
-            SettingsCard {
-                SettingsToggleRow(
-                    label = "タイムコール",
-                    sub = "毎時ちょうどに現在時刻をアナウンス",
-                    comingSoon = true,
-                    checked = true,
-                    enabled = false,
-                    onToggle = {},
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    label = "時間帯あいさつ",
-                    sub = "朝・昼・夜に合わせたオープニング挨拶",
-                    comingSoon = true,
-                    checked = true,
-                    enabled = false,
-                    onToggle = {},
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    label = "ステーション ID",
-                    sub = "定期的にラジオ局名を読み上げ",
-                    comingSoon = true,
-                    checked = true,
-                    enabled = false,
-                    onToggle = {},
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    label = "特集アワー演出",
-                    sub = "特定の時間帯にテーマ別の特集演出",
-                    comingSoon = true,
-                    checked = true,
-                    enabled = false,
-                    onToggle = {},
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    label = "音楽アニバーサリートーク",
-                    sub = "名盤のリリース記念日などを紹介",
-                    comingSoon = true,
-                    checked = true,
-                    enabled = false,
-                    onToggle = {},
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    label = "今日は〇〇の日トーク",
-                    sub = "記念日・語呂合わせを曲間に紹介",
-                    comingSoon = true,
-                    checked = true,
-                    enabled = false,
-                    onToggle = {},
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    label = "フリートーク",
-                    sub = "AIが自由なテーマで話すトーク演出",
-                    comingSoon = true,
-                    checked = true,
-                    enabled = false,
-                    onToggle = {},
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    label = "ニュース読み上げ",
-                    sub = "最新ニュースを曲間に案内（外部APIが必要）",
-                    comingSoon = true,
-                    checked = false,
-                    enabled = false,
-                    onToggle = {},
-                )
-                SettingsDivider()
-                SettingsToggleRow(
-                    label = "天気予報読み上げ",
-                    sub = "今日・明日の天気を朝一度だけ案内（位置情報が必要）",
-                    comingSoon = true,
-                    checked = false,
-                    enabled = false,
-                    onToggle = {},
-                )
-            }
+            RadioPerformanceCard()
 
             // Section 3: AI生成
             SettingsSectionLabel("AI 生成")
@@ -248,6 +169,180 @@ fun SettingsScreen(onBack: () -> Unit) {
             }
 
             Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+// ── Radio Performance Card ────────────────────────────────────────
+
+@Composable
+private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val radioSettings by viewModel.radioSettings.collectAsState()
+
+    SettingsCard {
+        // タイムコール
+        SettingsToggleRow(
+            label = "タイムコール",
+            sub = "曲間に現在の時刻をアナウンス",
+            checked = radioSettings.timeCallEnabled,
+            enabled = true,
+            onToggle = { viewModel.setTimeCall(!radioSettings.timeCallEnabled) },
+        )
+        if (radioSettings.timeCallEnabled) {
+            SettingsDivider()
+            TimeCallIntervalRow(
+                intervalMinutes = radioSettings.timeCallIntervalMinutes,
+                onSelect = { viewModel.setTimeCallInterval(it) },
+            )
+        }
+
+        SettingsDivider()
+
+        // 時間帯あいさつ
+        SettingsToggleRow(
+            label = "時間帯あいさつ",
+            sub = "朝・昼・夕・夜の切り替わりに一言",
+            checked = radioSettings.greetingEnabled,
+            enabled = true,
+            onToggle = { viewModel.setGreeting(!radioSettings.greetingEnabled) },
+        )
+        if (radioSettings.greetingEnabled) {
+            SettingsDivider()
+            PeriodHourSettings(radioSettings = radioSettings, onHourChange = viewModel::setPeriodHour)
+        }
+
+        SettingsDivider()
+
+        // Coming Soon items
+        SettingsToggleRow(
+            label = "ステーション ID",
+            sub = "定期的にラジオ局名を読み上げ",
+            comingSoon = true, checked = true, enabled = false, onToggle = {},
+        )
+        SettingsDivider()
+        SettingsToggleRow(
+            label = "特集アワー演出",
+            sub = "特定の時間帯にテーマ別の特集演出",
+            comingSoon = true, checked = true, enabled = false, onToggle = {},
+        )
+        SettingsDivider()
+        SettingsToggleRow(
+            label = "音楽アニバーサリートーク",
+            sub = "名盤のリリース記念日などを紹介",
+            comingSoon = true, checked = true, enabled = false, onToggle = {},
+        )
+        SettingsDivider()
+        SettingsToggleRow(
+            label = "今日は〇〇の日トーク",
+            sub = "記念日・語呂合わせを曲間に紹介",
+            comingSoon = true, checked = true, enabled = false, onToggle = {},
+        )
+        SettingsDivider()
+        SettingsToggleRow(
+            label = "フリートーク",
+            sub = "AIが自由なテーマで話すトーク演出",
+            comingSoon = true, checked = true, enabled = false, onToggle = {},
+        )
+        SettingsDivider()
+        SettingsToggleRow(
+            label = "ニュース読み上げ",
+            sub = "最新ニュースを曲間に案内（外部APIが必要）",
+            comingSoon = true, checked = false, enabled = false, onToggle = {},
+        )
+        SettingsDivider()
+        SettingsToggleRow(
+            label = "天気予報読み上げ",
+            sub = "今日・明日の天気を朝一度だけ案内（位置情報が必要）",
+            comingSoon = true, checked = false, enabled = false, onToggle = {},
+        )
+    }
+}
+
+@Composable
+private fun TimeCallIntervalRow(intervalMinutes: Int, onSelect: (Int) -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("間隔", color = DjTextMute, fontSize = 12.sp, modifier = Modifier.width(32.dp))
+        listOf(15, 30, 60).forEach { minutes ->
+            val selected = intervalMinutes == minutes
+            Box(
+                Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(if (selected) DjBrand else Color(0x0FFFFFFF))
+                    .border(1.dp, if (selected) DjBrand else DjBorder, RoundedCornerShape(8.dp))
+                    .clickable { onSelect(minutes) }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "${minutes}分",
+                    color = if (selected) Color.White else DjTextDim,
+                    fontSize = 12.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PeriodHourSettings(
+    radioSettings: RadioSettings,
+    onHourChange: (TimePeriod, Int) -> Unit,
+) {
+    val periods = listOf(
+        Triple(TimePeriod.MORNING, "朝", radioSettings.morningHour),
+        Triple(TimePeriod.NOON, "昼", radioSettings.noonHour),
+        Triple(TimePeriod.EVENING, "夕", radioSettings.eveningHour),
+        Triple(TimePeriod.NIGHT, "夜", radioSettings.nightHour),
+    )
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+        periods.forEachIndexed { idx, (period, label, hour) ->
+            if (idx > 0) Spacer(Modifier.height(6.dp))
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(label, color = DjTextMute, fontSize = 12.sp, modifier = Modifier.width(24.dp))
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x0FFFFFFF))
+                        .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
+                        .clickable { if (hour > 0) onHourChange(period, hour - 1) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("−", color = DjTextDim, fontSize = 14.sp)
+                }
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    String.format("%02d時", hour),
+                    color = DjText,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.width(40.dp),
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.width(8.dp))
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Color(0x0FFFFFFF))
+                        .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
+                        .clickable { if (hour < 23) onHourChange(period, hour + 1) },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("＋", color = DjTextDim, fontSize = 14.sp)
+                }
+            }
         }
     }
 }

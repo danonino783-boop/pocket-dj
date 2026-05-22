@@ -5,6 +5,9 @@ import io.pocketdj.app.llm.PersistentTalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
+import io.pocketdj.app.radio.RadioPerformanceService
+import io.pocketdj.app.radio.RadioSettings
+import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
@@ -30,6 +33,8 @@ class PlaybackControllerTest {
     private lateinit var musicMetaClient: MusicMetaClient
     private lateinit var wikipediaClient: WikipediaClient
     private lateinit var persistentTalkCache: PersistentTalkCache
+    private lateinit var radioPerformanceService: RadioPerformanceService
+    private lateinit var radioSettingsStore: RadioSettingsStore
     private lateinit var controller: PlaybackController
 
     private val currentTrack = TrackInfo(
@@ -54,11 +59,15 @@ class PlaybackControllerTest {
         musicMetaClient = mockk(relaxed = true)
         wikipediaClient = mockk(relaxed = true)
         persistentTalkCache = mockk(relaxed = true)
+        radioPerformanceService = mockk(relaxed = true)
+        radioSettingsStore = mockk(relaxed = true)
         every { spotifyService.isPlaying } returns true
         every { talkGeneratorService.isReady } returns true
         coEvery { musicMetaClient.fetch(any(), any(), any()) } returns null
         coEvery { wikipediaClient.fetchTrackContext(any(), any(), any(), any()) } returns null
-        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache)
+        every { radioPerformanceService.buildAnnouncement(any()) } returns null
+        every { radioSettingsStore.settings } returns RadioSettings()
+        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore)
     }
 
     @After
