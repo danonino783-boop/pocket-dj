@@ -13,6 +13,8 @@ import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.playback.AudioFocusHelper
 import io.pocketdj.app.playback.PlaybackController
+import io.pocketdj.app.radio.RadioPerformanceService
+import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.SpotifyServiceImpl
 import io.pocketdj.app.spotify.auth.SpotifyAuthManager
@@ -117,6 +119,18 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideRadioSettingsStore(
+        @ApplicationContext context: Context,
+    ): RadioSettingsStore = RadioSettingsStore(context)
+
+    @Provides
+    @Singleton
+    fun provideRadioPerformanceService(
+        store: RadioSettingsStore,
+    ): RadioPerformanceService = RadioPerformanceService(store)
+
+    @Provides
+    @Singleton
     fun providePlaybackController(
         spotifyService: SpotifyService,
         talkGeneratorService: TalkGeneratorService,
@@ -124,5 +138,7 @@ object AppModule {
         musicMetaClient: MusicMetaClient,
         wikipediaClient: WikipediaClient,
         persistentTalkCache: PersistentTalkCache,
-    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache)
+        radioPerformanceService: RadioPerformanceService,
+        radioSettingsStore: RadioSettingsStore,
+    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore)
 }

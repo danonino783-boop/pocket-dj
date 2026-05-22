@@ -1,20 +1,25 @@
 package io.pocketdj.app.ui
 
 import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.pocketdj.app.llm.ModelState
 import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.radio.RadioSettings
+import io.pocketdj.app.radio.RadioSettingsStore
+import io.pocketdj.app.radio.TimePeriod
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import androidx.lifecycle.viewModelScope
 import javax.inject.Inject
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val talkGeneratorService: TalkGeneratorService,
+    private val radioSettingsStore: RadioSettingsStore,
 ) : ViewModel() {
 
     val modelState: StateFlow<ModelState> = talkGeneratorService.modelStateFlow
+    val radioSettings: StateFlow<RadioSettings> = radioSettingsStore.settingsFlow
 
     fun downloadModel() {
         viewModelScope.launch {
@@ -26,5 +31,28 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch {
             talkGeneratorService.retryInitialize()
         }
+    }
+
+    fun setTimeCall(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(timeCallEnabled = enabled))
+    }
+
+    fun setTimeCallInterval(minutes: Int) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(timeCallIntervalMinutes = minutes))
+    }
+
+    fun setGreeting(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(greetingEnabled = enabled))
+    }
+
+    fun setPeriodHour(period: TimePeriod, hour: Int) {
+        val s = radioSettingsStore.settings
+        val updated = when (period) {
+            TimePeriod.MORNING -> s.copy(morningHour = hour)
+            TimePeriod.NOON    -> s.copy(noonHour = hour)
+            TimePeriod.EVENING -> s.copy(eveningHour = hour)
+            TimePeriod.NIGHT   -> s.copy(nightHour = hour)
+        }
+        radioSettingsStore.update(updated)
     }
 }

@@ -1,0 +1,50 @@
+package io.pocketdj.app.radio
+
+import android.content.Context
+import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+private const val PREFS_NAME = "radio_settings"
+private const val KEY_TIME_CALL_ENABLED = "time_call_enabled"
+private const val KEY_TIME_CALL_INTERVAL = "time_call_interval"
+private const val KEY_GREETING_ENABLED = "greeting_enabled"
+private const val KEY_MORNING_HOUR = "morning_hour"
+private const val KEY_NOON_HOUR = "noon_hour"
+private const val KEY_EVENING_HOUR = "evening_hour"
+private const val KEY_NIGHT_HOUR = "night_hour"
+
+class RadioSettingsStore(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private val _settingsFlow = MutableStateFlow(load())
+    val settingsFlow: StateFlow<RadioSettings> = _settingsFlow.asStateFlow()
+
+    val settings: RadioSettings get() = _settingsFlow.value
+
+    fun update(settings: RadioSettings) {
+        prefs.edit()
+            .putBoolean(KEY_TIME_CALL_ENABLED, settings.timeCallEnabled)
+            .putInt(KEY_TIME_CALL_INTERVAL, settings.timeCallIntervalMinutes)
+            .putBoolean(KEY_GREETING_ENABLED, settings.greetingEnabled)
+            .putInt(KEY_MORNING_HOUR, settings.morningHour)
+            .putInt(KEY_NOON_HOUR, settings.noonHour)
+            .putInt(KEY_EVENING_HOUR, settings.eveningHour)
+            .putInt(KEY_NIGHT_HOUR, settings.nightHour)
+            .apply()
+        _settingsFlow.value = settings
+    }
+
+    private fun load() = RadioSettings(
+        timeCallEnabled = prefs.getBoolean(KEY_TIME_CALL_ENABLED, true),
+        timeCallIntervalMinutes = prefs.getInt(KEY_TIME_CALL_INTERVAL, 30),
+        greetingEnabled = prefs.getBoolean(KEY_GREETING_ENABLED, true),
+        morningHour = prefs.getInt(KEY_MORNING_HOUR, 6),
+        noonHour = prefs.getInt(KEY_NOON_HOUR, 12),
+        eveningHour = prefs.getInt(KEY_EVENING_HOUR, 18),
+        nightHour = prefs.getInt(KEY_NIGHT_HOUR, 22),
+    )
+}
