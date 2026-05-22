@@ -61,7 +61,7 @@ class AndroidTtsService(private val context: Context) : TtsService {
                             if (id == utteranceId && cont.isActive) cont.resume(Unit)
                         }
                     })
-                    val result = tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                    val result = tts?.speak(PronunciationDictionary.preprocess(text), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
                     if (result != TextToSpeech.SUCCESS) {
                         if (cont.isActive) cont.resume(Unit)
                     }
