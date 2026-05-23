@@ -170,8 +170,9 @@ class TalkGeneratorService(private val context: Context) {
             }
             val llmText = extractText(result)
             if (llmText != null) {
-                Log.d(TAG, "LLM生成完了: $llmText")
-                llmText
+                val withTail = appendDjTail(llmText)
+                Log.d(TAG, "LLM生成完了: $withTail")
+                withTail
             } else {
                 Log.w(TAG, "LLM生成失敗: フォールバック使用")
                 buildFallbackTalk(nextTrack, meta)
@@ -222,6 +223,15 @@ class TalkGeneratorService(private val context: Context) {
             "$op、${meta.releaseYear}年リリース、${track.artist} の ${track.title} をおおくりします。",
         ) else emptyList()
         return (withYearAndCountry + withYearAndAlbumType + withYear + withCountry + withAlbumType + basic).random()
+    }
+
+    private fun appendDjTail(text: String): String {
+        val tails = listOf(
+            "それではお聞きください。",
+            "どうぞお聞きください。",
+            "どうぞ。",
+        )
+        return text + tails.random()
     }
 
     private fun extractText(result: Any?): String? {
