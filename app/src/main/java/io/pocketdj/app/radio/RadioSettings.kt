@@ -32,6 +32,9 @@ data class RadioSettings(
     val featureHourEnabled: Boolean = true,
     val featureHourIntervalSongs: Int = 10,
     val anniversaryTalkEnabled: Boolean = true,
+    val ttsSpeechRate: Float = 1.0f,
+    val ttsPitch: Float = 1.0f,
+    val ttsVolume: Float = 1.0f,
 ) {
     fun periodOf(hour: Int): TimePeriod = when {
         hour >= nightHour || hour < morningHour -> TimePeriod.NIGHT

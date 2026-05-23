@@ -1,6 +1,7 @@
 package io.pocketdj.app.tts
 
 import android.content.Context
+import android.os.Bundle
 import android.os.PowerManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
@@ -20,16 +21,36 @@ class AndroidTtsService(private val context: Context) : TtsService {
     var isReady: Boolean = false
         private set
 
+    private var speechRate: Float = 1.0f
+    private var pitch: Float = 1.0f
+    private var volume: Float = 1.0f
+
     override fun initialize() {
         tts = TextToSpeech(context) { status ->
             isReady = (status == TextToSpeech.SUCCESS)
             if (isReady) {
                 tts?.language = Locale.JAPAN
+                tts?.setSpeechRate(speechRate)
+                tts?.setPitch(pitch)
                 Log.i(TAG, "TTS 初期化完了 (Locale.JAPAN)")
             } else {
                 Log.e(TAG, "TTS 初期化失敗: status=$status")
             }
         }
+    }
+
+    override fun setSpeechRate(rate: Float) {
+        speechRate = rate
+        tts?.setSpeechRate(rate)
+    }
+
+    override fun setPitch(pitch: Float) {
+        this.pitch = pitch
+        tts?.setPitch(pitch)
+    }
+
+    override fun setVolume(volume: Float) {
+        this.volume = volume
     }
 
     override suspend fun speak(text: String) {
@@ -61,7 +82,10 @@ class AndroidTtsService(private val context: Context) : TtsService {
                             if (id == utteranceId && cont.isActive) cont.resume(Unit)
                         }
                     })
-                    val result = tts?.speak(PronunciationDictionary.preprocess(text), TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                    val params = Bundle().apply {
+                        putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
+                    }
+                    val result = tts?.speak(PronunciationDictionary.preprocess(text), TextToSpeech.QUEUE_FLUSH, params, utteranceId)
                     if (result != TextToSpeech.SUCCESS) {
                         if (cont.isActive) cont.resume(Unit)
                     }

@@ -33,7 +33,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -73,7 +72,8 @@ import io.pocketdj.app.ui.theme.SpotifyGreen
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
-    var ttsSpeed by remember { mutableFloatStateOf(1.0f) }
+    val viewModel: SettingsViewModel = hiltViewModel()
+    val radioSettings by viewModel.radioSettings.collectAsState()
 
     Column(
         Modifier
@@ -115,6 +115,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             SettingsSectionLabel("読み上げ")
             SettingsCard {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+                    // 話速
                     Row(
                         Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -122,14 +123,15 @@ fun SettingsScreen(onBack: () -> Unit) {
                         Text("読み上げ速度", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
                             modifier = Modifier.weight(1f))
                         Text(
-                            "${String.format("%.1f", ttsSpeed)}×",
+                            "${String.format("%.1f", radioSettings.ttsSpeechRate)}×",
                             color = DjBrand2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         )
                     }
                     Spacer(Modifier.height(10.dp))
                     Slider(
-                        value = ttsSpeed,
-                        onValueChange = { ttsSpeed = it },
+                        value = radioSettings.ttsSpeechRate,
+                        onValueChange = { viewModel.setSpeechRate(it) },
+                        onValueChangeFinished = { viewModel.previewTts() },
                         valueRange = 0.75f..1.5f,
                         modifier = Modifier.fillMaxWidth(),
                         colors = SliderDefaults.colors(
@@ -141,6 +143,68 @@ fun SettingsScreen(onBack: () -> Unit) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Text("遅め", color = DjTextMute, fontSize = 11.sp)
                         Text("速め", color = DjTextMute, fontSize = 11.sp)
+                    }
+
+                    // ピッチ
+                    SettingsDivider()
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("ピッチ", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f))
+                        Text(
+                            "${String.format("%.1f", radioSettings.ttsPitch)}×",
+                            color = DjBrand2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Slider(
+                        value = radioSettings.ttsPitch,
+                        onValueChange = { viewModel.setPitch(it) },
+                        onValueChangeFinished = { viewModel.previewTts() },
+                        valueRange = 0.75f..1.5f,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = DjBrand2,
+                            activeTrackColor = DjBrand,
+                            inactiveTrackColor = Color(0x14FFFFFF),
+                        ),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("低め", color = DjTextMute, fontSize = 11.sp)
+                        Text("高め", color = DjTextMute, fontSize = 11.sp)
+                    }
+
+                    // 音量
+                    SettingsDivider()
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("読み上げ音量", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f))
+                        Text(
+                            "${(radioSettings.ttsVolume * 100).toInt()}%",
+                            color = DjBrand2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Slider(
+                        value = radioSettings.ttsVolume,
+                        onValueChange = { viewModel.setVolume(it) },
+                        onValueChangeFinished = { viewModel.previewTts() },
+                        valueRange = 0.0f..1.0f,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = DjBrand2,
+                            activeTrackColor = DjBrand,
+                            inactiveTrackColor = Color(0x14FFFFFF),
+                        ),
+                    )
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("小さく", color = DjTextMute, fontSize = 11.sp)
+                        Text("大きく", color = DjTextMute, fontSize = 11.sp)
                     }
                 }
             }

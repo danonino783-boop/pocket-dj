@@ -10,6 +10,8 @@ import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.radio.STATION_ID_MAX_ITEMS
 import io.pocketdj.app.radio.STATION_ID_MAX_LENGTH
 import io.pocketdj.app.radio.TimePeriod
+import io.pocketdj.app.tts.TtsService
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewModelScope
@@ -19,6 +21,7 @@ import javax.inject.Inject
 class SettingsViewModel @Inject constructor(
     private val talkGeneratorService: TalkGeneratorService,
     private val radioSettingsStore: RadioSettingsStore,
+    private val ttsService: TtsService,
 ) : ViewModel() {
 
     val modelState: StateFlow<ModelState> = talkGeneratorService.modelStateFlow
@@ -97,5 +100,30 @@ class SettingsViewModel @Inject constructor(
 
     fun setAnniversaryTalk(enabled: Boolean) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(anniversaryTalkEnabled = enabled))
+    }
+
+    fun setSpeechRate(rate: Float) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(ttsSpeechRate = rate))
+    }
+
+    fun setPitch(pitch: Float) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(ttsPitch = pitch))
+    }
+
+    fun setVolume(volume: Float) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(ttsVolume = volume))
+    }
+
+    private var previewJob: Job? = null
+
+    fun previewTts() {
+        val s = radioSettingsStore.settings
+        ttsService.setSpeechRate(s.ttsSpeechRate)
+        ttsService.setPitch(s.ttsPitch)
+        ttsService.setVolume(s.ttsVolume)
+        previewJob?.cancel()
+        previewJob = viewModelScope.launch {
+            ttsService.speak("読み上げのテストです。速さ、声の高さ、音量を確認してください。")
+        }
     }
 }

@@ -57,6 +57,16 @@ class PlaybackController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    init {
+        scope.launch {
+            radioSettingsStore.settingsFlow.collect { settings ->
+                ttsService.setSpeechRate(settings.ttsSpeechRate)
+                ttsService.setPitch(settings.ttsPitch)
+                ttsService.setVolume(settings.ttsVolume)
+            }
+        }
+    }
+
     private val talkCache = TalkCache()
     private var prefetchJob: Job? = null
     private var pipelineJob: Job? = null
