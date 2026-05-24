@@ -190,8 +190,8 @@ class TalkGeneratorService(private val context: Context) {
         )
         val op = openers.random()
         val basic = listOf(
-            "$op、${track.artist} の ${track.title} をお届けします。",
-            "$op、${track.artist} で ${track.title} をどうぞ。",
+            "$op、${track.artist} の、${track.title} をお届けします。",
+            "$op、${track.artist} で、${track.title} をどうぞ。",
             "$op、${track.artist}、${track.title} をおおくりします。",
         )
         val withAlbumType = when (track.albumType) {
@@ -207,8 +207,8 @@ class TalkGeneratorService(private val context: Context) {
         }
         val releaseYear = meta?.releaseYear
         val withYear = if (releaseYear != null) listOf(
-            "$op、${releaseYear}年リリース、${track.artist}、${track.title} をお届けします。",
-            "$op、${track.artist}、${track.title}、${releaseYear}年の一曲をどうぞ。",
+            "$op、${releaseYear}年リリース、${track.artist} の、${track.title} をお届けします。",
+            "$op、${track.artist} の、${track.title}、${releaseYear}年の一曲をどうぞ。",
         ) else emptyList()
         val withYearAndAlbumType = if (releaseYear != null) when (track.albumType) {
             "album" -> listOf("$op、${releaseYear}年リリース、${track.artist} のアルバム『${track.album}』より、${track.title} をお届けします。")
