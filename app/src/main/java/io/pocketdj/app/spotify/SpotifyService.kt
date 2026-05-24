@@ -15,6 +15,7 @@ data class TrackInfo(
     val albumImageUrl: String? = null,
     val releaseYear: Int? = null,
     val albumType: String? = null,  // "album" / "single" / "compilation"
+    val releaseDate: String? = null, // Spotify release_date 生文字列 (例: "2024-03-15")
 )
 
 data class QueueData(

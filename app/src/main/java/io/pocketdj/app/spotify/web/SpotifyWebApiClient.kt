@@ -30,16 +30,29 @@ class SpotifyWebApiClient(
                 .header("Authorization", "Bearer $token")
                 .build()
             val response = httpClient.newCall(request).execute()
-            if (!response.isSuccessful) return@withContext null
+            if (!response.isSuccessful) {
+                Log.d(TAG, "getCurrentPlaylistName: player API 失敗 (${response.code})")
+                return@withContext null
+            }
             val body = response.body?.string() ?: return@withContext null
             val root = org.json.JSONObject(body)
-            val context = root.optJSONObject("context") ?: return@withContext null
+            val context = root.optJSONObject("context")
+            if (context == null) {
+                Log.d(TAG, "getCurrentPlaylistName: context なし (プレイリスト外再生)")
+                return@withContext null
+            }
             val contextUri = context.optString("uri", "") // e.g. "spotify:playlist:XXXX"
             if (contextUri.isBlank()) return@withContext null
+            Log.d(TAG, "getCurrentPlaylistName: context.uri=$contextUri")
             // playlist URI からプレイリスト名を取得
             val playlistId = contextUri.removePrefix("spotify:playlist:")
-            if (playlistId == contextUri) return@withContext null // playlist でない場合はスキップ
-            fetchPlaylistName(token, playlistId)
+            if (playlistId == contextUri) {
+                Log.d(TAG, "getCurrentPlaylistName: プレイリスト以外のコンテキスト、スキップ")
+                return@withContext null
+            }
+            val name = fetchPlaylistName(token, playlistId)
+            Log.d(TAG, "getCurrentPlaylistName: playlistName=$name")
+            name
         } catch (e: Exception) {
             Log.e(TAG, "getCurrentPlaylistName 例外", e)
             null
@@ -54,7 +67,10 @@ class SpotifyWebApiClient(
                 .header("Accept-Language", "ja")
                 .build()
             val response = httpClient.newCall(request).execute()
-            if (!response.isSuccessful) return null
+            if (!response.isSuccessful) {
+                Log.d(TAG, "fetchPlaylistName: API 失敗 (${response.code})")
+                return null
+            }
             val body = response.body?.string() ?: return null
             org.json.JSONObject(body).optString("name").takeIf { it.isNotBlank() }
         } catch (e: Exception) {
@@ -147,12 +163,10 @@ class SpotifyWebApiClient(
                         val albumImageUrl = if (images != null && images.length() > 0)
                             images.getJSONObject(images.length() - 1).optString("url").takeIf { it.isNotBlank() }
                         else null
-                        val releaseYear = albumObj.optString("release_date")
-                            .takeIf { it.length >= 4 }
-                            ?.substring(0, 4)
-                            ?.toIntOrNull()
+                        val rawReleaseDate = albumObj.optString("release_date").takeIf { it.isNotBlank() }
+                        val releaseYear = rawReleaseDate?.takeIf { it.length >= 4 }?.substring(0, 4)?.toIntOrNull()
                         val albumType = albumObj.optString("album_type").takeIf { it.isNotBlank() }
-                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity, uri = uri, albumImageUrl = albumImageUrl, releaseYear = releaseYear, albumType = albumType))
+                        add(TrackInfo(title = title, artist = artist, album = album, popularity = popularity, uri = uri, albumImageUrl = albumImageUrl, releaseYear = releaseYear, albumType = albumType, releaseDate = rawReleaseDate))
                     } catch (_: Exception) { /* 個別トラック解析失敗はスキップ */ }
                 }
             }

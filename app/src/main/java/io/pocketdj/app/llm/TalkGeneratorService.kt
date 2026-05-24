@@ -190,39 +190,60 @@ class TalkGeneratorService(private val context: Context) {
         )
         val op = openers.random()
         val basic = listOf(
-            "$op、${track.artist} の ${track.title} をお届けします。",
-            "$op、${track.artist} で ${track.title} をどうぞ。",
+            "$op、${track.artist}、${track.title} をお届けします。",
+            "$op、${track.artist}、${track.title} をどうぞ。",
             "$op、${track.artist}、${track.title} をおおくりします。",
         )
         val withAlbumType = when (track.albumType) {
             "album" -> listOf(
-                "$op、${track.artist} のアルバム『${track.album}』より ${track.title} をお届けします。",
-                "$op、${track.artist} のアルバム『${track.album}』から ${track.title} をどうぞ。",
+                "$op、${track.artist} のアルバム『${track.album}』より、${track.title} をお届けします。",
+                "$op、${track.artist} のアルバム『${track.album}』から、${track.title} をどうぞ。",
             )
             "single" -> listOf(
-                "$op、${track.artist} のシングル ${track.title} をお届けします。",
-                "$op、${track.artist} のシングル ${track.title} をどうぞ。",
+                "$op、${track.artist} のシングル、${track.title} をお届けします。",
+                "$op、${track.artist} のシングル、${track.title} をどうぞ。",
             )
             else -> emptyList()
         }
-        val withYear = if (meta?.releaseYear != null) listOf(
-            "$op、${meta.releaseYear}年リリース、${track.artist} の ${track.title} をお届けします。",
-            "$op、${track.artist} の ${track.title}、${meta.releaseYear}年の一曲をどうぞ。",
+        val releaseYear = meta?.releaseYear
+        val withYear = if (releaseYear != null) listOf(
+            "$op、${releaseYear}年リリース、${track.artist}、${track.title} をお届けします。",
+            "$op、${track.artist}、${track.title}、${releaseYear}年の一曲をどうぞ。",
         ) else emptyList()
-        val withYearAndAlbumType = if (meta?.releaseYear != null) when (track.albumType) {
-            "album" -> listOf("$op、${meta.releaseYear}年リリース、${track.artist} のアルバム『${track.album}』より ${track.title} をお届けします。")
-            "single" -> listOf("$op、${meta.releaseYear}年リリース、${track.artist} のシングル ${track.title} をどうぞ。")
+        val withYearAndAlbumType = if (releaseYear != null) when (track.albumType) {
+            "album" -> listOf("$op、${releaseYear}年リリース、${track.artist} のアルバム『${track.album}』より、${track.title} をお届けします。")
+            "single" -> listOf("$op、${releaseYear}年リリース、${track.artist} のシングル、${track.title} をどうぞ。")
             else -> emptyList()
         } else emptyList()
-        val withCountry = if (meta?.artistCountry != null && countryName(meta.artistCountry).isNotEmpty()) listOf(
-            "$op、${countryName(meta.artistCountry)}出身の ${track.artist} で ${track.title} をどうぞ。",
-            "$op、${countryName(meta.artistCountry)}出身の ${track.artist}、${track.title} をお届けします。",
+        val recentLabel = recentReleaseLabel(track.releaseDate)
+        val withRecentRelease = if (recentLabel != null) listOf(
+            "$op、${recentLabel}リリース、${track.artist}、${track.title} をお届けします。",
+            "$op、${track.artist}、${track.title}、${recentLabel}のニューリリースです。どうぞ。",
+            "$op、${track.artist}、${track.title}、${recentLabel}にリリースされた曲をおおくりします。",
         ) else emptyList()
-        val withYearAndCountry = if (meta?.releaseYear != null && meta.artistCountry != null && countryName(meta.artistCountry).isNotEmpty()) listOf(
-            "$op、${countryName(meta.artistCountry)}出身の ${track.artist}、${meta.releaseYear}年の ${track.title} をどうぞ。",
-            "$op、${meta.releaseYear}年リリース、${track.artist} の ${track.title} をおおくりします。",
-        ) else emptyList()
-        return (withYearAndCountry + withYearAndAlbumType + withYear + withCountry + withAlbumType + basic).random()
+        // 最近のリリースは月レベルで優先紹介（必須ではない）
+        return if (withRecentRelease.isNotEmpty()) {
+            (withRecentRelease + withYearAndAlbumType + withAlbumType + basic).random()
+        } else {
+            (withYearAndAlbumType + withYear + withAlbumType + basic).random()
+        }
+    }
+
+    private fun recentReleaseLabel(releaseDate: String?): String? {
+        if (releaseDate == null) return null
+        val parts = releaseDate.split("-")
+        val year = parts.getOrNull(0)?.toIntOrNull() ?: return null
+        val month = parts.getOrNull(1)?.toIntOrNull()
+        val today = java.time.LocalDate.now()
+        val isRecent = if (month != null) {
+            val day = parts.getOrNull(2)?.toIntOrNull() ?: 1
+            val releaseLocalDate = runCatching { java.time.LocalDate.of(year, month, day) }.getOrNull() ?: return null
+            year == today.year || !releaseLocalDate.isBefore(today.minusMonths(6))
+        } else {
+            year == today.year
+        }
+        if (!isRecent) return null
+        return if (month != null) "${year}年${month}月" else "${year}年"
     }
 
     private fun appendDjTail(text: String): String {

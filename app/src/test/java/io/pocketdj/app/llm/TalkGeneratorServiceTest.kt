@@ -72,7 +72,7 @@ class TalkGeneratorServiceTest {
         // albumType バリアントが選ばれるまで複数回試行（ランダム選択のため）
         val results = (1..30).map { service.generateTalk(track) }
         val hasAlbumVariant = results.any {
-            it.contains("アルバム『A Night at the Opera』より")
+            it.contains("アルバム『A Night at the Opera』より、")
         }
         assertTrue("album タイプのとき アルバム名入りバリアントが生成される", hasAlbumVariant)
     }
@@ -84,8 +84,8 @@ class TalkGeneratorServiceTest {
         val track = sampleTrack.copy(albumType = "single")
 
         val results = (1..30).map { service.generateTalk(track) }
-        val hasSingleVariant = results.any { it.contains("シングルより") }
-        assertTrue("single タイプのとき シングルより バリアントが生成される", hasSingleVariant)
+        val hasSingleVariant = results.any { it.contains("シングル") }
+        assertTrue("single タイプのとき シングル バリアントが生成される", hasSingleVariant)
     }
 
     @Test
@@ -96,5 +96,45 @@ class TalkGeneratorServiceTest {
         val result = service.generateTalk(sampleTrack)
         assertTrue(result.contains("Queen"))
         assertTrue(result.contains("Bohemian Rhapsody"))
+    }
+
+    @Test
+    fun `出身地がMusicMetaに含まれてもフォールバックに出身地情報は含まれない`() = runTest {
+        val context = mockk<android.content.Context>(relaxed = true)
+        val service = TalkGeneratorService(context)
+        val meta = io.pocketdj.app.music.MusicMeta(
+            releaseYear = 1975,
+            artistCountry = "GB",
+            tags = emptyList(),
+        )
+
+        val results = (1..30).map { service.generateTalk(sampleTrack, meta) }
+        assertFalse("出身地情報が含まれない", results.any { it.contains("イギリス") })
+    }
+
+    @Test
+    fun `当年リリースのトラックはフォールバックに年月が含まれることがある`() = runTest {
+        val context = mockk<android.content.Context>(relaxed = true)
+        val service = TalkGeneratorService(context)
+        val currentYear = java.time.LocalDate.now().year
+        val currentMonth = java.time.LocalDate.now().monthValue
+        val track = sampleTrack.copy(releaseDate = "$currentYear-${"%02d".format(currentMonth)}-01")
+
+        val results = (1..50).map { service.generateTalk(track) }
+        val hasRecentVariant = results.any { it.contains("${currentYear}年${currentMonth}月") }
+        assertTrue("当年リリースのとき年月入りバリアントが生成される", hasRecentVariant)
+    }
+
+    @Test
+    fun `6ヶ月以上前のリリースは年月付き定型文が生成されない`() = runTest {
+        val context = mockk<android.content.Context>(relaxed = true)
+        val service = TalkGeneratorService(context)
+        val oldDate = java.time.LocalDate.now().minusMonths(7)
+        val track = sampleTrack.copy(releaseDate = oldDate.toString())
+
+        val results = (1..50).map { service.generateTalk(track) }
+        val year = oldDate.year
+        val month = oldDate.monthValue
+        assertFalse("7ヶ月以上前のリリースは年月入りバリアントが生成されない", results.any { it.contains("${year}年${month}月") })
     }
 }
