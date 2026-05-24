@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 private const val TAG = "TalkGeneratorService"
 private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
 private const val COPY_BUFFER_SIZE = 256 * 1024  // 256 KB
+private const val STATION_NAME = "Pocket DJ"
 
 sealed interface ModelState {
     data object Idle : ModelState
@@ -392,7 +393,7 @@ ${ctx.artistContext}
 - 参考情報にない内容は書かない
 """ else ""
         return """
-あなたはFMラジオのDJです。自然な口語体でフリートークをしてください。
+あなたは「$STATION_NAME」というFMラジオ番組のDJです。自然な口語体でフリートークをしてください。
 
 今日は${ctx.weekday}曜日、${ctx.month}月${ctx.day}日（${ctx.season}）、${ctx.hour}時ごろです。
 $artistLine
@@ -446,7 +447,7 @@ $themesText
             if (country != null) append("（${country}出身）")
         }
         return """
-            ラジオDJとして、次の曲を1〜2文で自然に紹介してください。
+            「$STATION_NAME」のラジオDJとして、次の曲を1〜2文で自然に紹介してください。
 
             曲名: ${track.title}
             $artistLine
