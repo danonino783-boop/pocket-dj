@@ -7,6 +7,8 @@ import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.radio.AnniversaryContextCache
+import io.pocketdj.app.radio.FreeTalkScheduler
+import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.spotify.SpotifyService
@@ -54,6 +56,9 @@ class PlaybackController(
     private val radioPerformanceService: RadioPerformanceService,
     private val radioSettingsStore: RadioSettingsStore,
     private val anniversaryContextCache: AnniversaryContextCache,
+    private val freeTalkThemeHistory: FreeTalkThemeHistory,
+    private val freeTalkScheduler: FreeTalkScheduler,
+    private val freeTalkBgmPlayer: FreeTalkBgmPlayer,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -75,6 +80,11 @@ class PlaybackController(
     private val fallbackKeys = mutableSetOf<String>()
 
     private var isStaleModeActive = false
+
+    // フリートーク: 直近5曲のアーティスト名と事前生成済みトーク
+    private val recentArtists = ArrayDeque<String>()
+    private var nextFreeTalk: TalkGeneratorService.FreeTalkResult? = null
+    private var freeTalkJob: Job? = null
 
     fun updateStaleMode(isStale: Boolean) {
         isStaleModeActive = isStale
@@ -200,6 +210,12 @@ class PlaybackController(
      * 1曲目は必須生成（talkFlow emit あり）、2〜3曲目はバックグラウンドでキャッシュに積む。
      */
     fun onTrackStarted(currentTrack: TrackInfo) {
+        // 直近アーティスト更新（MAX 5件）
+        if (currentTrack.artist.isNotBlank()) {
+            if (recentArtists.size >= 5) recentArtists.removeFirst()
+            recentArtists.addLast(currentTrack.artist)
+        }
+
         prefetchJob?.cancel()
         prefetchJob = scope.launch {
             Log.d(TAG, "キュー取得開始 (再生中: ${currentTrack.title})")
@@ -299,7 +315,46 @@ class PlaybackController(
                     }
                 }
             }
+
+            // フリートーク背景生成
+            val ftSettings = radioSettingsStore.settings
+            if (ftSettings.freeTalkEnabled && talkGeneratorService.isReady && nextFreeTalk == null) {
+                freeTalkJob?.cancel()
+                freeTalkJob = launch { generateNextFreeTalk() }
+            }
         }
+    }
+
+    private suspend fun generateNextFreeTalk() {
+        val cal = java.util.Calendar.getInstance()
+        val weekdays = listOf("日", "月", "火", "水", "木", "金", "土")
+        val weekday = weekdays[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1]
+        val month = cal.get(java.util.Calendar.MONTH) + 1
+        val day = cal.get(java.util.Calendar.DAY_OF_MONTH)
+        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val season = when (month) {
+            in 3..5  -> "春"
+            in 6..8  -> "夏"
+            in 9..11 -> "秋"
+            else     -> "冬"
+        }
+        val availableThemes = freeTalkThemeHistory.getAvailableThemes()
+        val availableAngles = availableThemes.associate { theme ->
+            theme.name to freeTalkThemeHistory.getAvailableAngles(theme)
+        }
+        val ctx = TalkGeneratorService.FreeTalkContext(
+            weekday = weekday,
+            month = month,
+            day = day,
+            season = season,
+            hour = hour,
+            recentArtists = recentArtists.toList(),
+            availableThemes = availableThemes.map { it.name },
+            availableAngles = availableAngles,
+        )
+        val result = talkGeneratorService.generateFreeTalk(ctx)
+        nextFreeTalk = result
+        Log.d(TAG, "フリートーク事前生成完了: theme=${result.theme}")
     }
 
     /**
@@ -313,6 +368,30 @@ class PlaybackController(
         if (!spotifyService.isPlaying) {
             Log.d(TAG, "Spotify停止中: ${startingTrack.title} - 紹介スキップ")
             return
+        }
+
+        // フリートーク挿入チェック
+        val ftSettings = radioSettingsStore.settings
+        val ft = nextFreeTalk
+        if (ft != null && freeTalkScheduler.shouldInsert(ftSettings)) {
+            nextFreeTalk = null
+            Log.d(TAG, "フリートーク挿入: theme=${ft.theme}")
+            spotifyService.pause()
+            delay(PAUSE_SETTLE_MS)
+            val period = ftSettings.periodOf(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
+            if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
+            _ttsStateFlow.value = TtsPlaybackState(text = ft.text, nextTrack = null)
+            try {
+                ttsService.speak(ft.text)
+                Log.d(TAG, "フリートークTTS完了")
+            } finally {
+                _ttsStateFlow.value = null
+            }
+            if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
+            freeTalkThemeHistory.recordTheme(ft.theme, null)
+            freeTalkScheduler.recordInsert()
+            spotifyService.resume()
+            delay(PAUSE_SETTLE_MS)
         }
 
         var paused = false
@@ -426,6 +505,8 @@ class PlaybackController(
     fun cancel() {
         pipelineJob?.cancel()
         prefetchJob?.cancel()
+        freeTalkJob?.cancel()
+        freeTalkBgmPlayer.release()
     }
 
     private fun keyOf(track: TrackInfo) =

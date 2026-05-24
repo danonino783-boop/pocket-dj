@@ -1,0 +1,78 @@
+package io.pocketdj.app.radio
+
+import android.content.Context
+import android.content.SharedPreferences
+
+private const val PREFS_NAME = "free_talk_theme_history"
+private const val KEY_DATE = "date"
+private const val KEY_USED_THEMES = "used_themes"
+private const val KEY_USED_MUSIC_RADIO_ANGLES = "used_music_radio_angles"
+private const val KEY_USED_DAILY_LIFE_ANGLES = "used_daily_life_angles"
+
+class FreeTalkThemeHistory(context: Context) {
+
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    private fun todayString(): String {
+        val cal = java.util.Calendar.getInstance()
+        return "${cal.get(java.util.Calendar.YEAR)}-${cal.get(java.util.Calendar.DAY_OF_YEAR)}"
+    }
+
+    private fun resetIfNewDay() {
+        val today = todayString()
+        if (prefs.getString(KEY_DATE, null) != today) {
+            prefs.edit()
+                .putString(KEY_DATE, today)
+                .remove(KEY_USED_THEMES)
+                .remove(KEY_USED_MUSIC_RADIO_ANGLES)
+                .remove(KEY_USED_DAILY_LIFE_ANGLES)
+                .apply()
+        }
+    }
+
+    private fun loadSet(key: String): MutableSet<String> =
+        prefs.getStringSet(key, null)?.toMutableSet() ?: mutableSetOf()
+
+    fun getAvailableThemes(): List<FreeTalkTheme> {
+        resetIfNewDay()
+        val used = loadSet(KEY_USED_THEMES)
+        val available = AVAILABLE_FREE_TALK_THEMES.filter { it.name !in used }
+        return available.ifEmpty {
+            prefs.edit().remove(KEY_USED_THEMES).apply()
+            AVAILABLE_FREE_TALK_THEMES
+        }
+    }
+
+    fun getAvailableAngles(theme: FreeTalkTheme): List<String> {
+        val (allAngles, key) = when (theme) {
+            FreeTalkTheme.MUSIC_RADIO -> MUSIC_RADIO_ANGLES to KEY_USED_MUSIC_RADIO_ANGLES
+            FreeTalkTheme.DAILY_LIFE  -> DAILY_LIFE_ANGLES  to KEY_USED_DAILY_LIFE_ANGLES
+            else -> return emptyList()
+        }
+        val used = loadSet(key)
+        val available = allAngles.filter { it !in used }
+        return available.ifEmpty {
+            prefs.edit().remove(key).apply()
+            allAngles
+        }
+    }
+
+    fun recordTheme(themeName: String, angle: String?) {
+        val used = loadSet(KEY_USED_THEMES).also { it.add(themeName) }
+        val edit = prefs.edit().putStringSet(KEY_USED_THEMES, used)
+        if (angle != null) {
+            val theme = runCatching { FreeTalkTheme.valueOf(themeName) }.getOrNull()
+            val angleKey = when (theme) {
+                FreeTalkTheme.MUSIC_RADIO -> KEY_USED_MUSIC_RADIO_ANGLES
+                FreeTalkTheme.DAILY_LIFE  -> KEY_USED_DAILY_LIFE_ANGLES
+                else -> null
+            }
+            if (angleKey != null) {
+                val usedAngles = loadSet(angleKey).also { it.add(angle) }
+                edit.putStringSet(angleKey, usedAngles)
+            }
+        }
+        edit.apply()
+    }
+}

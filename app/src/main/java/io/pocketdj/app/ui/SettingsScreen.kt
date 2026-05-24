@@ -51,6 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.pocketdj.app.llm.ModelState
+import io.pocketdj.app.radio.FreeTalkFrequency
 import io.pocketdj.app.radio.GREETING_MAX_LENGTH
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.STATION_ID_MAX_ITEMS
@@ -351,9 +352,26 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
         SettingsDivider()
         SettingsToggleRow(
             label = "フリートーク",
-            sub = "AIが自由なテーマで話すトーク演出",
-            comingSoon = true, checked = true, enabled = false, onToggle = {},
+            sub = "AIが自由なテーマで 3〜5 分のトークを挿入",
+            checked = radioSettings.freeTalkEnabled,
+            enabled = true,
+            onToggle = { viewModel.setFreeTalkEnabled(!radioSettings.freeTalkEnabled) },
         )
+        if (radioSettings.freeTalkEnabled) {
+            SettingsDivider()
+            FreeTalkFrequencyRow(
+                frequency = radioSettings.freeTalkFrequency,
+                onSelect = { viewModel.setFreeTalkFrequency(it) },
+            )
+            SettingsDivider()
+            SettingsToggleRow(
+                label = "BGM",
+                sub = "時間帯に合わせた BGM を流す",
+                checked = radioSettings.freeTalkBgmEnabled,
+                enabled = true,
+                onToggle = { viewModel.setFreeTalkBgmEnabled(!radioSettings.freeTalkBgmEnabled) },
+            )
+        }
         SettingsDivider()
         SettingsToggleRow(
             label = "ニュース読み上げ",
@@ -366,6 +384,44 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
             sub = "今日・明日の天気を朝一度だけ案内（位置情報が必要）",
             comingSoon = true, checked = false, enabled = false, onToggle = {},
         )
+    }
+}
+
+@Composable
+private fun FreeTalkFrequencyRow(frequency: FreeTalkFrequency, onSelect: (FreeTalkFrequency) -> Unit) {
+    val items = listOf(
+        FreeTalkFrequency.LOW    to "少ない（60分）",
+        FreeTalkFrequency.NORMAL to "普通（30分）",
+        FreeTalkFrequency.HIGH   to "多い（毎曲間）",
+    )
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+        Text("挿入頻度", color = DjTextMute, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            items.forEach { (freq, label) ->
+                val selected = frequency == freq
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (selected) DjBrand else Color(0x0FFFFFFF))
+                        .border(1.dp, if (selected) DjBrand else DjBorder, RoundedCornerShape(8.dp))
+                        .clickable { onSelect(freq) }
+                        .padding(vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        color = if (selected) Color.White else DjTextDim,
+                        fontSize = 11.sp,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
+        }
     }
 }
 
