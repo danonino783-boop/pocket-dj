@@ -331,6 +331,7 @@ class TalkGeneratorService(private val context: Context) {
         val season: String,
         val hour: Int,
         val recentArtists: List<String>,
+        val recentGenres: List<String> = emptyList(),  // GENRE テーマ用 MusicBrainz タグ
         val availableThemes: List<String>,
         val availableAngles: Map<String, List<String>>,
         val artistContext: String? = null,  // ARTIST テーマ用 Wikipedia 情報
@@ -392,12 +393,22 @@ ${ctx.artistContext}
 - 「心が洗われる」「エモーショナル」など主観的な感情表現は使わない
 - 参考情報にない内容は書かない
 """ else ""
+        val genreSection = if (ctx.recentGenres.isNotEmpty()) """
+
+【最近かかった曲のジャンル・タグ】
+${ctx.recentGenres.joinToString("、")}
+
+ルール（ジャンルテーマ選択時）：
+- 上記タグに含まれるジャンルを具体的に取り上げる
+- ジャンルの特徴や歴史など客観的な情報を盛り込む
+- 参考情報にないジャンルは取り上げない
+""" else ""
         return """
 あなたは「$STATION_NAME」というFMラジオ番組のDJです。自然な口語体でフリートークをしてください。
 
 今日は${ctx.weekday}曜日、${ctx.month}月${ctx.day}日（${ctx.season}）、${ctx.hour}時ごろです。
 $artistLine
-$artistContextSection
+$artistContextSection$genreSection
 今日話せるテーマ（この中から1つ選んでください）：
 $themesText
 

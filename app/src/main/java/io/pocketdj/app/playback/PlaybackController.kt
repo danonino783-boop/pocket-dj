@@ -81,8 +81,9 @@ class PlaybackController(
 
     private var isStaleModeActive = false
 
-    // フリートーク: 直近5曲のアーティスト名と事前生成済みトーク
+    // フリートーク: 直近5曲のアーティスト名・ジャンルタグと事前生成済みトーク
     private val recentArtists = ArrayDeque<String>()
+    private val recentTags = LinkedHashSet<String>()  // 直近曲の MusicBrainz タグ（重複排除）
     private var nextFreeTalk: TalkGeneratorService.FreeTalkResult? = null
     private var freeTalkJob: Job? = null
 
@@ -251,6 +252,7 @@ class PlaybackController(
                         country = meta?.artistCountry,
                     )
                 }
+                meta?.tags?.let { recentTags.addAll(it) }
                 Log.d(TAG, "先読み生成開始: ${trackForTalk.title} (meta=${meta != null}, jaName=${meta?.artistJaName}, richContext=${richContext?.length}文字)")
                 talkGeneratorService.generateTalk(trackForTalk, meta, richContext).also {
                     talkCache.put(trackForTalk, it)
@@ -288,6 +290,7 @@ class PlaybackController(
                         country = bgMeta?.artistCountry,
                     )
                 }
+                bgMeta?.tags?.let { recentTags.addAll(it) }
                 val bgTalk = talkGeneratorService.generateTalk(upcoming, bgMeta, bgRichContext)
                 if (isActive) {
                     talkCache.put(upcoming, bgTalk)
@@ -361,6 +364,7 @@ class PlaybackController(
             season = season,
             hour = hour,
             recentArtists = recentArtists.toList(),
+            recentGenres = recentTags.take(10),
             availableThemes = availableThemes.map { it.label },
             availableAngles = availableAngles,
             artistContext = artistContext,
