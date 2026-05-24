@@ -190,8 +190,8 @@ class TalkGeneratorService(private val context: Context) {
         )
         val op = openers.random()
         val basic = listOf(
-            "$op、${track.artist}、${track.title} をお届けします。",
-            "$op、${track.artist}、${track.title} をどうぞ。",
+            "$op、${track.artist} の ${track.title} をお届けします。",
+            "$op、${track.artist} で ${track.title} をどうぞ。",
             "$op、${track.artist}、${track.title} をおおくりします。",
         )
         val withAlbumType = when (track.albumType) {
