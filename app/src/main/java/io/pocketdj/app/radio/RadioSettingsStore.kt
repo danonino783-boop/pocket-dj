@@ -24,6 +24,9 @@ private const val KEY_STATION_ID_TEXTS = "station_id_texts"
 private const val KEY_FEATURE_HOUR_ENABLED = "feature_hour_enabled"
 private const val KEY_FEATURE_HOUR_INTERVAL = "feature_hour_interval"
 private const val KEY_ANNIVERSARY_TALK_ENABLED = "anniversary_talk_enabled"
+private const val KEY_FREE_TALK_ENABLED    = "free_talk_enabled"
+private const val KEY_FREE_TALK_FREQUENCY  = "free_talk_frequency"
+private const val KEY_FREE_TALK_BGM_ENABLED = "free_talk_bgm_enabled"
 private const val KEY_TTS_SPEECH_RATE = "tts_speech_rate"
 private const val KEY_TTS_PITCH       = "tts_pitch"
 private const val KEY_TTS_VOLUME      = "tts_volume"
@@ -57,6 +60,9 @@ class RadioSettingsStore(context: Context) {
             .putBoolean(KEY_FEATURE_HOUR_ENABLED, settings.featureHourEnabled)
             .putInt(KEY_FEATURE_HOUR_INTERVAL, settings.featureHourIntervalSongs)
             .putBoolean(KEY_ANNIVERSARY_TALK_ENABLED, settings.anniversaryTalkEnabled)
+            .putBoolean(KEY_FREE_TALK_ENABLED, settings.freeTalkEnabled)
+            .putString(KEY_FREE_TALK_FREQUENCY, settings.freeTalkFrequency.name)
+            .putBoolean(KEY_FREE_TALK_BGM_ENABLED, settings.freeTalkBgmEnabled)
             .putFloat(KEY_TTS_SPEECH_RATE, settings.ttsSpeechRate)
             .putFloat(KEY_TTS_PITCH,       settings.ttsPitch)
             .putFloat(KEY_TTS_VOLUME,      settings.ttsVolume)
@@ -90,6 +96,11 @@ class RadioSettingsStore(context: Context) {
             featureHourEnabled = prefs.getBoolean(KEY_FEATURE_HOUR_ENABLED, true),
             featureHourIntervalSongs = prefs.getInt(KEY_FEATURE_HOUR_INTERVAL, defaults.featureHourIntervalSongs),
             anniversaryTalkEnabled = prefs.getBoolean(KEY_ANNIVERSARY_TALK_ENABLED, true),
+            freeTalkEnabled = prefs.getBoolean(KEY_FREE_TALK_ENABLED, false),
+            freeTalkFrequency = prefs.getString(KEY_FREE_TALK_FREQUENCY, null)
+                ?.let { runCatching { FreeTalkFrequency.valueOf(it) }.getOrNull() }
+                ?: FreeTalkFrequency.NORMAL,
+            freeTalkBgmEnabled = prefs.getBoolean(KEY_FREE_TALK_BGM_ENABLED, true),
             ttsSpeechRate = prefs.getFloat(KEY_TTS_SPEECH_RATE, 1.0f),
             ttsPitch      = prefs.getFloat(KEY_TTS_PITCH,       1.0f),
             ttsVolume     = prefs.getFloat(KEY_TTS_VOLUME,      1.0f),

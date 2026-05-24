@@ -13,7 +13,10 @@ import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.playback.AudioFocusHelper
 import io.pocketdj.app.playback.PlaybackController
+import io.pocketdj.app.playback.FreeTalkBgmPlayer
 import io.pocketdj.app.radio.AnniversaryContextCache
+import io.pocketdj.app.radio.FreeTalkScheduler
+import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.spotify.SpotifyService
@@ -132,6 +135,24 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideFreeTalkThemeHistory(
+        @ApplicationContext context: Context,
+    ): FreeTalkThemeHistory = FreeTalkThemeHistory(context)
+
+    @Provides
+    @Singleton
+    fun provideFreeTalkScheduler(
+        @ApplicationContext context: Context,
+    ): FreeTalkScheduler = FreeTalkScheduler(context)
+
+    @Provides
+    @Singleton
+    fun provideFreeTalkBgmPlayer(
+        @ApplicationContext context: Context,
+    ): FreeTalkBgmPlayer = FreeTalkBgmPlayer(context)
+
+    @Provides
+    @Singleton
     fun providePlaybackController(
         spotifyService: SpotifyService,
         talkGeneratorService: TalkGeneratorService,
@@ -142,5 +163,12 @@ object AppModule {
         radioPerformanceService: RadioPerformanceService,
         radioSettingsStore: RadioSettingsStore,
         anniversaryContextCache: AnniversaryContextCache,
-    ): PlaybackController = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache)
+        freeTalkThemeHistory: FreeTalkThemeHistory,
+        freeTalkScheduler: FreeTalkScheduler,
+        freeTalkBgmPlayer: FreeTalkBgmPlayer,
+    ): PlaybackController = PlaybackController(
+        spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient,
+        persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache,
+        freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer,
+    )
 }

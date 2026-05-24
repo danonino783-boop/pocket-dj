@@ -15,6 +15,7 @@ import kotlinx.coroutines.withContext
 private const val TAG = "TalkGeneratorService"
 private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
 private const val COPY_BUFFER_SIZE = 256 * 1024  // 256 KB
+private const val STATION_NAME = "Pocket DJ"
 
 sealed interface ModelState {
     data object Idle : ModelState
@@ -321,6 +322,129 @@ class TalkGeneratorService(private val context: Context) {
             .filter { it.isNotBlank() && it.length >= 10 }
             .take(10)
 
+    // ── FreeTalk ─────────────────────────────────────────────────────
+
+    data class FreeTalkContext(
+        val weekday: String,
+        val month: Int,
+        val day: Int,
+        val season: String,
+        val hour: Int,
+        val recentArtists: List<String>,
+        val recentGenres: List<String> = emptyList(),  // GENRE テーマ用 MusicBrainz タグ
+        val availableThemes: List<String>,
+        val availableAngles: Map<String, List<String>>,
+        val artistContext: String? = null,  // ARTIST テーマ用 Wikipedia 情報
+    )
+
+    data class FreeTalkResult(val theme: String, val text: String)
+
+    suspend fun generateFreeTalk(ctx: FreeTalkContext): FreeTalkResult =
+        withContext(Dispatchers.Default) {
+            generationMutex.withLock {
+                val currentEngine = engine
+                if (!isReady || currentEngine == null) {
+                    Log.d(TAG, "FreeTalk: LLM未準備 → フォールバック")
+                    return@withLock buildFreeTalkFallback(ctx)
+                }
+
+                val conv = try {
+                    currentEngine.createConversation()
+                } catch (e: Exception) {
+                    Log.w(TAG, "FreeTalk: createConversation失敗 → フォールバック: ${e.message}")
+                    return@withLock buildFreeTalkFallback(ctx)
+                }
+
+                val prompt = buildFreeTalkPrompt(ctx)
+                Log.d(TAG, "FreeTalk プロンプト: $prompt")
+                val result = try {
+                    conv.sendMessage(prompt)
+                } finally {
+                    runCatching { conv.close() }
+                }
+                val raw = extractText(result)
+                if (raw != null) {
+                    parseFreeTalkResult(raw, ctx).also {
+                        Log.d(TAG, "FreeTalk生成完了: theme=${it.theme}")
+                        Log.d(TAG, "FreeTalk本文: ${it.text}")
+                    }
+                } else {
+                    Log.w(TAG, "FreeTalk: LLM出力なし → フォールバック")
+                    buildFreeTalkFallback(ctx)
+                }
+            }
+        }
+
+    private fun buildFreeTalkPrompt(ctx: FreeTalkContext): String {
+        val artistLine = if (ctx.recentArtists.isNotEmpty()) {
+            "最近かけた曲のアーティスト：${ctx.recentArtists.joinToString("、")}"
+        } else ""
+        val themesText = ctx.availableThemes.joinToString("\n") { theme ->
+            val angles = ctx.availableAngles[theme]
+            if (angles.isNullOrEmpty()) "・$theme" else "・$theme（例：${angles.first()}）"
+        }
+        val artistContextSection = if (ctx.artistContext != null) """
+
+【アーティスト参考情報】
+${ctx.artistContext}
+
+ルール（アーティストテーマ選択時）：
+- 参考情報にある客観的な事実（デビュー年・出身・代表作・活動経歴など）を1〜2点盛り込む
+- 「心が洗われる」「エモーショナル」など主観的な感情表現は使わない
+- 参考情報にない内容は書かない
+""" else ""
+        val genreSection = if (ctx.recentGenres.isNotEmpty()) """
+
+【最近かかった曲のジャンル・タグ】
+${ctx.recentGenres.joinToString("、")}
+
+ルール（ジャンルテーマ選択時）：
+- 上記タグに含まれるジャンルを具体的に取り上げる
+- ジャンルの特徴や歴史など客観的な情報を盛り込む
+- 参考情報にないジャンルは取り上げない
+""" else ""
+        return """
+あなたは「$STATION_NAME」というFMラジオ番組のDJです。自然な口語体でフリートークをしてください。
+
+今日は${ctx.weekday}曜日、${ctx.month}月${ctx.day}日（${ctx.season}）、${ctx.hour}時ごろです。
+$artistLine
+$artistContextSection$genreSection
+今日話せるテーマ（この中から1つ選んでください）：
+$themesText
+
+最初の1行に「テーマ：{選んだテーマ名}」と書いてから本文を書いてください。
+本文は400〜500文字、読点多め、TTS読み上げで自然な文体で。
+感想・評価・主観的な絶賛表現（「素敵」「感動的」など）は控えめに。
+        """.trimIndent()
+    }
+
+    private fun parseFreeTalkResult(raw: String, ctx: FreeTalkContext): FreeTalkResult {
+        val lines = raw.lines()
+        val themeLine = lines.firstOrNull { it.startsWith("テーマ：") || it.startsWith("テーマ:") }
+        // LLM がラベル ("最近かけたアーティストの話") で返す場合も、enum 名 ("ARTIST") で返す場合も受け付ける
+        val rawTheme = themeLine
+            ?.removePrefix("テーマ：")?.removePrefix("テーマ:")?.trim()
+            ?: ctx.availableThemes.firstOrNull()
+            ?: "日常の小さな発見"
+        val theme = rawTheme
+        val text = lines
+            .dropWhile { it.startsWith("テーマ：") || it.startsWith("テーマ:") }
+            .joinToString("\n")
+            .trim()
+            .ifBlank { buildFreeTalkFallback(ctx).text }
+        return FreeTalkResult(theme = theme, text = text)
+    }
+
+    private fun buildFreeTalkFallback(ctx: FreeTalkContext): FreeTalkResult {
+        val theme = ctx.availableThemes.firstOrNull() ?: "日常の小さな発見"
+        val texts = listOf(
+            "こんにちは、${ctx.weekday}曜日の${ctx.hour}時です。今日も音楽と一緒に素敵な時間をお過ごしください。${ctx.season}らしい、ちょっと特別な一日になりますように。引き続き音楽をどうぞ。",
+            "はい、今は${ctx.month}月${ctx.day}日、${ctx.weekday}曜日です。${ctx.season}の季節、皆さんはいかがお過ごしでしょうか。今日もいい音楽とともに、ゆっくり流れていきましょう。どうぞ引き続きお楽しみください。",
+            "ただいまの時刻、${ctx.hour}時ごろです。${ctx.weekday}曜日の今日、いかがお過ごしですか。音楽と一緒に、ちょっとひと息ついてみてください。それでは次の曲もどうぞ。",
+        )
+        return FreeTalkResult(theme = theme, text = texts.random())
+    }
+
     fun close() {
         engine?.close()
         engine = null
@@ -334,7 +458,7 @@ class TalkGeneratorService(private val context: Context) {
             if (country != null) append("（${country}出身）")
         }
         return """
-            ラジオDJとして、次の曲を1〜2文で自然に紹介してください。
+            「$STATION_NAME」のラジオDJとして、次の曲を1〜2文で自然に紹介してください。
 
             曲名: ${track.title}
             $artistLine
