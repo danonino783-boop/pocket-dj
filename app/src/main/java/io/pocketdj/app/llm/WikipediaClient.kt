@@ -13,6 +13,7 @@ private const val TAG = "WikipediaClient"
 private const val MIN_LENGTH = 80
 private const val MAX_LENGTH = 400
 private const val YEAR_MAX_LENGTH = 2000
+private const val ARTIST_MAX_LENGTH = 600
 
 class WikipediaClient(
     private val httpClient: OkHttpClient,
@@ -49,6 +50,42 @@ class WikipediaClient(
             null
         } catch (e: Exception) {
             Log.w(TAG, "Wikipedia取得失敗 ($title / $artist): ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * アーティスト名で日本語Wikipedia記事を検索し、フリートーク用の本文テキストを返す。
+     * 曲記事と違いアーティスト記事そのものを取得する（タイトル一致で検証）。
+     */
+    suspend fun fetchArtistContext(
+        artistName: String,
+        artistJaName: String? = null,
+    ): String? = withContext(Dispatchers.IO) {
+        try {
+            val query = artistJaName?.takeIf { it.isNotBlank() } ?: artistName
+            val baseUrl = baseUrlForLang("ja")
+            val articleTitle = searchArticleTitle(baseUrl, query) ?: run {
+                Log.d(TAG, "アーティスト記事検索ヒットなし: $query")
+                return@withContext null
+            }
+            // 検索結果がアーティスト名を含む記事かを簡易確認
+            val nameToCheck = artistJaName?.takeIf { it.isNotBlank() } ?: artistName
+            if (!articleTitle.contains(nameToCheck, ignoreCase = true)) {
+                Log.d(TAG, "アーティスト記事タイトル不一致: '$articleTitle' ≠ '$nameToCheck'")
+                return@withContext null
+            }
+            val extract = fetchExtract(baseUrl, articleTitle) ?: return@withContext null
+            val cleaned = extract
+                .replace(Regex("<h[1-6][^>]*>.*?</h[1-6]>", RegexOption.DOT_MATCHES_ALL), " ")
+                .replace(Regex("<[^>]+>"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            if (cleaned.length < MIN_LENGTH) return@withContext null
+            Log.d(TAG, "アーティスト記事取得: $articleTitle (${cleaned.length}文字)")
+            cleaned.take(ARTIST_MAX_LENGTH)
+        } catch (e: Exception) {
+            Log.w(TAG, "アーティストWikipedia取得失敗 ($artistName): ${e.message}")
             null
         }
     }

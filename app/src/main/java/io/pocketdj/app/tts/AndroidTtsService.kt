@@ -53,16 +53,16 @@ class AndroidTtsService(private val context: Context) : TtsService {
         this.volume = volume
     }
 
-    override suspend fun speak(text: String) {
+    override suspend fun speak(text: String, timeoutMs: Long) {
         if (!isReady || text.isBlank()) return
 
         val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketDJ:TtsWakeLock")
         // TTS読み上げ中はCPUを起こしておく（スリープ中の onDone コールバック未着を防ぐ）
-        wakeLock.acquire(60_000L)
+        wakeLock.acquire(timeoutMs)
 
         try {
-            withTimeout(60_000L) {
+            withTimeout(timeoutMs) {
                 suspendCancellableCoroutine<Unit> { cont ->
                     val utteranceId = UUID.randomUUID().toString()
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
@@ -94,7 +94,7 @@ class AndroidTtsService(private val context: Context) : TtsService {
             }
         } catch (_: TimeoutCancellationException) {
             tts?.stop()
-            Log.w(TAG, "TTS タイムアウト: 60秒で強制終了")
+            Log.w(TAG, "TTS タイムアウト: ${timeoutMs / 1000}秒で強制終了")
         } finally {
             if (wakeLock.isHeld) wakeLock.release()
         }

@@ -340,8 +340,20 @@ class PlaybackController(
         }
         val availableThemes = freeTalkThemeHistory.getAvailableThemes()
         val availableAngles = availableThemes.associate { theme ->
-            theme.name to freeTalkThemeHistory.getAvailableAngles(theme)
+            theme.label to freeTalkThemeHistory.getAvailableAngles(theme)
         }
+
+        // ARTIST テーマが選択肢にある場合、直近アーティストの Wikipedia 情報を先に取得
+        val hasArtistTheme = availableThemes.any { it == io.pocketdj.app.radio.FreeTalkTheme.ARTIST }
+        val artistContext = if (hasArtistTheme) {
+            val topArtist = recentArtists.lastOrNull()
+            if (topArtist != null) {
+                withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                    wikipediaClient.fetchArtistContext(topArtist)
+                }
+            } else null
+        } else null
+
         val ctx = TalkGeneratorService.FreeTalkContext(
             weekday = weekday,
             month = month,
@@ -349,8 +361,9 @@ class PlaybackController(
             season = season,
             hour = hour,
             recentArtists = recentArtists.toList(),
-            availableThemes = availableThemes.map { it.name },
+            availableThemes = availableThemes.map { it.label },
             availableAngles = availableAngles,
+            artistContext = artistContext,
         )
         val result = talkGeneratorService.generateFreeTalk(ctx)
         nextFreeTalk = result
@@ -382,7 +395,7 @@ class PlaybackController(
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
             _ttsStateFlow.value = TtsPlaybackState(text = ft.text, nextTrack = null)
             try {
-                ttsService.speak(ft.text)
+                ttsService.speak(ft.text, timeoutMs = 300_000L)
                 Log.d(TAG, "フリートークTTS完了")
             } finally {
                 _ttsStateFlow.value = null

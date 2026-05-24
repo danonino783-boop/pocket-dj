@@ -58,11 +58,15 @@ class FreeTalkThemeHistory(context: Context) {
         }
     }
 
-    fun recordTheme(themeName: String, angle: String?) {
-        val used = loadSet(KEY_USED_THEMES).also { it.add(themeName) }
+    fun recordTheme(themeNameOrLabel: String, angle: String?) {
+        // ラベル ("最近かけたアーティストの話") でも enum 名 ("ARTIST") でも受け付け、内部は enum 名で統一
+        val enumName = FreeTalkTheme.entries.find {
+            it.name == themeNameOrLabel || it.label == themeNameOrLabel
+        }?.name ?: themeNameOrLabel
+        val used = loadSet(KEY_USED_THEMES).also { it.add(enumName) }
         val edit = prefs.edit().putStringSet(KEY_USED_THEMES, used)
         if (angle != null) {
-            val theme = runCatching { FreeTalkTheme.valueOf(themeName) }.getOrNull()
+            val theme = FreeTalkTheme.entries.find { it.name == enumName }
             val angleKey = when (theme) {
                 FreeTalkTheme.MUSIC_RADIO -> KEY_USED_MUSIC_RADIO_ANGLES
                 FreeTalkTheme.DAILY_LIFE  -> KEY_USED_DAILY_LIFE_ANGLES

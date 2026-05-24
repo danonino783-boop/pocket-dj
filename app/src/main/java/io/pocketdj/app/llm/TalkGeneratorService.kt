@@ -332,6 +332,7 @@ class TalkGeneratorService(private val context: Context) {
         val recentArtists: List<String>,
         val availableThemes: List<String>,
         val availableAngles: Map<String, List<String>>,
+        val artistContext: String? = null,  // ARTIST テーマ用 Wikipedia 情報
     )
 
     data class FreeTalkResult(val theme: String, val text: String)
@@ -362,7 +363,8 @@ class TalkGeneratorService(private val context: Context) {
                 val raw = extractText(result)
                 if (raw != null) {
                     parseFreeTalkResult(raw, ctx).also {
-                        Log.d(TAG, "FreeTalk生成完了: theme=${it.theme}, text=${it.text.take(50)}...")
+                        Log.d(TAG, "FreeTalk生成完了: theme=${it.theme}")
+                        Log.d(TAG, "FreeTalk本文: ${it.text}")
                     }
                 } else {
                     Log.w(TAG, "FreeTalk: LLM出力なし → フォールバック")
@@ -379,12 +381,22 @@ class TalkGeneratorService(private val context: Context) {
             val angles = ctx.availableAngles[theme]
             if (angles.isNullOrEmpty()) "・$theme" else "・$theme（例：${angles.first()}）"
         }
+        val artistContextSection = if (ctx.artistContext != null) """
+
+【アーティスト参考情報】
+${ctx.artistContext}
+
+ルール（アーティストテーマ選択時）：
+- 参考情報にある客観的な事実（デビュー年・出身・代表作・活動経歴など）を1〜2点盛り込む
+- 「心が洗われる」「エモーショナル」など主観的な感情表現は使わない
+- 参考情報にない内容は書かない
+""" else ""
         return """
 あなたはFMラジオのDJです。自然な口語体でフリートークをしてください。
 
 今日は${ctx.weekday}曜日、${ctx.month}月${ctx.day}日（${ctx.season}）、${ctx.hour}時ごろです。
 $artistLine
-
+$artistContextSection
 今日話せるテーマ（この中から1つ選んでください）：
 $themesText
 
@@ -397,10 +409,12 @@ $themesText
     private fun parseFreeTalkResult(raw: String, ctx: FreeTalkContext): FreeTalkResult {
         val lines = raw.lines()
         val themeLine = lines.firstOrNull { it.startsWith("テーマ：") || it.startsWith("テーマ:") }
-        val theme = themeLine
+        // LLM がラベル ("最近かけたアーティストの話") で返す場合も、enum 名 ("ARTIST") で返す場合も受け付ける
+        val rawTheme = themeLine
             ?.removePrefix("テーマ：")?.removePrefix("テーマ:")?.trim()
             ?: ctx.availableThemes.firstOrNull()
             ?: "日常の小さな発見"
+        val theme = rawTheme
         val text = lines
             .dropWhile { it.startsWith("テーマ：") || it.startsWith("テーマ:") }
             .joinToString("\n")
