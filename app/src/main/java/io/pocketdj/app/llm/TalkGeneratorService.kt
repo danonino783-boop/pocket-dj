@@ -217,9 +217,9 @@ class TalkGeneratorService(private val context: Context) {
         } else emptyList()
         val recentLabel = recentReleaseLabel(track.releaseDate)
         val withRecentRelease = if (recentLabel != null) listOf(
-            "$op、${recentLabel}リリース、${track.artist}、${track.title} をお届けします。",
-            "$op、${track.artist}、${track.title}、${recentLabel}のニューリリースです。どうぞ。",
-            "$op、${track.artist}、${track.title}、${recentLabel}にリリースされた曲をおおくりします。",
+            "$op、${recentLabel}リリース、${track.artist} の、${track.title} をお届けします。",
+            "$op、${track.artist} の、${track.title}、${recentLabel}のニューリリースです。どうぞ。",
+            "$op、${track.artist} で、${track.title}、${recentLabel}にリリースされた曲をおおくりします。",
         ) else emptyList()
         // 最近のリリースは月レベルで優先紹介（必須ではない）
         return if (withRecentRelease.isNotEmpty()) {
