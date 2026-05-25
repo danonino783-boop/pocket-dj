@@ -376,6 +376,15 @@ class PlaybackController(
             else -> null
         }
 
+        // 記念日素材: ANNIVERSARY テーマで Wikipedia 日付記事を取得
+        val anniversaryMaterial = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY) {
+            withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                wikipediaClient.fetchDayArticle(month, day)
+            }
+        } else null
+
+        val material = anniversaryMaterial ?: weatherMaterial
+
         val ctx = TalkGeneratorService.FreeTalkContext(
             weekday = weekday,
             month = month,
@@ -386,7 +395,7 @@ class PlaybackController(
             recentGenres = recentTags.take(10),
             selectedTheme = selectedTheme,
             selectedAngle = selectedAngle,
-            material = weatherMaterial,
+            material = material,
             artistContext = artistContext,
             mentionDate = freeTalkScheduler.canMentionDate(),
             recentTalkSnippet = freeTalkThemeHistory.getLastTalkSnippet(),

@@ -14,6 +14,14 @@ private const val MIN_LENGTH = 80
 private const val MAX_LENGTH = 400
 private const val YEAR_MAX_LENGTH = 2000
 private const val ARTIST_MAX_LENGTH = 600
+private const val DAY_MATERIAL_MAX_LENGTH = 300
+
+// 記念日・できごと抽出で音楽・文化寄りを優先するキーワード
+private val MUSIC_KEYWORDS = listOf(
+    "音楽", "ミュージシャン", "歌手", "アーティスト", "バンド",
+    "デビュー", "アルバム", "シングル", "リリース", "レコード",
+    "映画", "ドラマ", "テレビ", "ラジオ", "アニメ",
+)
 
 class WikipediaClient(
     private val httpClient: OkHttpClient,
@@ -86,6 +94,72 @@ class WikipediaClient(
             cleaned.take(ARTIST_MAX_LENGTH)
         } catch (e: Exception) {
             Log.w(TAG, "アーティストWikipedia取得失敗 ($artistName): ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * "mm月dd日" の日本語Wikipedia記事から「記念日・年中行事」と音楽関連の「できごと」を
+     * フリートーク素材として抽出する。最大 DAY_MATERIAL_MAX_LENGTH 文字。
+     */
+    suspend fun fetchDayArticle(month: Int, day: Int): String? = withContext(Dispatchers.IO) {
+        try {
+            val articleTitle = "${month}月${day}日"
+            val baseUrl = baseUrlForLang("ja")
+            val extract = fetchExtract(baseUrl, articleTitle) ?: run {
+                Log.d(TAG, "日付記事なし: $articleTitle")
+                return@withContext null
+            }
+
+            val lines = extract
+                .replace(Regex("<h[1-6][^>]*>", RegexOption.DOT_MATCHES_ALL), "\n##SECTION##")
+                .replace(Regex("</h[1-6]>"), "\n")
+                .replace(Regex("<li>"), "\n- ")
+                .replace(Regex("<[^>]+>"), "")
+                .replace(Regex("\\[\\d+]"), "")   // 脚注番号 [1] 等を除去
+                .replace(Regex("\\s+"), " ")
+                .lines()
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+
+            val results = mutableListOf<String>()
+
+            // 記念日・年中行事セクションを優先収集
+            var inHoliday = false
+            for (line in lines) {
+                when {
+                    line.startsWith("##SECTION##") -> inHoliday = line.contains("記念日") || line.contains("年中行事")
+                    inHoliday && line.startsWith("- ") -> results.add(line.removePrefix("- ").trim())
+                }
+            }
+
+            // できごとから音楽・文化キーワード含む行を補足（最大3件）
+            var inEvents = false
+            var musicEventCount = 0
+            for (line in lines) {
+                if (musicEventCount >= 3) break
+                when {
+                    line.startsWith("##SECTION##") -> inEvents = line.contains("できごと")
+                    inEvents && line.startsWith("- ") -> {
+                        val text = line.removePrefix("- ").trim()
+                        if (MUSIC_KEYWORDS.any { text.contains(it) }) {
+                            results.add(text)
+                            musicEventCount++
+                        }
+                    }
+                }
+            }
+
+            if (results.isEmpty()) {
+                Log.d(TAG, "日付記事: 抽出コンテンツなし ($articleTitle)")
+                return@withContext null
+            }
+
+            val material = results.joinToString("、")
+            Log.d(TAG, "日付記事取得: $articleTitle → ${material.length}文字")
+            material.take(DAY_MATERIAL_MAX_LENGTH)
+        } catch (e: Exception) {
+            Log.w(TAG, "日付記事取得失敗 (${month}月${day}日): ${e.message}")
             null
         }
     }

@@ -26,5 +26,4 @@ val DAILY_LIFE_ANGLES = listOf(
     "最近見かけた気になるもの",
 )
 
-/** ANNIVERSARY は Issue #68 実装まで除外 */
-val AVAILABLE_FREE_TALK_THEMES = FreeTalkTheme.entries.filter { it != FreeTalkTheme.ANNIVERSARY }
+val AVAILABLE_FREE_TALK_THEMES = FreeTalkTheme.entries.toList()
