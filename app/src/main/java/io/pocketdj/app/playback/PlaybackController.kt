@@ -341,14 +341,19 @@ class PlaybackController(
             in 9..11 -> "秋"
             else     -> "冬"
         }
-        val availableThemes = freeTalkThemeHistory.getAvailableThemes()
-        val availableAngles = availableThemes.associate { theme ->
-            theme.label to freeTalkThemeHistory.getAvailableAngles(theme)
+        // テーマ・アングルをKotlin側で決定（素材がないテーマは候補から除外）
+        val availableThemes = freeTalkThemeHistory.getAvailableThemes().filter { theme ->
+            when (theme) {
+                io.pocketdj.app.radio.FreeTalkTheme.ARTIST -> recentArtists.isNotEmpty()
+                io.pocketdj.app.radio.FreeTalkTheme.GENRE  -> recentTags.isNotEmpty()
+                else -> true
+            }
         }
+        val selectedTheme = availableThemes.randomOrNull() ?: io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE
+        val selectedAngle = freeTalkThemeHistory.getAvailableAngles(selectedTheme).randomOrNull()
 
-        // ARTIST テーマが選択肢にある場合、直近アーティストの Wikipedia 情報を先に取得
-        val hasArtistTheme = availableThemes.any { it == io.pocketdj.app.radio.FreeTalkTheme.ARTIST }
-        val artistContext = if (hasArtistTheme) {
+        // artistContext は ARTIST テーマ選択時のみ取得
+        val artistContext = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST) {
             val topArtist = recentArtists.lastOrNull()
             if (topArtist != null) {
                 withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
@@ -365,10 +370,12 @@ class PlaybackController(
             hour = hour,
             recentArtists = recentArtists.toList(),
             recentGenres = recentTags.take(10),
-            availableThemes = availableThemes.map { it.label },
-            availableAngles = availableAngles,
+            selectedTheme = selectedTheme,
+            selectedAngle = selectedAngle,
+            material = null,  // Phase 2 以降で天気・Wikipedia等を設定
             artistContext = artistContext,
             mentionDate = freeTalkScheduler.canMentionDate(),
+            recentTalkSnippet = freeTalkThemeHistory.getLastTalkSnippet(),
         )
         val result = talkGeneratorService.generateFreeTalk(ctx)
         nextFreeTalk = result
@@ -406,7 +413,7 @@ class PlaybackController(
                 _ttsStateFlow.value = null
             }
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
-            freeTalkThemeHistory.recordTheme(ft.theme, null)
+            freeTalkThemeHistory.recordTheme(ft.theme, ft.angle, ft.text.take(30))
             freeTalkScheduler.recordInsert()
             if (ft.mentionedDate) freeTalkScheduler.recordDateMention()
             spotifyService.resume()

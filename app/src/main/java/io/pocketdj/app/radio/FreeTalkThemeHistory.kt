@@ -8,6 +8,7 @@ private const val KEY_DATE = "date"
 private const val KEY_USED_THEMES = "used_themes"
 private const val KEY_USED_MUSIC_RADIO_ANGLES = "used_music_radio_angles"
 private const val KEY_USED_DAILY_LIFE_ANGLES = "used_daily_life_angles"
+private const val KEY_LAST_TALK_SNIPPET = "last_talk_snippet"  // 日次リセット対象外
 
 class FreeTalkThemeHistory(context: Context) {
 
@@ -58,7 +59,9 @@ class FreeTalkThemeHistory(context: Context) {
         }
     }
 
-    fun recordTheme(themeNameOrLabel: String, angle: String?) {
+    fun getLastTalkSnippet(): String? = prefs.getString(KEY_LAST_TALK_SNIPPET, null)
+
+    fun recordTheme(themeNameOrLabel: String, angle: String?, textSnippet: String? = null) {
         // ラベル ("最近かけたアーティストの話") でも enum 名 ("ARTIST") でも受け付け、内部は enum 名で統一
         val enumName = FreeTalkTheme.entries.find {
             it.name == themeNameOrLabel || it.label == themeNameOrLabel
@@ -77,6 +80,7 @@ class FreeTalkThemeHistory(context: Context) {
                 edit.putStringSet(angleKey, usedAngles)
             }
         }
+        textSnippet?.let { edit.putString(KEY_LAST_TALK_SNIPPET, it.take(30)) }
         edit.apply()
     }
 }

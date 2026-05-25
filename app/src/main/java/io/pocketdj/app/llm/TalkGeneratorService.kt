@@ -332,14 +332,21 @@ class TalkGeneratorService(private val context: Context) {
         val season: String,
         val hour: Int,
         val recentArtists: List<String>,
-        val recentGenres: List<String> = emptyList(),  // GENRE テーマ用 MusicBrainz タグ
-        val availableThemes: List<String>,
-        val availableAngles: Map<String, List<String>>,
-        val artistContext: String? = null,  // ARTIST テーマ用 Wikipedia 情報
-        val mentionDate: Boolean = true,    // 日付（月・日）をトークで言及してよいか
+        val recentGenres: List<String> = emptyList(),
+        val selectedTheme: io.pocketdj.app.radio.FreeTalkTheme,
+        val selectedAngle: String? = null,
+        val material: String? = null,          // 外部素材（Phase 2以降: 天気・Wikipedia等）
+        val artistContext: String? = null,
+        val mentionDate: Boolean = true,
+        val recentTalkSnippet: String? = null, // 直前トーク冒頭30文字（差分指示用）
     )
 
-    data class FreeTalkResult(val theme: String, val text: String, val mentionedDate: Boolean = false)
+    data class FreeTalkResult(
+        val theme: String,
+        val angle: String? = null,
+        val text: String,
+        val mentionedDate: Boolean = false,
+    )
 
     suspend fun generateFreeTalk(ctx: FreeTalkContext): FreeTalkResult =
         withContext(Dispatchers.Default) {
@@ -366,8 +373,8 @@ class TalkGeneratorService(private val context: Context) {
                 }
                 val raw = extractText(result)
                 if (raw != null) {
-                    parseFreeTalkResult(raw, ctx).copy(mentionedDate = ctx.mentionDate).also {
-                        Log.d(TAG, "FreeTalk生成完了: theme=${it.theme}")
+                    parseFreeTalkResult(raw, ctx).also {
+                        Log.d(TAG, "FreeTalk生成完了: theme=${it.theme}, angle=${it.angle}")
                         Log.d(TAG, "FreeTalk本文: ${it.text}")
                     }
                 } else {
@@ -378,79 +385,70 @@ class TalkGeneratorService(private val context: Context) {
         }
 
     private fun buildFreeTalkPrompt(ctx: FreeTalkContext): String {
-        val hasArtistTheme = ctx.availableThemes.contains(FreeTalkTheme.ARTIST.label)
-        val hasGenreTheme = ctx.availableThemes.contains(FreeTalkTheme.GENRE.label)
-        // アーティスト名リストは ARTIST テーマが選択肢にある場合のみ渡す（他テーマでの混入を防ぐ）
-        val artistLine = if (hasArtistTheme && ctx.recentArtists.isNotEmpty()) {
-            "最近かけた曲のアーティスト：${ctx.recentArtists.joinToString("、")}"
-        } else ""
-        val themesText = ctx.availableThemes.joinToString("\n") { theme ->
-            val angles = ctx.availableAngles[theme]
-            if (angles.isNullOrEmpty()) "・$theme" else "・$theme（例：${angles.first()}）"
-        }
-        val artistContextSection = if (ctx.artistContext != null) """
+        val hasMaterial = ctx.material != null ||
+            (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && ctx.artistContext != null) ||
+            (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty())
+        val charTarget = if (hasMaterial) "400〜500文字" else "150〜200文字"
 
-【アーティスト参考情報】
-${ctx.artistContext}
-
-ルール（アーティストテーマ選択時）：
-- 参考情報にある客観的な事実（デビュー年・出身・代表作・活動経歴など）を1〜2点盛り込む
-- 「心が洗われる」「エモーショナル」など主観的な感情表現は使わない
-- 参考情報にない内容は書かない
-""" else ""
-        val genreSection = if (hasGenreTheme && ctx.recentGenres.isNotEmpty()) """
-
-【最近かかった曲のジャンル・タグ】
-${ctx.recentGenres.joinToString("、")}
-
-ルール（ジャンルテーマ選択時）：
-- 上記タグに含まれるジャンルを具体的に取り上げる
-- ジャンルの特徴や歴史など客観的な情報を盛り込む
-- 参考情報にないジャンルは取り上げない
-""" else ""
-        val noArtistRule = if (!hasArtistTheme) "\n- 特定のアーティスト名・曲名は使わない（曲紹介と内容が重複するため）" else ""
-        val noDateRule = if (!ctx.mentionDate) "\n- 今日の日付（○月○日）はトークの中で言わない" else ""
         val dateLine = if (ctx.mentionDate) {
             "今日は${ctx.weekday}曜日、${ctx.month}月${ctx.day}日（${ctx.season}）、${ctx.hour}時ごろです。"
         } else {
             "今は${ctx.weekday}曜日（${ctx.season}）、${ctx.hour}時ごろです。"
         }
+
+        val themeSection = buildString {
+            append("テーマ：${ctx.selectedTheme.label}")
+            ctx.selectedAngle?.let { append("（切り口：$it）") }
+        }
+
+        val materialSection = buildString {
+            ctx.material?.let { append("\n【素材（必ず1つ以上取り上げること）】\n$it") }
+            if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && ctx.artistContext != null) {
+                append("\n\n【アーティスト参考情報】\n${ctx.artistContext}")
+                append("\nルール（アーティストテーマ）：参考情報の客観的な事実（デビュー年・出身・代表作等）を1〜2点盛り込む。参考情報にない内容は書かない。")
+            }
+            if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty()) {
+                append("\n\n【最近かかった曲のジャンル・タグ】\n${ctx.recentGenres.joinToString("、")}")
+                append("\nルール（ジャンルテーマ）：上記タグに含まれるジャンルを具体的に取り上げる。ジャンルの特徴や歴史など客観的な情報を盛り込む。")
+            }
+        }
+
+        val noArtistRule = if (ctx.selectedTheme != io.pocketdj.app.radio.FreeTalkTheme.ARTIST)
+            "\n- 特定のアーティスト名・曲名は使わない（曲紹介と内容が重複するため）" else ""
+        val noDateRule = if (!ctx.mentionDate) "\n- 今日の日付（○月○日）はトークの中で言わない" else ""
+        val dedupeRule = ctx.recentTalkSnippet
+            ?.let { "\n- 前回の出だし「$it」と異なる書き出し・内容にすること" } ?: ""
+
         return """
-あなたは「$STATION_NAME」というFMラジオ番組のDJです。自然な口語体でフリートークをしてください。
+あなたは「$STATION_NAME」のFMラジオDJです。自然な口語体でフリートークをしてください。
 
 $dateLine
-$artistLine
-$artistContextSection$genreSection
-今日話せるテーマ（この中から1つ選んでください）：
-$themesText
+$themeSection$materialSection
 
-最初の1行に「テーマ：{選んだテーマ名}」と書いてから本文を書いてください。
-本文は400〜500文字、読点多め、TTS読み上げで自然な文体で。
-感想・評価・主観的な絶賛表現（「素敵」「感動的」など）は控えめに。$noArtistRule$noDateRule
+ルール：
+- $charTarget で書く
+- 読点多め、TTS読み上げで自然な文体
+- 具体的な事実・数字・固有名詞を必ず1つ入れる
+- 感想・絶賛表現（「素敵」「感動的」等）は使わない
+- 「皆さんいかがお過ごしですか」「ゆっくり流れていきましょう」等の定型句は使わない$noArtistRule$noDateRule$dedupeRule
+
+良い例：「もう6月ですね。梅雨入りしたのに晴れが続いていて、今朝も蝉の声が聞こえました。」
+悪い例：「皆さんいかがお過ごしでしょうか。今日もいい音楽とともにゆっくり流れていきましょう。」
         """.trimIndent()
     }
 
     private fun parseFreeTalkResult(raw: String, ctx: FreeTalkContext): FreeTalkResult {
-        val lines = raw.lines()
-        val themeLine = lines.firstOrNull { it.startsWith("テーマ：") || it.startsWith("テーマ:") }
-        // LLM がラベル ("最近かけたアーティストの話") で返す場合も、enum 名 ("ARTIST") で返す場合も受け付ける
-        val rawTheme = themeLine
-            ?.removePrefix("テーマ：")?.removePrefix("テーマ:")?.trim()
-            ?: ctx.availableThemes.firstOrNull()
-            ?: "日常の小さな発見"
-        // プロンプトに「テーマ（例：アングル）」形式で渡した場合、LLM がアングル部分ごと返すことがある。
-        // availableThemes のラベルで前方一致して正規化することで recordTheme が確実に機能する。
-        val theme = ctx.availableThemes.find { rawTheme.startsWith(it) } ?: rawTheme
-        val text = lines
-            .dropWhile { it.startsWith("テーマ：") || it.startsWith("テーマ:") }
-            .joinToString("\n")
-            .trim()
-            .ifBlank { buildFreeTalkFallback(ctx).text }
-        return FreeTalkResult(theme = theme, text = text)
+        val text = raw.trim().ifBlank { buildFreeTalkFallback(ctx).text }
+        return FreeTalkResult(
+            theme = ctx.selectedTheme.name,
+            angle = ctx.selectedAngle,
+            text = text,
+            mentionedDate = ctx.mentionDate,
+        )
     }
 
     private fun buildFreeTalkFallback(ctx: FreeTalkContext): FreeTalkResult {
-        val theme = ctx.availableThemes.firstOrNull() ?: "日常の小さな発見"
+        val theme = ctx.selectedTheme.name
         val textsWithDate = listOf(
             "はい、今は${ctx.month}月${ctx.day}日、${ctx.weekday}曜日です。${ctx.season}の季節、皆さんはいかがお過ごしでしょうか。今日もいい音楽とともに、ゆっくり流れていきましょう。どうぞ引き続きお楽しみください。",
         )
@@ -459,7 +457,7 @@ $themesText
             "ただいまの時刻、${ctx.hour}時ごろです。${ctx.weekday}曜日の今日、いかがお過ごしですか。音楽と一緒に、ちょっとひと息ついてみてください。それでは次の曲もどうぞ。",
         )
         val texts = if (ctx.mentionDate) textsWithDate + textsWithoutDate else textsWithoutDate
-        return FreeTalkResult(theme = theme, text = texts.random(), mentionedDate = ctx.mentionDate)
+        return FreeTalkResult(theme = theme, angle = ctx.selectedAngle, text = texts.random(), mentionedDate = ctx.mentionDate)
     }
 
     fun close() {
