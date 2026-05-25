@@ -6,6 +6,8 @@ import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.radio.AnniversaryContextCache
+import io.pocketdj.app.radio.FreeTalkScheduler
+import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.RadioSettingsStore
@@ -14,6 +16,7 @@ import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -37,6 +40,9 @@ class PlaybackControllerTest {
     private lateinit var radioPerformanceService: RadioPerformanceService
     private lateinit var radioSettingsStore: RadioSettingsStore
     private lateinit var anniversaryContextCache: AnniversaryContextCache
+    private lateinit var freeTalkThemeHistory: FreeTalkThemeHistory
+    private lateinit var freeTalkScheduler: FreeTalkScheduler
+    private lateinit var freeTalkBgmPlayer: FreeTalkBgmPlayer
     private lateinit var controller: PlaybackController
 
     private val currentTrack = TrackInfo(
@@ -64,6 +70,11 @@ class PlaybackControllerTest {
         radioPerformanceService = mockk(relaxed = true)
         radioSettingsStore = mockk(relaxed = true)
         anniversaryContextCache = AnniversaryContextCache()
+        freeTalkThemeHistory = mockk(relaxed = true)
+        freeTalkScheduler = mockk(relaxed = true)
+        freeTalkBgmPlayer = mockk(relaxed = true)
+        every { radioSettingsStore.settingsFlow } returns MutableStateFlow(RadioSettings())
+        every { talkGeneratorService.isReadyFlow } returns MutableStateFlow(true)
         every { spotifyService.isPlaying } returns true
         every { talkGeneratorService.isReady } returns true
         coEvery { musicMetaClient.fetch(any(), any(), any()) } returns null
@@ -71,7 +82,7 @@ class PlaybackControllerTest {
         every { radioPerformanceService.buildAnnouncement(any(), any(), any(), any()) } returns null
         every { radioSettingsStore.settings } returns RadioSettings()
         coEvery { spotifyService.getCurrentPlaylistName() } returns null
-        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache)
+        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer)
     }
 
     @After

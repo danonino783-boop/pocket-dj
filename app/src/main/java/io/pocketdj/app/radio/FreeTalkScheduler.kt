@@ -5,6 +5,8 @@ import android.content.SharedPreferences
 
 private const val PREFS_NAME = "free_talk_scheduler"
 private const val KEY_LAST_INSERT_MS = "last_insert_ms"
+private const val KEY_LAST_DATE_MENTION_MS = "last_date_mention_ms"
+private const val DATE_MENTION_INTERVAL_MS = 6 * 60 * 60 * 1000L  // 6時間
 
 class FreeTalkScheduler(context: Context) {
 
@@ -22,6 +24,16 @@ class FreeTalkScheduler(context: Context) {
 
     fun recordInsert() {
         prefs.edit().putLong(KEY_LAST_INSERT_MS, System.currentTimeMillis()).apply()
+    }
+
+    fun canMentionDate(): Boolean {
+        val last = prefs.getLong(KEY_LAST_DATE_MENTION_MS, 0L)
+        if (last == 0L) return true
+        return (System.currentTimeMillis() - last) >= DATE_MENTION_INTERVAL_MS
+    }
+
+    fun recordDateMention() {
+        prefs.edit().putLong(KEY_LAST_DATE_MENTION_MS, System.currentTimeMillis()).apply()
     }
 
     private fun elapsedMinutes(): Long {

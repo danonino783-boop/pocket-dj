@@ -368,6 +368,7 @@ class PlaybackController(
             availableThemes = availableThemes.map { it.label },
             availableAngles = availableAngles,
             artistContext = artistContext,
+            mentionDate = freeTalkScheduler.canMentionDate(),
         )
         val result = talkGeneratorService.generateFreeTalk(ctx)
         nextFreeTalk = result
@@ -407,6 +408,7 @@ class PlaybackController(
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
             freeTalkThemeHistory.recordTheme(ft.theme, null)
             freeTalkScheduler.recordInsert()
+            if (ft.mentionedDate) freeTalkScheduler.recordDateMention()
             spotifyService.resume()
             delay(PAUSE_SETTLE_MS)
         }
