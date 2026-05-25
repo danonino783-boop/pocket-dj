@@ -11,7 +11,9 @@ import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
+import io.pocketdj.app.radio.ItunesChartRepository
 import io.pocketdj.app.radio.WeatherRepository
+import io.pocketdj.app.radio.toChartMaterialText
 import io.pocketdj.app.radio.toMaterialText
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
@@ -62,6 +64,7 @@ class PlaybackController(
     private val freeTalkScheduler: FreeTalkScheduler,
     private val freeTalkBgmPlayer: FreeTalkBgmPlayer,
     private val weatherRepository: WeatherRepository,
+    private val itunesChartRepository: ItunesChartRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -383,7 +386,13 @@ class PlaybackController(
             }
         } else null
 
-        val material = anniversaryMaterial ?: weatherMaterial
+        // チャート素材: MUSIC_RADIO テーマで iTunes Top5 を取得
+        val chartMaterial = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO) {
+            withTimeoutOrNull(5_000L) { itunesChartRepository.fetchTopSongs() }
+                ?.toChartMaterialText()
+        } else null
+
+        val material = anniversaryMaterial ?: chartMaterial ?: weatherMaterial
 
         val ctx = TalkGeneratorService.FreeTalkContext(
             weekday = weekday,
