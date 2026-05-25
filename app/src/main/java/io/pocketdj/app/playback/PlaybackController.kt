@@ -11,6 +11,8 @@ import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
+import io.pocketdj.app.radio.WeatherRepository
+import io.pocketdj.app.radio.toMaterialText
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
@@ -59,6 +61,7 @@ class PlaybackController(
     private val freeTalkThemeHistory: FreeTalkThemeHistory,
     private val freeTalkScheduler: FreeTalkScheduler,
     private val freeTalkBgmPlayer: FreeTalkBgmPlayer,
+    private val weatherRepository: WeatherRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -362,6 +365,17 @@ class PlaybackController(
             } else null
         } else null
 
+        // 天気素材: SEASON / FOOD / DAILY_LIFE テーマで取得
+        val weatherMaterial = when (selectedTheme) {
+            io.pocketdj.app.radio.FreeTalkTheme.SEASON,
+            io.pocketdj.app.radio.FreeTalkTheme.FOOD,
+            io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE -> {
+                withTimeoutOrNull(5_000L) { weatherRepository.fetchCurrent() }
+                    ?.toMaterialText()
+            }
+            else -> null
+        }
+
         val ctx = TalkGeneratorService.FreeTalkContext(
             weekday = weekday,
             month = month,
@@ -372,7 +386,7 @@ class PlaybackController(
             recentGenres = recentTags.take(10),
             selectedTheme = selectedTheme,
             selectedAngle = selectedAngle,
-            material = null,  // Phase 2 以降で天気・Wikipedia等を設定
+            material = weatherMaterial,
             artistContext = artistContext,
             mentionDate = freeTalkScheduler.canMentionDate(),
             recentTalkSnippet = freeTalkThemeHistory.getLastTalkSnippet(),

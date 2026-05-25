@@ -19,6 +19,7 @@ import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
+import io.pocketdj.app.radio.WeatherRepository
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.SpotifyServiceImpl
 import io.pocketdj.app.spotify.auth.SpotifyAuthManager
@@ -147,6 +148,12 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideWeatherRepository(
+        httpClient: OkHttpClient,
+    ): WeatherRepository = WeatherRepository(httpClient)
+
+    @Provides
+    @Singleton
     fun provideFreeTalkBgmPlayer(
         @ApplicationContext context: Context,
     ): FreeTalkBgmPlayer = FreeTalkBgmPlayer(context)
@@ -166,9 +173,10 @@ object AppModule {
         freeTalkThemeHistory: FreeTalkThemeHistory,
         freeTalkScheduler: FreeTalkScheduler,
         freeTalkBgmPlayer: FreeTalkBgmPlayer,
+        weatherRepository: WeatherRepository,
     ): PlaybackController = PlaybackController(
         spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient,
         persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache,
-        freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer,
+        freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository,
     )
 }
