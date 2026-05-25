@@ -126,6 +126,7 @@ dependencies {
     implementation(libs.hilt.navigation.compose)
     implementation(libs.coil.compose)
     implementation(libs.coil.network.okhttp)
+    implementation(libs.media3.exoplayer)
     debugImplementation(libs.compose.ui.tooling)
 
     // Test

@@ -3,6 +3,7 @@ package io.pocketdj.app.llm
 import android.content.Context
 import android.util.Log
 import io.pocketdj.app.music.MusicMeta
+import io.pocketdj.app.radio.FreeTalkTheme
 import io.pocketdj.app.spotify.TrackInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -376,7 +377,10 @@ class TalkGeneratorService(private val context: Context) {
         }
 
     private fun buildFreeTalkPrompt(ctx: FreeTalkContext): String {
-        val artistLine = if (ctx.recentArtists.isNotEmpty()) {
+        val hasArtistTheme = ctx.availableThemes.contains(FreeTalkTheme.ARTIST.label)
+        val hasGenreTheme = ctx.availableThemes.contains(FreeTalkTheme.GENRE.label)
+        // アーティスト名リストは ARTIST テーマが選択肢にある場合のみ渡す（他テーマでの混入を防ぐ）
+        val artistLine = if (hasArtistTheme && ctx.recentArtists.isNotEmpty()) {
             "最近かけた曲のアーティスト：${ctx.recentArtists.joinToString("、")}"
         } else ""
         val themesText = ctx.availableThemes.joinToString("\n") { theme ->
@@ -393,7 +397,7 @@ ${ctx.artistContext}
 - 「心が洗われる」「エモーショナル」など主観的な感情表現は使わない
 - 参考情報にない内容は書かない
 """ else ""
-        val genreSection = if (ctx.recentGenres.isNotEmpty()) """
+        val genreSection = if (hasGenreTheme && ctx.recentGenres.isNotEmpty()) """
 
 【最近かかった曲のジャンル・タグ】
 ${ctx.recentGenres.joinToString("、")}
@@ -403,6 +407,7 @@ ${ctx.recentGenres.joinToString("、")}
 - ジャンルの特徴や歴史など客観的な情報を盛り込む
 - 参考情報にないジャンルは取り上げない
 """ else ""
+        val noArtistRule = if (!hasArtistTheme) "\n- 特定のアーティスト名・曲名は使わない（曲紹介と内容が重複するため）" else ""
         return """
 あなたは「$STATION_NAME」というFMラジオ番組のDJです。自然な口語体でフリートークをしてください。
 
@@ -414,7 +419,7 @@ $themesText
 
 最初の1行に「テーマ：{選んだテーマ名}」と書いてから本文を書いてください。
 本文は400〜500文字、読点多め、TTS読み上げで自然な文体で。
-感想・評価・主観的な絶賛表現（「素敵」「感動的」など）は控えめに。
+感想・評価・主観的な絶賛表現（「素敵」「感動的」など）は控えめに。$noArtistRule
         """.trimIndent()
     }
 
