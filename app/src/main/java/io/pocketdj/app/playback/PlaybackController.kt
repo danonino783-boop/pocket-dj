@@ -373,8 +373,12 @@ class PlaybackController(
             io.pocketdj.app.radio.FreeTalkTheme.SEASON,
             io.pocketdj.app.radio.FreeTalkTheme.FOOD,
             io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE -> {
-                withTimeoutOrNull(5_000L) { weatherRepository.fetchCurrent() }
-                    ?.toMaterialText()
+                val loc = io.pocketdj.app.radio.prefectureByKey(
+                    radioSettingsStore.settings.weatherLocationKey
+                )
+                withTimeoutOrNull(5_000L) {
+                    weatherRepository.fetchCurrent(loc.lat, loc.lon, loc.name)
+                }?.toMaterialText()
             }
             else -> null
         }

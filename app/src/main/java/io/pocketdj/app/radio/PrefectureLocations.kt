@@ -1,0 +1,56 @@
+package io.pocketdj.app.radio
+
+data class PrefectureLocation(val key: String, val name: String, val lat: Double, val lon: Double)
+
+val PREFECTURE_LOCATIONS: List<PrefectureLocation> = listOf(
+    PrefectureLocation("hokkaido",  "札幌",   43.064, 141.347),
+    PrefectureLocation("aomori",    "青森",   40.824, 140.740),
+    PrefectureLocation("iwate",     "盛岡",   39.703, 141.153),
+    PrefectureLocation("miyagi",    "仙台",   38.269, 140.872),
+    PrefectureLocation("akita",     "秋田",   39.718, 140.103),
+    PrefectureLocation("yamagata",  "山形",   38.240, 140.364),
+    PrefectureLocation("fukushima", "福島",   37.750, 140.468),
+    PrefectureLocation("ibaraki",   "水戸",   36.342, 140.447),
+    PrefectureLocation("tochigi",   "宇都宮", 36.555, 139.883),
+    PrefectureLocation("gunma",     "前橋",   36.391, 139.060),
+    PrefectureLocation("saitama",   "さいたま",35.857,139.649),
+    PrefectureLocation("chiba",     "千葉",   35.604, 140.123),
+    PrefectureLocation("tokyo",     "東京",   35.689, 139.692),
+    PrefectureLocation("kanagawa",  "横浜",   35.448, 139.642),
+    PrefectureLocation("niigata",   "新潟",   37.902, 139.023),
+    PrefectureLocation("toyama",    "富山",   36.695, 137.211),
+    PrefectureLocation("ishikawa",  "金沢",   36.594, 136.626),
+    PrefectureLocation("fukui",     "福井",   36.065, 136.222),
+    PrefectureLocation("yamanashi", "甲府",   35.664, 138.568),
+    PrefectureLocation("nagano",    "長野",   36.651, 138.181),
+    PrefectureLocation("shizuoka",  "静岡",   34.977, 138.383),
+    PrefectureLocation("aichi",     "名古屋", 35.181, 136.906),
+    PrefectureLocation("mie",       "津",     34.730, 136.509),
+    PrefectureLocation("shiga",     "大津",   35.004, 135.869),
+    PrefectureLocation("kyoto",     "京都",   35.021, 135.756),
+    PrefectureLocation("osaka",     "大阪",   34.686, 135.520),
+    PrefectureLocation("hyogo",     "神戸",   34.691, 135.183),
+    PrefectureLocation("nara",      "奈良",   34.685, 135.833),
+    PrefectureLocation("wakayama",  "和歌山", 34.226, 135.168),
+    PrefectureLocation("tottori",   "鳥取",   35.504, 134.238),
+    PrefectureLocation("shimane",   "松江",   35.472, 133.051),
+    PrefectureLocation("okayama",   "岡山",   34.662, 133.935),
+    PrefectureLocation("hiroshima", "広島",   34.396, 132.459),
+    PrefectureLocation("yamaguchi", "山口",   34.186, 131.471),
+    PrefectureLocation("tokushima", "徳島",   34.066, 134.559),
+    PrefectureLocation("kagawa",    "高松",   34.340, 134.044),
+    PrefectureLocation("ehime",     "松山",   33.842, 132.766),
+    PrefectureLocation("kochi",     "高知",   33.559, 133.531),
+    PrefectureLocation("fukuoka",   "福岡",   33.606, 130.418),
+    PrefectureLocation("saga",      "佐賀",   33.249, 130.300),
+    PrefectureLocation("nagasaki",  "長崎",   32.745, 129.874),
+    PrefectureLocation("kumamoto",  "熊本",   32.790, 130.742),
+    PrefectureLocation("oita",      "大分",   33.239, 131.612),
+    PrefectureLocation("miyazaki",  "宮崎",   31.911, 131.424),
+    PrefectureLocation("kagoshima", "鹿児島", 31.560, 130.558),
+    PrefectureLocation("okinawa",   "那覇",   26.212, 127.681),
+)
+
+fun prefectureByKey(key: String): PrefectureLocation =
+    PREFECTURE_LOCATIONS.find { it.key == key }
+        ?: PREFECTURE_LOCATIONS.first { it.key == "tokyo" }

@@ -115,6 +115,10 @@ class SettingsViewModel @Inject constructor(
         radioSettingsStore.update(radioSettingsStore.settings.copy(freeTalkBgmEnabled = enabled))
     }
 
+    fun setWeatherLocation(key: String) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(weatherLocationKey = key))
+    }
+
     fun setSpeechRate(rate: Float) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(ttsSpeechRate = rate))
     }
