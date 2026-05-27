@@ -10,11 +10,7 @@ import kotlin.math.roundToInt
 
 private const val TAG = "WeatherRepository"
 
-// Open-Meteo: 無料・APIキー不要・商用利用可。東京固定。
-private const val URL = "https://api.open-meteo.com/v1/forecast" +
-    "?latitude=35.68&longitude=139.69" +
-    "&current=temperature_2m,weathercode,precipitation" +
-    "&timezone=Asia%2FTokyo"
+private const val BASE_URL = "https://api.open-meteo.com/v1/forecast"
 
 // WMO weather interpretation codes → 日本語ラベル
 private val WEATHER_CODE_LABEL = mapOf(
@@ -30,21 +26,25 @@ private val WEATHER_CODE_LABEL = mapOf(
 )
 
 data class WeatherInfo(
+    val cityName: String,
     val tempCelsius: Float,
     val conditionLabel: String,
     val precipitationMm: Float,
 )
 
 fun WeatherInfo.toMaterialText(): String = buildString {
-    append("現在の天気：${conditionLabel}、気温${tempCelsius.roundToInt()}度")
+    append("${cityName}の天気：${conditionLabel}、気温${tempCelsius.roundToInt()}度")
     if (precipitationMm > 0f) append("、降水量${precipitationMm}mm")
 }
 
 class WeatherRepository(private val httpClient: OkHttpClient) {
 
-    suspend fun fetchCurrent(): WeatherInfo? = withContext(Dispatchers.IO) {
+    suspend fun fetchCurrent(lat: Double, lon: Double, cityName: String): WeatherInfo? = withContext(Dispatchers.IO) {
         try {
-            val request = Request.Builder().url(URL).build()
+            val url = "$BASE_URL?latitude=$lat&longitude=$lon" +
+                "&current=temperature_2m,weathercode,precipitation" +
+                "&timezone=Asia%2FTokyo"
+            val request = Request.Builder().url(url).build()
             val body = httpClient.newCall(request).execute().use { resp ->
                 if (!resp.isSuccessful) {
                     Log.w(TAG, "天気取得失敗: ${resp.code}")
@@ -57,8 +57,8 @@ class WeatherRepository(private val httpClient: OkHttpClient) {
             val code = current.getInt("weathercode")
             val precip = current.getDouble("precipitation").toFloat()
             val label = WEATHER_CODE_LABEL[code] ?: "曇り"
-            WeatherInfo(tempCelsius = temp, conditionLabel = label, precipitationMm = precip)
-                .also { Log.d(TAG, "天気取得: $it") }
+            WeatherInfo(cityName = cityName, tempCelsius = temp, conditionLabel = label, precipitationMm = precip)
+                .also { Log.d(TAG, "天気取得($cityName): $it") }
         } catch (e: Exception) {
             Log.w(TAG, "天気取得例外: ${e.message}")
             null

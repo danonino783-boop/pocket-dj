@@ -27,6 +27,7 @@ private const val KEY_ANNIVERSARY_TALK_ENABLED = "anniversary_talk_enabled"
 private const val KEY_FREE_TALK_ENABLED    = "free_talk_enabled"
 private const val KEY_FREE_TALK_FREQUENCY  = "free_talk_frequency"
 private const val KEY_FREE_TALK_BGM_ENABLED = "free_talk_bgm_enabled"
+private const val KEY_WEATHER_LOCATION = "weather_location"
 private const val KEY_TTS_SPEECH_RATE = "tts_speech_rate"
 private const val KEY_TTS_PITCH       = "tts_pitch"
 private const val KEY_TTS_VOLUME      = "tts_volume"
@@ -63,6 +64,7 @@ class RadioSettingsStore(context: Context) {
             .putBoolean(KEY_FREE_TALK_ENABLED, settings.freeTalkEnabled)
             .putString(KEY_FREE_TALK_FREQUENCY, settings.freeTalkFrequency.name)
             .putBoolean(KEY_FREE_TALK_BGM_ENABLED, settings.freeTalkBgmEnabled)
+            .putString(KEY_WEATHER_LOCATION, settings.weatherLocationKey)
             .putFloat(KEY_TTS_SPEECH_RATE, settings.ttsSpeechRate)
             .putFloat(KEY_TTS_PITCH,       settings.ttsPitch)
             .putFloat(KEY_TTS_VOLUME,      settings.ttsVolume)
@@ -101,6 +103,7 @@ class RadioSettingsStore(context: Context) {
                 ?.let { runCatching { FreeTalkFrequency.valueOf(it) }.getOrNull() }
                 ?: FreeTalkFrequency.NORMAL,
             freeTalkBgmEnabled = prefs.getBoolean(KEY_FREE_TALK_BGM_ENABLED, true),
+            weatherLocationKey = prefs.getString(KEY_WEATHER_LOCATION, "tokyo") ?: "tokyo",
             ttsSpeechRate = prefs.getFloat(KEY_TTS_SPEECH_RATE, 1.0f),
             ttsPitch      = prefs.getFloat(KEY_TTS_PITCH,       1.0f),
             ttsVolume     = prefs.getFloat(KEY_TTS_VOLUME,      1.0f),

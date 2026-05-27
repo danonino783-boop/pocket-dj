@@ -12,14 +12,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
@@ -53,10 +57,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import io.pocketdj.app.llm.ModelState
 import io.pocketdj.app.radio.FreeTalkFrequency
 import io.pocketdj.app.radio.GREETING_MAX_LENGTH
+import io.pocketdj.app.radio.PREFECTURE_LOCATIONS
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.STATION_ID_MAX_ITEMS
 import io.pocketdj.app.radio.STATION_ID_MAX_LENGTH
 import io.pocketdj.app.radio.TimePeriod
+import io.pocketdj.app.radio.prefectureByKey
 import io.pocketdj.app.ui.theme.DjBg
 import io.pocketdj.app.ui.theme.DjBorder
 import io.pocketdj.app.ui.theme.DjBrand
@@ -371,6 +377,11 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
                 enabled = true,
                 onToggle = { viewModel.setFreeTalkBgmEnabled(!radioSettings.freeTalkBgmEnabled) },
             )
+            SettingsDivider()
+            WeatherLocationRow(
+                locationKey = radioSettings.weatherLocationKey,
+                onSelect = { viewModel.setWeatherLocation(it) },
+            )
         }
         SettingsDivider()
         SettingsToggleRow(
@@ -419,6 +430,60 @@ private fun FreeTalkFrequencyRow(frequency: FreeTalkFrequency, onSelect: (FreeTa
                         fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                         textAlign = TextAlign.Center,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeatherLocationRow(locationKey: String, onSelect: (String) -> Unit) {
+    val current = prefectureByKey(locationKey)
+    var expanded by remember { mutableStateOf(false) }
+
+    Box(Modifier.fillMaxWidth()) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { expanded = true }
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("天気の取得地点", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Text("フリートーク天気素材に使用", color = DjTextMute, fontSize = 11.sp,
+                    modifier = Modifier.padding(top = 3.dp))
+            }
+            Text(current.name, color = DjBrand2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("▾", color = DjTextMute, fontSize = 12.sp)
+        }
+        DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = { expanded = false },
+            modifier = Modifier
+                .background(DjSurface)
+                .border(1.dp, DjBorder, RoundedCornerShape(12.dp))
+                .width(160.dp)
+                .heightIn(max = 320.dp),
+        ) {
+            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
+                items(PREFECTURE_LOCATIONS) { loc ->
+                    val selected = loc.key == locationKey
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(loc.key); expanded = false }
+                            .background(if (selected) DjBrand.copy(alpha = 0.15f) else Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            loc.name,
+                            color = if (selected) DjBrand2 else DjText,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
                 }
             }
         }
