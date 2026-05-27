@@ -340,10 +340,11 @@ class TalkGeneratorService(private val context: Context) {
         val recentGenres: List<String> = emptyList(),
         val selectedTheme: io.pocketdj.app.radio.FreeTalkTheme,
         val selectedAngle: String? = null,
-        val material: String? = null,          // 外部素材（Phase 2以降: 天気・Wikipedia等）
+        val material: String? = null,          // 外部素材（天気・Wikipedia・iTunes等）
         val artistContext: String? = null,
         val mentionDate: Boolean = true,
         val recentTalkSnippets: List<String> = emptyList(),
+        val newsMaterial: String? = null,      // NHKニュース見出し（話のきっかけ）
     )
 
     data class FreeTalkResult(
@@ -427,6 +428,7 @@ class TalkGeneratorService(private val context: Context) {
                 append("\n\n【最近かかった曲のジャンル・タグ】\n${ctx.recentGenres.joinToString("、")}")
                 append("\nルール（ジャンルテーマ）：上記タグに含まれるジャンルを具体的に取り上げる。ジャンルの特徴や歴史など客観的な情報を盛り込む。")
             }
+            ctx.newsMaterial?.let { append("\n\n$it") }
         }
 
         // ARTIST / MUSIC_RADIO はアーティスト名・曲名を素材として使うため除外

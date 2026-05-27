@@ -83,7 +83,7 @@ class FreeTalkThemeHistoryTest {
 
     @Test
     fun `recordThemeで消化したDAILY_LIFEアングルはgetAvailableAnglesから除外される`() {
-        val angle = "朝のルーティン"
+        val angle = DAILY_LIFE_ANGLES.first()
         history.recordTheme(FreeTalkTheme.DAILY_LIFE.name, angle)
         val available = history.getAvailableAngles(FreeTalkTheme.DAILY_LIFE)
         assertFalse(available.contains(angle))
@@ -112,12 +112,64 @@ class FreeTalkThemeHistoryTest {
         assertEquals(MUSIC_RADIO_ANGLES.size, available.size)
     }
 
+    // ── SEASON アングルローテーション ───────────────────────────────────
+
+    @Test
+    fun `初期状態ではSEASONの季節別アングルが利用可能`() {
+        val available = history.getAvailableAngles(FreeTalkTheme.SEASON)
+        assertTrue(available.isNotEmpty())
+    }
+
+    @Test
+    fun `recordThemeで消化したSEASONアングルはgetAvailableAnglesから除外される`() {
+        val allAngles = history.getAvailableAngles(FreeTalkTheme.SEASON)
+        val angle = allAngles.first()
+        history.recordTheme(FreeTalkTheme.SEASON.name, angle)
+        val available = history.getAvailableAngles(FreeTalkTheme.SEASON)
+        assertFalse(available.contains(angle))
+        assertEquals(allAngles.size - 1, available.size)
+    }
+
+    @Test
+    fun `全SEASONアングル消化後にgetAvailableAnglesは全件リセットして返す`() {
+        val allAngles = history.getAvailableAngles(FreeTalkTheme.SEASON)
+        allAngles.forEach { history.recordTheme(FreeTalkTheme.SEASON.name, it) }
+        val available = history.getAvailableAngles(FreeTalkTheme.SEASON)
+        assertEquals(allAngles.size, available.size)
+    }
+
+    // ── FOOD アングルローテーション ─────────────────────────────────────
+
+    @Test
+    fun `初期状態ではFOODの季節別アングルが利用可能`() {
+        val available = history.getAvailableAngles(FreeTalkTheme.FOOD)
+        assertTrue(available.isNotEmpty())
+    }
+
+    @Test
+    fun `recordThemeで消化したFOODアングルはgetAvailableAnglesから除外される`() {
+        val allAngles = history.getAvailableAngles(FreeTalkTheme.FOOD)
+        val angle = allAngles.first()
+        history.recordTheme(FreeTalkTheme.FOOD.name, angle)
+        val available = history.getAvailableAngles(FreeTalkTheme.FOOD)
+        assertFalse(available.contains(angle))
+        assertEquals(allAngles.size - 1, available.size)
+    }
+
+    @Test
+    fun `全FOODアングル消化後にgetAvailableAnglesは全件リセットして返す`() {
+        val allAngles = history.getAvailableAngles(FreeTalkTheme.FOOD)
+        allAngles.forEach { history.recordTheme(FreeTalkTheme.FOOD.name, it) }
+        val available = history.getAvailableAngles(FreeTalkTheme.FOOD)
+        assertEquals(allAngles.size, available.size)
+    }
+
     // ── アングルなしテーマ ─────────────────────────────────────────────
 
     @Test
     fun `アングルが定義されていないテーマのgetAvailableAnglesはemptyListを返す`() {
         assertTrue(history.getAvailableAngles(FreeTalkTheme.GENRE).isEmpty())
         assertTrue(history.getAvailableAngles(FreeTalkTheme.ARTIST).isEmpty())
-        assertTrue(history.getAvailableAngles(FreeTalkTheme.SEASON).isEmpty())
+        assertTrue(history.getAvailableAngles(FreeTalkTheme.ANNIVERSARY).isEmpty())
     }
 }

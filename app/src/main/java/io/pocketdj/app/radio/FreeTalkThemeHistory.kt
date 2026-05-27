@@ -8,6 +8,8 @@ private const val KEY_DATE = "date"
 private const val KEY_USED_THEMES = "used_themes"
 private const val KEY_USED_MUSIC_RADIO_ANGLES = "used_music_radio_angles"
 private const val KEY_USED_DAILY_LIFE_ANGLES = "used_daily_life_angles"
+private const val KEY_USED_SEASON_ANGLES = "used_season_angles"
+private const val KEY_USED_FOOD_ANGLES = "used_food_angles"
 private const val KEY_TALK_SNIPPET_HISTORY = "talk_snippet_history"  // 改行区切り最大3件・日次リセット対象外
 
 class FreeTalkThemeHistory(context: Context) {
@@ -20,6 +22,9 @@ class FreeTalkThemeHistory(context: Context) {
         return "${cal.get(java.util.Calendar.YEAR)}-${cal.get(java.util.Calendar.DAY_OF_YEAR)}"
     }
 
+    private fun currentMonth(): Int =
+        java.util.Calendar.getInstance().get(java.util.Calendar.MONTH) + 1
+
     private fun resetIfNewDay() {
         val today = todayString()
         if (prefs.getString(KEY_DATE, null) != today) {
@@ -28,6 +33,8 @@ class FreeTalkThemeHistory(context: Context) {
                 .remove(KEY_USED_THEMES)
                 .remove(KEY_USED_MUSIC_RADIO_ANGLES)
                 .remove(KEY_USED_DAILY_LIFE_ANGLES)
+                .remove(KEY_USED_SEASON_ANGLES)
+                .remove(KEY_USED_FOOD_ANGLES)
                 .apply()
         }
     }
@@ -47,9 +54,12 @@ class FreeTalkThemeHistory(context: Context) {
     }
 
     fun getAvailableAngles(theme: FreeTalkTheme): List<String> {
+        val month = currentMonth()
         val (allAngles, key) = when (theme) {
             FreeTalkTheme.MUSIC_RADIO -> MUSIC_RADIO_ANGLES to KEY_USED_MUSIC_RADIO_ANGLES
             FreeTalkTheme.DAILY_LIFE  -> DAILY_LIFE_ANGLES  to KEY_USED_DAILY_LIFE_ANGLES
+            FreeTalkTheme.SEASON      -> seasonAngles(month) to KEY_USED_SEASON_ANGLES
+            FreeTalkTheme.FOOD        -> foodAngles(month)   to KEY_USED_FOOD_ANGLES
             else -> return emptyList()
         }
         val used = loadSet(key)
@@ -77,6 +87,8 @@ class FreeTalkThemeHistory(context: Context) {
             val angleKey = when (theme) {
                 FreeTalkTheme.MUSIC_RADIO -> KEY_USED_MUSIC_RADIO_ANGLES
                 FreeTalkTheme.DAILY_LIFE  -> KEY_USED_DAILY_LIFE_ANGLES
+                FreeTalkTheme.SEASON      -> KEY_USED_SEASON_ANGLES
+                FreeTalkTheme.FOOD        -> KEY_USED_FOOD_ANGLES
                 else -> null
             }
             if (angleKey != null) {

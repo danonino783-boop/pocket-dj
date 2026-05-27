@@ -7,9 +7,12 @@ import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.radio.AnniversaryContextCache
 import io.pocketdj.app.radio.FreeTalkScheduler
+import io.pocketdj.app.radio.DAILY_LIFE_MORNING_ONLY_SEEDS
 import io.pocketdj.app.radio.FreeTalkTheme
 import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.ItunesChartRepository
+import io.pocketdj.app.llm.WikipediaArtistCache
+import io.pocketdj.app.radio.NhkNewsRepository
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.RadioSettingsStore
@@ -48,6 +51,8 @@ class PlaybackControllerTest {
     private lateinit var freeTalkBgmPlayer: FreeTalkBgmPlayer
     private lateinit var weatherRepository: WeatherRepository
     private lateinit var itunesChartRepository: ItunesChartRepository
+    private lateinit var nhkNewsRepository: NhkNewsRepository
+    private lateinit var wikipediaArtistCache: WikipediaArtistCache
     private lateinit var controller: PlaybackController
 
     private val currentTrack = TrackInfo(
@@ -80,6 +85,8 @@ class PlaybackControllerTest {
         freeTalkBgmPlayer = mockk(relaxed = true)
         weatherRepository = mockk(relaxed = true)
         itunesChartRepository = mockk(relaxed = true)
+        nhkNewsRepository = mockk(relaxed = true)
+        wikipediaArtistCache = mockk(relaxed = true)
         every { radioSettingsStore.settingsFlow } returns MutableStateFlow(RadioSettings())
         every { talkGeneratorService.isReadyFlow } returns MutableStateFlow(true)
         every { spotifyService.isPlaying } returns true
@@ -89,7 +96,7 @@ class PlaybackControllerTest {
         every { radioPerformanceService.buildAnnouncement(any(), any(), any(), any()) } returns null
         every { radioSettingsStore.settings } returns RadioSettings()
         coEvery { spotifyService.getCurrentPlaylistName() } returns null
-        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository)
+        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache)
     }
 
     @After
@@ -253,8 +260,9 @@ class PlaybackControllerTest {
             every { radioSettingsStore.settings } returns RadioSettings(freeTalkEnabled = true)
             every { freeTalkThemeHistory.getAvailableThemes() } returns listOf(FreeTalkTheme.DAILY_LIFE)
             // 午後には「朝のルーティン」が除外され「休日の過ごし方」が選ばれる
+            val morningSeed = DAILY_LIFE_MORNING_ONLY_SEEDS.first()
             every { freeTalkThemeHistory.getAvailableAngles(FreeTalkTheme.DAILY_LIFE) } returns
-                listOf("朝のルーティン", "休日の過ごし方")
+                listOf(morningSeed, "休日の過ごし方")
             coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
             coEvery { talkGeneratorService.generateTalk(any(), any(), any()) } returns "トーク"
             coEvery { talkGeneratorService.generateFreeTalk(capture(ctxSlot)) } returns
@@ -264,7 +272,7 @@ class PlaybackControllerTest {
             advanceUntilIdle()
 
             coVerify(exactly = 1) { talkGeneratorService.generateFreeTalk(any()) }
-            assert(ctxSlot.captured.selectedAngle != "朝のルーティン") {
+            assert(ctxSlot.captured.selectedAngle != morningSeed) {
                 "午後(15時)は朝のルーティンが除外され他のアングルが選ばれるべき (actual: ${ctxSlot.captured.selectedAngle})"
             }
         } finally {

@@ -4,6 +4,7 @@ import android.util.Log
 import io.pocketdj.app.llm.PersistentTalkCache
 import io.pocketdj.app.llm.TalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.llm.WikipediaArtistCache
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.radio.AnniversaryContextCache
@@ -12,9 +13,11 @@ import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.radio.ItunesChartRepository
+import io.pocketdj.app.radio.NhkNewsRepository
 import io.pocketdj.app.radio.WeatherRepository
 import io.pocketdj.app.radio.toChartMaterialText
 import io.pocketdj.app.radio.toMaterialText
+import io.pocketdj.app.radio.toNewsMaterialText
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
@@ -65,6 +68,8 @@ class PlaybackController(
     private val freeTalkBgmPlayer: FreeTalkBgmPlayer,
     private val weatherRepository: WeatherRepository,
     private val itunesChartRepository: ItunesChartRepository,
+    private val nhkNewsRepository: NhkNewsRepository,
+    private val wikipediaArtistCache: WikipediaArtistCache,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -331,6 +336,38 @@ class PlaybackController(
                 freeTalkJob?.cancel()
                 freeTalkJob = launch { generateNextFreeTalk() }
             }
+
+            // キュー・最近再生アーティストの Wikipedia をバックグラウンドでキャッシュ
+            val artistsToCache = (queue.map { it.artist } + recentArtists.toList())
+                .filter { it.isNotBlank() }
+                .distinct()
+            if (artistsToCache.isNotEmpty()) {
+                launch { prefetchArtistWikipedia(artistsToCache) }
+            }
+        }
+    }
+
+    /**
+     * 未キャッシュのアーティスト Wikipedia コンテキストをバックグラウンドで取得・保存する。
+     * メイン先読みをブロックしないよう launch {} から呼ぶこと。
+     */
+    private suspend fun prefetchArtistWikipedia(artistNames: List<String>) {
+        for (name in artistNames) {
+            if (!currentCoroutineContext().isActive) break
+            if (wikipediaArtistCache.contains(name)) continue
+            try {
+                val ctx = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                    wikipediaClient.fetchArtistContext(name)
+                }
+                if (ctx != null) {
+                    wikipediaArtistCache.put(name, ctx)
+                    Log.d(TAG, "WikipediaArtistCache 保存: $name")
+                } else {
+                    Log.d(TAG, "WikipediaArtistCache: 記事なし $name")
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "WikipediaArtistCache フェッチ失敗: $name - ${e.message}")
+            }
         }
     }
 
@@ -367,23 +404,32 @@ class PlaybackController(
                 io.pocketdj.app.radio.timeOfDayAngles(hour).randomOrNull()
             } else {
                 val raw = freeTalkThemeHistory.getAvailableAngles(theme)
-                // DAILY_LIFE: 朝のルーティンは朝（5〜10時）のみ
-                val filtered = if (theme == io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE)
-                    raw.filter { it != "朝のルーティン" || hour in 5..10 }.ifEmpty { raw }
-                else raw
+                val filtered = if (theme == io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE) {
+                    // 朝専用・夜専用シードを時間帯でフィルター
+                    raw.filter { seed ->
+                        when {
+                            seed in io.pocketdj.app.radio.DAILY_LIFE_MORNING_ONLY_SEEDS -> hour in 5..10
+                            seed in io.pocketdj.app.radio.DAILY_LIFE_NIGHT_ONLY_SEEDS   -> hour >= 19
+                            else -> true
+                        }
+                    }.ifEmpty { raw }
+                } else raw
                 filtered.randomOrNull()
             }
 
         val selectedAngle = angleFor(selectedTheme)
         Log.d(TAG, "FreeTalk selected: theme=${selectedTheme.name}, angle=$selectedAngle")
 
-        // artistContext は ARTIST テーマ選択時のみ取得
+        // artistContext は ARTIST テーマ選択時のみ取得（キャッシュヒット優先）
         val artistContext = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST) {
             val topArtist = recentArtists.lastOrNull()
             if (topArtist != null) {
-                withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                    wikipediaClient.fetchArtistContext(topArtist)
-                }
+                wikipediaArtistCache.get(topArtist)
+                    ?: withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                        wikipediaClient.fetchArtistContext(topArtist)?.also { ctx ->
+                            wikipediaArtistCache.put(topArtist, ctx)
+                        }
+                    }
             } else null
         } else null
 
@@ -431,8 +477,18 @@ class PlaybackController(
                 ?.toChartMaterialText()
         } else null
 
+        // ニュース素材: DAILY_LIFE / TIME_OF_DAY テーマで NHK ニュース見出しを取得
+        val newsMaterial = when (effectiveTheme) {
+            io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE,
+            io.pocketdj.app.radio.FreeTalkTheme.TIME_OF_DAY -> withTimeoutOrNull(5_000L) {
+                nhkNewsRepository.fetchHeadlines()
+            }?.takeIf { it.isNotEmpty() }
+                ?.toNewsMaterialText()
+            else -> null
+        }
+
         val material = anniversaryMaterial ?: chartMaterial ?: weatherMaterial
-        Log.d(TAG, "FreeTalk material: weather=${weatherMaterial != null}, anniversary=${anniversaryMaterial != null}, chart=${chartMaterial != null}, effective=${material != null}")
+        Log.d(TAG, "FreeTalk material: weather=${weatherMaterial != null}, anniversary=${anniversaryMaterial != null}, chart=${chartMaterial != null}, news=${newsMaterial != null}, effective=${material != null}")
 
         val ctx = TalkGeneratorService.FreeTalkContext(
             weekday = weekday,
@@ -448,6 +504,7 @@ class PlaybackController(
             artistContext = artistContext,
             mentionDate = freeTalkScheduler.canMentionDate(),
             recentTalkSnippets = freeTalkThemeHistory.getLastTalkSnippets(),
+            newsMaterial = newsMaterial,
         )
         val result = talkGeneratorService.generateFreeTalk(ctx)
         nextFreeTalk = result
