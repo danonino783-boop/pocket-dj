@@ -3,7 +3,7 @@ package io.pocketdj.app.radio
 enum class FreeTalkTheme(val label: String) {
     TIME_OF_DAY("時間帯・曜日の雑談"),
     SEASON("季節のあるある"),
-    ANNIVERSARY("今日は○○の日"),  // Issue #68 連携後に有効化
+    ANNIVERSARY("今日は○○の日"),
     ARTIST("最近かけたアーティストの話"),
     GENRE("今かかっている音楽のジャンルの話"),
     FOOD("季節の食べ物・グルメの話"),

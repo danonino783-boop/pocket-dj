@@ -490,6 +490,9 @@ class PlaybackController(
         val material = anniversaryMaterial ?: chartMaterial ?: weatherMaterial
         Log.d(TAG, "FreeTalk material: weather=${weatherMaterial != null}, anniversary=${anniversaryMaterial != null}, chart=${chartMaterial != null}, news=${newsMaterial != null}, effective=${material != null}")
 
+        // ANNIVERSARY / MUSIC_RADIO はプロンプト構成上、日付告知が必須
+        val forceDate = (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY ||
+            effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO) && material != null
         val ctx = TalkGeneratorService.FreeTalkContext(
             weekday = weekday,
             month = month,
@@ -502,7 +505,7 @@ class PlaybackController(
             selectedAngle = effectiveAngle,
             material = material,
             artistContext = artistContext,
-            mentionDate = freeTalkScheduler.canMentionDate(),
+            mentionDate = forceDate || freeTalkScheduler.canMentionDate(),
             recentTalkSnippets = freeTalkThemeHistory.getLastTalkSnippets(),
             newsMaterial = newsMaterial,
         )

@@ -393,7 +393,96 @@ class TalkGeneratorService(private val context: Context) {
             }
         }
 
-    private fun buildFreeTalkPrompt(ctx: FreeTalkContext): String {
+    private fun buildFreeTalkPrompt(ctx: FreeTalkContext): String = when {
+        ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY && ctx.material != null ->
+            buildAnniversaryPrompt(ctx)
+        ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO && ctx.material != null ->
+            buildMusicRadioPrompt(ctx)
+        else -> buildDefaultFreeTalkPrompt(ctx)
+    }
+
+    private fun buildAnniversaryPrompt(ctx: FreeTalkContext): String {
+        val dedupeRules = ctx.recentTalkSnippets.take(3)
+            .joinToString("") { "\n- 「$it」で始めてはいけない" }
+        return """
+あなたは「$STATION_NAME」のFMラジオDJです。自然な口語体で「今日はなんの日」コーナーのフリートークをしてください。
+
+今日は${ctx.weekday}曜日、${ctx.month}月${ctx.day}日（${ctx.season}）、${ctx.hour}時ごろです。
+
+テーマ：今日はなんの日
+
+【話の構成（必ずこの順で）】
+1. 今日の日付（${ctx.month}月${ctx.day}日）を自然な形で伝える
+2. 下記【今日の記念日・できごと】の内容を1〜2つ、そのまま事実として伝える
+3. 伝えた内容の中から気になる話題を1つ選んで、個人の感想・連想・関連知識に自然に広げる
+
+【今日の記念日・できごと】
+${ctx.material}
+
+【絶対に守るルール】
+- 「すごく」「なんだか」はこのトーク内で一度も使ってはいけない
+- 「〜んですよね」「〜かもしれません」を文末で連続して使わない（同じ語尾は2回以上連続禁止）
+- 「BGMにしながら」「音楽をBGMに」等の表現は使わない（リスナーはすでに音楽を聴いている）
+- 「はい、承知しました」「〜始めますね」等の前置き文を書かない
+- 「（BGM…）」「---」等の舞台指示・記号・区切り文字を書かない
+- 書き出しは毎回変える。曜日・時刻・天気の情景描写から始めない$dedupeRules
+
+【その他のルール】
+- 400〜500文字で書く、段落分けせず1つながりの文章で
+- 読点多め、TTS読み上げで自然な文体
+- 感情を直接言語化する表現を自然に1つ入れる（「思わず〜」「ちょっと〜した気がして」等）
+- 「皆さんいかがお過ごしですか」「ゆっくり流れていきましょう」等の定型句は使わない
+- 【今日の記念日・できごと】に日本と海外の記念日が混在する場合、日本の記念日・年中行事を優先して取り上げる
+- 記念日・できごとの内容は作り話・憶測禁止、事実をそのまま伝える
+- 事実を伝えた後は、自分の感想・連想・関連知識に自然に広げてよい
+
+良い例：「今日は5月14日、バレンタインデーのちょうど3ヶ月後にあたる日で、ロゴマークの日というのがあるんですよ。ロゴって、よく見ると意外と深いデザインが隠れていて、思わず調べ始めてしまうんですよね。そういえば昔、よく行っていたコーヒーショップのロゴが実は人魚のイラストだと知って、なんかちょっと得した気分になったのを覚えています。」
+悪い例①：「はい、承知いたしました。Pocket DJの時間ですよ。（BGM：軽快な曲がフェードイン）」
+悪い例②：「今日の記念日についてご説明します。○○の日は○○年に○○によって制定されました。」
+        """.trimIndent()
+    }
+
+    private fun buildMusicRadioPrompt(ctx: FreeTalkContext): String {
+        val dedupeRules = ctx.recentTalkSnippets.take(3)
+            .joinToString("") { "\n- 「$it」で始めてはいけない" }
+        return """
+あなたは「$STATION_NAME」のFMラジオDJです。自然な口語体でApple Musicランキング紹介のフリートークをしてください。
+
+今日は${ctx.weekday}曜日、${ctx.month}月${ctx.day}日（${ctx.season}）、${ctx.hour}時ごろです。
+
+テーマ：Apple Musicランキング紹介
+
+【話の構成（必ずこの順で）】
+1. 今日の日付（${ctx.month}月${ctx.day}日）を自然な形で伝える
+2. 下記【チャート情報】のランキングを1位から順にすべて紹介する
+3. ランキングの中で気になる曲・アーティスト・傾向を1つ選んで、軽くトークを広げる
+
+【チャート情報】
+${ctx.material}
+
+【絶対に守るルール】
+- 「すごく」「なんだか」はこのトーク内で一度も使ってはいけない
+- 「〜んですよね」「〜かもしれません」を文末で連続して使わない（同じ語尾は2回以上連続禁止）
+- 「BGMにしながら」「音楽をBGMに」等の表現は使わない（リスナーはすでに音楽を聴いている）
+- 「はい、承知しました」「〜始めますね」等の前置き文を書かない
+- 「（BGM…）」「---」等の舞台指示・記号・区切り文字を書かない
+- 書き出しは毎回変える。曜日・時刻・天気の情景描写から始めない$dedupeRules
+
+【その他のルール】
+- 400〜500文字で書く、段落分けせず1つながりの文章で
+- 読点多め、TTS読み上げで自然な文体
+- 感情を直接言語化する表現を自然に1つ入れる（「思わず〜」「ちょっと〜した気がして」等）
+- 「皆さんいかがお過ごしですか」「ゆっくり流れていきましょう」等の定型句は使わない
+- 曲名・アーティスト名は【チャート情報】の通りに正確に使う
+- チャート情報にない事実は付け加えない
+
+良い例：「今日は○月○日、今週の日本Apple Musicチャートを見ていきましょう。1位は○○で○○、2位が○○の○○、3位は○○で○○、4位が○○の○○、5位は○○で○○となっています。この中で気になったのは1位の○○で、最近こういうサウンドが増えてきた気がして、ちょっとおもしろいなと思ったんですよね。」
+悪い例①：「はい、承知いたしました。ランキング紹介を始めますね。」
+悪い例②：「今週も素晴らしい曲が並んでいますね！感動的なラインナップです！」
+        """.trimIndent()
+    }
+
+    private fun buildDefaultFreeTalkPrompt(ctx: FreeTalkContext): String {
         val hasMaterial = ctx.material != null ||
             (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && ctx.artistContext != null) ||
             (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty())
@@ -411,6 +500,11 @@ class TalkGeneratorService(private val context: Context) {
                 append("\n切り口（主題）：$it　← この切り口を中心に話す")
             }
         }
+
+        // 切り口がある場合、ラジオDJ定石の3段構成ガイドを付ける
+        val flowGuide = if (ctx.selectedAngle != null) {
+            "\n\n【話の流れ（参考）】\n切り口を入り口として、具体的な体験・感情の描写に展開し、自然な感想や余韻で着地する\n（きっかけ1〜2文 → 体験/情景/感情3〜5文 → 感想・余韻1〜2文）"
+        } else ""
 
         // 天気素材はアングルがある場合は「背景情報」として位置づける（主役にしない）
         val materialLabel = if (ctx.selectedAngle != null && ctx.material != null)
@@ -445,7 +539,7 @@ class TalkGeneratorService(private val context: Context) {
 あなたは「$STATION_NAME」のFMラジオDJです。自然な口語体でフリートークをしてください。
 
 $dateLine
-$themeSection$materialSection
+$themeSection$flowGuide$materialSection
 
 【絶対に守るルール】
 - 「すごく」「なんだか」はこのトーク内で一度も使ってはいけない
@@ -458,11 +552,12 @@ $themeSection$materialSection
 - $charTarget で書く、段落分けせず1つながりの文章で
 - 読点多め、TTS読み上げで自然な文体
 - 具体的な事実・数字・固有名詞を必ず1つ入れる
+- 感情を直接言語化する表現を自然に1つ入れる（「思わず〜」「ちょっと〜した気がして」等）
 - 感想・絶賛表現（「素敵」「感動的」「すごくないですか」等）は使わない
 - 「皆さんいかがお過ごしですか」「ゆっくり流れていきましょう」等の定型句は使わない
 - 時間帯に合った挨拶か、挨拶なしで本題から入る（9時なら「こんにちは」。夜に「こんばんは」は使わない）$noArtistRule$noDateRule
 
-良い例：「ふと気づいたんですが、最近の夕方って空気の質感が変わってきていて、23度くらいのちょうどいい気温が続いています。同じ帰り道でも光の向きが違うだけで全然ちがう景色に見えてきて、こういう変化に気づける季節って、どこか好きなんですよね。」
+良い例：「ふと、今朝コーヒーを淹れながら窓の外を見たら、空の色がいつもより少し濃い青で、思わず立ち止まってしまいました。季節が変わるたびに同じ景色が全然ちがって見えるのって、なんか不思議で、でもどこか好きなんですよね。」
 悪い例①：「はい、承知いたしました。Pocket DJの時間ですよ。（BGM：軽快な曲がフェードイン）」
 悪い例②：「皆さんいかがお過ごしでしょうか。今日もいい音楽とともにゆっくり流れていきましょう。」
 悪い例③：「この静かな雨音をBGMにしながら、今日の気分を整理してみようと思います。」

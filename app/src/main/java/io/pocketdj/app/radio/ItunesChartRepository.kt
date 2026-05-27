@@ -42,5 +42,6 @@ class ItunesChartRepository(private val httpClient: OkHttpClient) {
 
 fun List<String>.toChartMaterialText(): String? {
     if (isEmpty()) return null
-    return "今週の日本Apple Musicチャート：" + joinToString("、")
+    val ranked = mapIndexed { i, s -> "${i + 1}位 $s" }.joinToString("、")
+    return "今週の日本Apple Musicチャート：$ranked"
 }
