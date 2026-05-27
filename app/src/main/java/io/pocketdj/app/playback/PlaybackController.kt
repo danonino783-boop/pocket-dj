@@ -49,6 +49,18 @@ private const val TAG = "PlaybackController"
 
 private const val META_FETCH_TIMEOUT_MS = 8_000L
 private const val WIKI_FETCH_TIMEOUT_MS = 5_000L
+
+private val FREE_TALK_OPENINGS = listOf(
+    "ここで少し、フリートークをはさみます。",
+    "ちょっとだけ寄り道して、フリートークのお時間です。",
+    "曲の合間に、一言お話しします。",
+    "ここで一息、フリートークのコーナーです。",
+    "少しだけ、話に付き合ってもらえますか。",
+    "ここでちょっと、フリートークをお届けします。",
+)
+
+private const val FREE_TALK_CLOSING =
+    "このコーナーはAIが考えたお話でお届けしています。フィクションを含みますので、あくまでもお楽しみとしてお聞きください。"
 // キャッシュミス時のリアルタイム生成用（短めに設定して TTS 開始まで数秒に抑える）
 private const val REALTIME_META_TIMEOUT_MS = 2_000L
 private const val REALTIME_WIKI_TIMEOUT_MS = 2_000L
@@ -539,6 +551,7 @@ class PlaybackController(
             delay(PAUSE_SETTLE_MS)
             val period = ftSettings.periodOf(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
+            ttsService.speak(FREE_TALK_OPENINGS.random(), timeoutMs = 15_000L)
             _ttsStateFlow.value = TtsPlaybackState(text = ft.text, nextTrack = null)
             try {
                 ttsService.speak(ft.text, timeoutMs = 300_000L)
@@ -546,6 +559,7 @@ class PlaybackController(
             } finally {
                 _ttsStateFlow.value = null
             }
+            ttsService.speak(FREE_TALK_CLOSING, timeoutMs = 15_000L)
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
             freeTalkThemeHistory.recordTheme(ft.theme, ft.angle, ft.text.take(50))
             freeTalkScheduler.recordInsert()
