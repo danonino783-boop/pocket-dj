@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -467,8 +465,12 @@ private fun WeatherLocationRow(locationKey: String, onSelect: (String) -> Unit) 
                 .width(160.dp)
                 .heightIn(max = 320.dp),
         ) {
-            LazyColumn(modifier = Modifier.heightIn(max = 320.dp)) {
-                items(PREFECTURE_LOCATIONS) { loc ->
+            Column(
+                modifier = Modifier
+                    .heightIn(max = 320.dp)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                PREFECTURE_LOCATIONS.forEach { loc ->
                     val selected = loc.key == locationKey
                     Box(
                         Modifier

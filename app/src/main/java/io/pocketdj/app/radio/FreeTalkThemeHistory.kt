@@ -8,7 +8,7 @@ private const val KEY_DATE = "date"
 private const val KEY_USED_THEMES = "used_themes"
 private const val KEY_USED_MUSIC_RADIO_ANGLES = "used_music_radio_angles"
 private const val KEY_USED_DAILY_LIFE_ANGLES = "used_daily_life_angles"
-private const val KEY_LAST_TALK_SNIPPET = "last_talk_snippet"  // 日次リセット対象外
+private const val KEY_TALK_SNIPPET_HISTORY = "talk_snippet_history"  // 改行区切り最大3件・日次リセット対象外
 
 class FreeTalkThemeHistory(context: Context) {
 
@@ -38,10 +38,11 @@ class FreeTalkThemeHistory(context: Context) {
     fun getAvailableThemes(): List<FreeTalkTheme> {
         resetIfNewDay()
         val used = loadSet(KEY_USED_THEMES)
-        val available = AVAILABLE_FREE_TALK_THEMES.filter { it.name !in used }
+        val allThemes = FreeTalkTheme.values().toList()
+        val available = allThemes.filter { it.name !in used }
         return available.ifEmpty {
             prefs.edit().remove(KEY_USED_THEMES).apply()
-            AVAILABLE_FREE_TALK_THEMES
+            allThemes
         }
     }
 
@@ -59,7 +60,10 @@ class FreeTalkThemeHistory(context: Context) {
         }
     }
 
-    fun getLastTalkSnippet(): String? = prefs.getString(KEY_LAST_TALK_SNIPPET, null)
+    fun getLastTalkSnippets(): List<String> {
+        val raw = prefs.getString(KEY_TALK_SNIPPET_HISTORY, null) ?: return emptyList()
+        return raw.split("\n").filter { it.isNotBlank() }
+    }
 
     fun recordTheme(themeNameOrLabel: String, angle: String?, textSnippet: String? = null) {
         // ラベル ("最近かけたアーティストの話") でも enum 名 ("ARTIST") でも受け付け、内部は enum 名で統一
@@ -80,7 +84,11 @@ class FreeTalkThemeHistory(context: Context) {
                 edit.putStringSet(angleKey, usedAngles)
             }
         }
-        textSnippet?.let { edit.putString(KEY_LAST_TALK_SNIPPET, it.take(30)) }
+        if (textSnippet != null) {
+            val existing = getLastTalkSnippets()
+            val newHistory = (listOf(textSnippet.take(50)) + existing).take(3)
+            edit.putString(KEY_TALK_SNIPPET_HISTORY, newHistory.joinToString("\n"))
+        }
         edit.apply()
     }
 }

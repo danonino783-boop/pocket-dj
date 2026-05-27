@@ -348,15 +348,34 @@ class PlaybackController(
             else     -> "冬"
         }
         // テーマ・アングルをKotlin側で決定（素材がないテーマは候補から除外）
-        val availableThemes = freeTalkThemeHistory.getAvailableThemes().filter { theme ->
+        val historyThemes = freeTalkThemeHistory.getAvailableThemes()
+        val preferredThemes = historyThemes.filter { theme ->
             when (theme) {
                 io.pocketdj.app.radio.FreeTalkTheme.ARTIST -> recentArtists.isNotEmpty()
                 io.pocketdj.app.radio.FreeTalkTheme.GENRE  -> recentTags.isNotEmpty()
                 else -> true
             }
         }
+        // 全テーマ消化でフィルター後が空になった場合は未フィルターリストで選ぶ（DAILY_LIFE固定ループを防ぐ）
+        val availableThemes = preferredThemes.ifEmpty { historyThemes }
+        Log.d(TAG, "FreeTalk historyThemes=${historyThemes.map{it.name}}, availableThemes=${availableThemes.map{it.name}}")
         val selectedTheme = availableThemes.randomOrNull() ?: io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE
-        val selectedAngle = freeTalkThemeHistory.getAvailableAngles(selectedTheme).randomOrNull()
+
+        // 時間帯に合わないアングルを除外するヘルパー
+        fun angleFor(theme: io.pocketdj.app.radio.FreeTalkTheme): String? =
+            if (theme == io.pocketdj.app.radio.FreeTalkTheme.TIME_OF_DAY) {
+                io.pocketdj.app.radio.timeOfDayAngles(hour).randomOrNull()
+            } else {
+                val raw = freeTalkThemeHistory.getAvailableAngles(theme)
+                // DAILY_LIFE: 朝のルーティンは朝（5〜10時）のみ
+                val filtered = if (theme == io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE)
+                    raw.filter { it != "朝のルーティン" || hour in 5..10 }.ifEmpty { raw }
+                else raw
+                filtered.randomOrNull()
+            }
+
+        val selectedAngle = angleFor(selectedTheme)
+        Log.d(TAG, "FreeTalk selected: theme=${selectedTheme.name}, angle=$selectedAngle")
 
         // artistContext は ARTIST テーマ選択時のみ取得
         val artistContext = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST) {
@@ -368,15 +387,31 @@ class PlaybackController(
             } else null
         } else null
 
-        // 天気素材: SEASON / FOOD / DAILY_LIFE テーマで取得
-        val weatherMaterial = when (selectedTheme) {
+        // ARTISTテーマで参考情報が取れなかった場合は別テーマに切り替え
+        val effectiveTheme: io.pocketdj.app.radio.FreeTalkTheme
+        val effectiveAngle: String?
+        if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && artistContext == null) {
+            val fallback = availableThemes
+                .filter { it != io.pocketdj.app.radio.FreeTalkTheme.ARTIST }
+                .randomOrNull() ?: io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE
+            effectiveTheme = fallback
+            effectiveAngle = angleFor(fallback)
+            Log.d(TAG, "ARTISTテーマ参考情報なし → フォールバック: ${fallback.name}")
+        } else {
+            effectiveTheme = selectedTheme
+            effectiveAngle = selectedAngle
+        }
+
+        // 天気素材: SEASON / FOOD / DAILY_LIFE / TIME_OF_DAY テーマで取得
+        val weatherMaterial = when (effectiveTheme) {
             io.pocketdj.app.radio.FreeTalkTheme.SEASON,
             io.pocketdj.app.radio.FreeTalkTheme.FOOD,
-            io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE -> {
+            io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE,
+            io.pocketdj.app.radio.FreeTalkTheme.TIME_OF_DAY -> {
                 val loc = io.pocketdj.app.radio.prefectureByKey(
                     radioSettingsStore.settings.weatherLocationKey
                 )
-                withTimeoutOrNull(5_000L) {
+                withTimeoutOrNull(10_000L) {
                     weatherRepository.fetchCurrent(loc.lat, loc.lon, loc.name)
                 }?.toMaterialText()
             }
@@ -384,19 +419,20 @@ class PlaybackController(
         }
 
         // 記念日素材: ANNIVERSARY テーマで Wikipedia 日付記事を取得
-        val anniversaryMaterial = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY) {
+        val anniversaryMaterial = if (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY) {
             withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
                 wikipediaClient.fetchDayArticle(month, day)
             }
         } else null
 
         // チャート素材: MUSIC_RADIO テーマで iTunes Top5 を取得
-        val chartMaterial = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO) {
+        val chartMaterial = if (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO) {
             withTimeoutOrNull(5_000L) { itunesChartRepository.fetchTopSongs() }
                 ?.toChartMaterialText()
         } else null
 
         val material = anniversaryMaterial ?: chartMaterial ?: weatherMaterial
+        Log.d(TAG, "FreeTalk material: weather=${weatherMaterial != null}, anniversary=${anniversaryMaterial != null}, chart=${chartMaterial != null}, effective=${material != null}")
 
         val ctx = TalkGeneratorService.FreeTalkContext(
             weekday = weekday,
@@ -406,12 +442,12 @@ class PlaybackController(
             hour = hour,
             recentArtists = recentArtists.toList(),
             recentGenres = recentTags.take(10),
-            selectedTheme = selectedTheme,
-            selectedAngle = selectedAngle,
+            selectedTheme = effectiveTheme,
+            selectedAngle = effectiveAngle,
             material = material,
             artistContext = artistContext,
             mentionDate = freeTalkScheduler.canMentionDate(),
-            recentTalkSnippet = freeTalkThemeHistory.getLastTalkSnippet(),
+            recentTalkSnippets = freeTalkThemeHistory.getLastTalkSnippets(),
         )
         val result = talkGeneratorService.generateFreeTalk(ctx)
         nextFreeTalk = result
@@ -434,6 +470,8 @@ class PlaybackController(
         // フリートーク挿入チェック
         val ftSettings = radioSettingsStore.settings
         val ft = nextFreeTalk
+        var paused = false
+
         if (ft != null && freeTalkScheduler.shouldInsert(ftSettings)) {
             nextFreeTalk = null
             Log.d(TAG, "フリートーク挿入: theme=${ft.theme}")
@@ -449,14 +487,12 @@ class PlaybackController(
                 _ttsStateFlow.value = null
             }
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
-            freeTalkThemeHistory.recordTheme(ft.theme, ft.angle, ft.text.take(30))
+            freeTalkThemeHistory.recordTheme(ft.theme, ft.angle, ft.text.take(50))
             freeTalkScheduler.recordInsert()
             if (ft.mentionedDate) freeTalkScheduler.recordDateMention()
-            spotifyService.resume()
-            delay(PAUSE_SETTLE_MS)
+            // resume() は呼ばない: 続く曲紹介TTS処理が一時停止状態のまま引き継ぐ
+            paused = true
         }
-
-        var paused = false
         var talk = talkCache.get(startingTrack)
             ?: persistentTalkCache.get(keyOf(startingTrack))?.also {
                 Log.d(TAG, "永続キャッシュヒット: ${startingTrack.title}")
@@ -470,6 +506,7 @@ class PlaybackController(
                 backgroundLlmAndPersist(startingTrack)
             } else if (!talkGeneratorService.isReady) {
                 Log.d(TAG, "キャッシュミス+LLM未準備: ${startingTrack.title} - 紹介スキップ")
+                if (paused) spotifyService.resume()
                 return
             } else {
                 // 通常モード + キャッシュミス: pause してリアルタイム生成し永続化

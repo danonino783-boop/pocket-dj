@@ -258,7 +258,7 @@ object PronunciationDictionary {
     fun preprocess(text: String): String {
         val sorted = entries.keys.sortedByDescending { it.length }
         return sorted.fold(text) { acc, key ->
-            acc.replace(key, entries[key]!!, ignoreCase = false)
+            acc.replace(key, entries[key]!!, ignoreCase = true)
         }
     }
 }

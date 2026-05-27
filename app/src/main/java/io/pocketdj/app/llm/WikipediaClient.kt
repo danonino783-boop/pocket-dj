@@ -117,7 +117,7 @@ class WikipediaClient(
                 .replace(Regex("<li>"), "\n- ")
                 .replace(Regex("<[^>]+>"), "")
                 .replace(Regex("\\[\\d+]"), "")   // 脚注番号 [1] 等を除去
-                .replace(Regex("\\s+"), " ")
+                .replace(Regex("[ \t]+"), " ")     // 改行は残してスペース・タブのみ正規化
                 .lines()
                 .map { it.trim() }
                 .filter { it.isNotBlank() }

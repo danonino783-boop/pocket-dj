@@ -14,6 +14,7 @@ browser = "1.8.0"
 json = "20231013"
 junit = "4.13.2"
 mockk = "1.13.14"
+robolectric = "4.14.1"
 mockwebserver = "4.12.0"
 compose-bom = "2025.04.01"
 coil = "3.1.0"
@@ -36,6 +37,7 @@ security-crypto = { group = "androidx.security", name = "security-crypto", versi
 androidx-browser = { group = "androidx.browser", name = "browser", version.ref = "browser" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+robolectric = { group = "org.robolectric", name = "robolectric", version.ref = "robolectric" }
 mockwebserver = { group = "com.squareup.okhttp3", name = "mockwebserver", version.ref = "mockwebserver" }
 json = { group = "org.json", name = "json", version.ref = "json" }
 coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutines" }

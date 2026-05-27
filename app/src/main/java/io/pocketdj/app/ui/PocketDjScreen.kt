@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -1207,20 +1208,28 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
 
             Spacer(Modifier.height(14.dp))
 
-            // Spoken text with bracket decoration
+            // Spoken text with bracket decoration (最大高さを制限してスキップボタンを常に表示)
+            val textScrollState = rememberScrollState()
+            LaunchedEffect(displayText) { textScrollState.animateScrollTo(textScrollState.maxValue) }
             val bracketStyle = SpanStyle(color = DjBrand2, fontWeight = FontWeight.Bold)
-            Text(
-                buildAnnotatedString {
-                    pushStyle(bracketStyle); append("「"); pop()
-                    append(displayText)
-                    if (isTyping) append("…")
-                    pushStyle(bracketStyle); append("」"); pop()
-                },
-                color = DjText,
-                fontSize = 15.sp,
-                lineHeight = (15 * 1.7).sp,
-                letterSpacing = 0.1.sp,
-            )
+            Column(
+                Modifier
+                    .heightIn(max = 240.dp)
+                    .verticalScroll(textScrollState),
+            ) {
+                Text(
+                    buildAnnotatedString {
+                        pushStyle(bracketStyle); append("「"); pop()
+                        append(displayText)
+                        if (isTyping) append("…")
+                        pushStyle(bracketStyle); append("」"); pop()
+                    },
+                    color = DjText,
+                    fontSize = 15.sp,
+                    lineHeight = (15 * 1.7).sp,
+                    letterSpacing = 0.1.sp,
+                )
+            }
 
             // Divider
             Box(

@@ -2,6 +2,7 @@ package io.pocketdj.app.llm
 
 import android.content.Context
 import android.util.Log
+import io.pocketdj.app.BuildConfig
 import io.pocketdj.app.music.MusicMeta
 import io.pocketdj.app.radio.FreeTalkTheme
 import io.pocketdj.app.spotify.TrackInfo
@@ -12,6 +13,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val TAG = "TalkGeneratorService"
 private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
@@ -338,7 +343,7 @@ class TalkGeneratorService(private val context: Context) {
         val material: String? = null,          // 外部素材（Phase 2以降: 天気・Wikipedia等）
         val artistContext: String? = null,
         val mentionDate: Boolean = true,
-        val recentTalkSnippet: String? = null, // 直前トーク冒頭30文字（差分指示用）
+        val recentTalkSnippets: List<String> = emptyList(),
     )
 
     data class FreeTalkResult(
@@ -376,10 +381,13 @@ class TalkGeneratorService(private val context: Context) {
                     parseFreeTalkResult(raw, ctx).also {
                         Log.d(TAG, "FreeTalk生成完了: theme=${it.theme}, angle=${it.angle}")
                         Log.d(TAG, "FreeTalk本文: ${it.text}")
+                        if (BuildConfig.DEBUG) saveFreeTalkLog(prompt, it.text, it.theme, it.angle)
                     }
                 } else {
                     Log.w(TAG, "FreeTalk: LLM出力なし → フォールバック")
-                    buildFreeTalkFallback(ctx)
+                    buildFreeTalkFallback(ctx).also {
+                        if (BuildConfig.DEBUG) saveFreeTalkLog(prompt, "[FALLBACK] ${it.text}", it.theme, it.angle)
+                    }
                 }
             }
         }
@@ -398,11 +406,19 @@ class TalkGeneratorService(private val context: Context) {
 
         val themeSection = buildString {
             append("テーマ：${ctx.selectedTheme.label}")
-            ctx.selectedAngle?.let { append("（切り口：$it）") }
+            ctx.selectedAngle?.let {
+                append("\n切り口（主題）：$it　← この切り口を中心に話す")
+            }
         }
 
+        // 天気素材はアングルがある場合は「背景情報」として位置づける（主役にしない）
+        val materialLabel = if (ctx.selectedAngle != null && ctx.material != null)
+            "背景情報（話の雰囲気・きっかけとして1つ以上自然に触れること。主題は切り口）"
+        else
+            "素材（必ず1つ以上取り上げること）"
+
         val materialSection = buildString {
-            ctx.material?.let { append("\n【素材（必ず1つ以上取り上げること）】\n$it") }
+            ctx.material?.let { append("\n【$materialLabel】\n$it") }
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && ctx.artistContext != null) {
                 append("\n\n【アーティスト参考情報】\n${ctx.artistContext}")
                 append("\nルール（アーティストテーマ）：参考情報の客観的な事実（デビュー年・出身・代表作等）を1〜2点盛り込む。参考情報にない内容は書かない。")
@@ -413,11 +429,15 @@ class TalkGeneratorService(private val context: Context) {
             }
         }
 
-        val noArtistRule = if (ctx.selectedTheme != io.pocketdj.app.radio.FreeTalkTheme.ARTIST)
+        // ARTIST / MUSIC_RADIO はアーティスト名・曲名を素材として使うため除外
+        val noArtistRule = if (ctx.selectedTheme != io.pocketdj.app.radio.FreeTalkTheme.ARTIST &&
+                               ctx.selectedTheme != io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO)
             "\n- 特定のアーティスト名・曲名は使わない（曲紹介と内容が重複するため）" else ""
         val noDateRule = if (!ctx.mentionDate) "\n- 今日の日付（○月○日）はトークの中で言わない" else ""
-        val dedupeRule = ctx.recentTalkSnippet
-            ?.let { "\n- 前回の出だし「$it」と異なる書き出し・内容にすること" } ?: ""
+        val dedupeRules = ctx.recentTalkSnippets.take(3)
+            .joinToString("") { "\n- 「$it」で始めてはいけない" }
+        val openingVarietyRule =
+            "\n- 書き出しは毎回変える。曜日・時刻・天気の情景描写から始めない（「水曜日の〜」「午後の〜」「今日は〜天気で〜」のような書き出し禁止）"
 
         return """
 あなたは「$STATION_NAME」のFMラジオDJです。自然な口語体でフリートークをしてください。
@@ -425,20 +445,25 @@ class TalkGeneratorService(private val context: Context) {
 $dateLine
 $themeSection$materialSection
 
-ルール：
+【絶対に守るルール】
+- 「すごく」「なんだか」はこのトーク内で一度も使ってはいけない
+- 「〜んですよね」「〜かもしれません」を文末で連続して使わない（同じ語尾は2回以上連続禁止）
+- 「BGMにしながら」「音楽をBGMに」等の表現は使わない（リスナーはすでに音楽を聴いている）
+- 「はい、承知しました」「〜始めますね」等の前置き文を書かない
+- 「（BGM…）」「---」等の舞台指示・記号・区切り文字を書かない$openingVarietyRule$dedupeRules
+
+【その他のルール】
 - $charTarget で書く、段落分けせず1つながりの文章で
 - 読点多め、TTS読み上げで自然な文体
 - 具体的な事実・数字・固有名詞を必ず1つ入れる
 - 感想・絶賛表現（「素敵」「感動的」「すごくないですか」等）は使わない
-- 「すごく」「なんだか」を多用しない
 - 「皆さんいかがお過ごしですか」「ゆっくり流れていきましょう」等の定型句は使わない
-- 「はい、承知しました」「〜始めますね」等の前置き文を書かない
-- 「（BGM…）」「---」等の舞台指示・記号・区切り文字を書かない
-- 時間帯に合った挨拶か、挨拶なしで本題から入る（9時なら「こんにちは」。夜に「こんばんは」は使わない）$noArtistRule$noDateRule$dedupeRule
+- 時間帯に合った挨拶か、挨拶なしで本題から入る（9時なら「こんにちは」。夜に「こんばんは」は使わない）$noArtistRule$noDateRule
 
-良い例：「今朝は気温22度で、晴れのち曇りという予報です。5月下旬にしては過ごしやすい朝で、窓を開けたら思ったより涼しくて驚きました。」
+良い例：「ふと気づいたんですが、最近の夕方って空気の質感が変わってきていて、23度くらいのちょうどいい気温が続いています。同じ帰り道でも光の向きが違うだけで全然ちがう景色に見えてきて、こういう変化に気づける季節って、どこか好きなんですよね。」
 悪い例①：「はい、承知いたしました。Pocket DJの時間ですよ。（BGM：軽快な曲がフェードイン）」
 悪い例②：「皆さんいかがお過ごしでしょうか。今日もいい音楽とともにゆっくり流れていきましょう。」
+悪い例③：「この静かな雨音をBGMにしながら、今日の気分を整理してみようと思います。」
         """.trimIndent()
     }
 
@@ -447,9 +472,52 @@ $themeSection$materialSection
         return FreeTalkResult(
             theme = ctx.selectedTheme.name,
             angle = ctx.selectedAngle,
-            text = text,
+            text = postprocessFreeTalkText(text),
             mentionedDate = ctx.mentionDate,
         )
+    }
+
+    // Gemma 2B はネガティブ制約を守れないため、生成後に後処理する
+    private fun postprocessFreeTalkText(text: String): String {
+        var result = text
+            .replace("なんだか", "どこか")
+            .replace("すごく", "とても")
+        // 禁止書き出し（曜日＋情景描写の1文目）を除去する
+        val firstDot = result.indexOf('。')
+        if (firstDot > 0) {
+            val firstSentence = result.substring(0, firstDot)
+            if (firstSentence.contains(Regex("[日月火水木金土]曜日"))) {
+                result = result.substring(firstDot + 1).trimStart()
+            }
+        }
+        // 降水量・mmの幻覚（Gemma 2B が小雨等から 0.1mm を生成する）を除去
+        result = result
+            .replace(Regex("降水量[^\n。、]{0,30}"), "")
+            .replace(Regex("\\d+(?:\\.\\d+)?\\s?mm[^以]"), "")
+        return result
+    }
+
+    private fun saveFreeTalkLog(prompt: String, generatedText: String, theme: String? = null, angle: String? = null) {
+        try {
+            val dir = File(context.getExternalFilesDir(null), "freetalk_logs")
+            dir.mkdirs()
+            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
+            File(dir, "freetalk_$ts.txt").writeText(buildString {
+                appendLine("=== META ===")
+                appendLine("version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                if (theme != null) appendLine("theme: $theme")
+                if (angle != null) appendLine("angle: $angle")
+                appendLine()
+                appendLine("=== PROMPT ===")
+                appendLine(prompt)
+                appendLine()
+                appendLine("=== GENERATED ===")
+                appendLine(generatedText)
+            })
+            Log.d(TAG, "FreeTalkログ保存: ${dir.absolutePath}/freetalk_$ts.txt")
+        } catch (e: Exception) {
+            Log.w(TAG, "FreeTalkログ保存失敗: ${e.message}")
+        }
     }
 
     private fun buildFreeTalkFallback(ctx: FreeTalkContext): FreeTalkResult {

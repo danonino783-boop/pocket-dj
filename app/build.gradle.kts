@@ -55,6 +55,7 @@ android {
     testOptions {
         unitTests {
             isReturnDefaultValues = true
+            isIncludeAndroidResources = true
         }
     }
 
@@ -135,4 +136,5 @@ dependencies {
     testImplementation(libs.mockwebserver)
     testImplementation(libs.json)
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.robolectric)
 }
