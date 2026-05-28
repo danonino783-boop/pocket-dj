@@ -33,7 +33,7 @@ class NhkNewsRepository(private val httpClient: OkHttpClient) {
                 }
                 resp.body?.string() ?: return@withContext emptyList()
             }
-            parseRssTitles(body, limit = 3).also { cache = now to it }
+            parseRssTitles(body, limit = 5).also { cache = now to it }
         } catch (e: Exception) {
             Log.w(TAG, "NHK news fetch exception: ${e.message}")
             emptyList()

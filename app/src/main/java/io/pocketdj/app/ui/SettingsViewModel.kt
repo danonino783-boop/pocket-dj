@@ -119,6 +119,26 @@ class SettingsViewModel @Inject constructor(
         radioSettingsStore.update(radioSettingsStore.settings.copy(weatherLocationKey = key))
     }
 
+    fun setNewsEnabled(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(newsEnabled = enabled))
+    }
+
+    fun setNewsMorningEnabled(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(newsMorningEnabled = enabled))
+    }
+
+    fun setNewsNoonEnabled(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(newsNoonEnabled = enabled))
+    }
+
+    fun setNewsEveningEnabled(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(newsEveningEnabled = enabled))
+    }
+
+    fun setNewsNightEnabled(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(newsNightEnabled = enabled))
+    }
+
     fun setSpeechRate(rate: Float) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(ttsSpeechRate = rate))
     }

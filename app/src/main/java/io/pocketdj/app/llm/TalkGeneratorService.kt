@@ -630,6 +630,51 @@ $themeSection$flowGuide$materialSection
         return FreeTalkResult(theme = theme, angle = ctx.selectedAngle, text = texts.random(), mentionedDate = ctx.mentionDate)
     }
 
+    suspend fun generateNewsBulletin(headlines: List<String>): List<String> =
+        withContext(Dispatchers.Default) {
+            generationMutex.withLock {
+                val currentEngine = engine
+                if (!isReady || currentEngine == null) {
+                    return@withLock applyNewsPrefix(headlines)
+                }
+                val prompt = buildString {
+                    appendLine("以下のニュース見出し${headlines.size}件を、それぞれ自然な日本語の1文に変換してください。")
+                    appendLine("各見出しを1行で出力してください（改行区切り）。")
+                    appendLine("番号・前後の挨拶は不要。各行はニュース本文のみ。")
+                    appendLine()
+                    headlines.forEachIndexed { i, title -> appendLine("${i + 1}. $title") }
+                }
+                val conv = try {
+                    currentEngine.createConversation()
+                } catch (e: Exception) {
+                    return@withLock applyNewsPrefix(headlines)
+                }
+                val raw = try {
+                    val result = conv.sendMessage(prompt)
+                    extractText(result)
+                } finally {
+                    runCatching { conv.close() }
+                }
+                val lines = raw?.trim()
+                    ?.lines()
+                    ?.map { it.trim() }
+                    ?.filter { it.isNotEmpty() }
+                    ?.take(headlines.size)
+                    ?: emptyList()
+                if (lines.size == headlines.size) applyNewsPrefix(lines)
+                else applyNewsPrefix(headlines)
+            }
+        }
+
+    private fun applyNewsPrefix(items: List<String>): List<String> =
+        items.mapIndexed { i, text ->
+            when (i) {
+                0              -> "1件目。$text"
+                items.size - 1 -> "最後に、$text"
+                else           -> "続いて、$text"
+            }
+        }
+
     fun close() {
         engine?.close()
         engine = null

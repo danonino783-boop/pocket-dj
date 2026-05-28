@@ -10,6 +10,8 @@ import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.radio.AnniversaryContextCache
 import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.FreeTalkThemeHistory
+import io.pocketdj.app.radio.NEWS_OUTRO
+import io.pocketdj.app.radio.NewsScheduler
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.radio.ItunesChartRepository
@@ -82,6 +84,7 @@ class PlaybackController(
     private val itunesChartRepository: ItunesChartRepository,
     private val nhkNewsRepository: NhkNewsRepository,
     private val wikipediaArtistCache: WikipediaArtistCache,
+    private val newsScheduler: NewsScheduler,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -109,6 +112,10 @@ class PlaybackController(
     private val recentTags = LinkedHashSet<String>()  // 直近曲の MusicBrainz タグ（重複排除）
     private var nextFreeTalk: TalkGeneratorService.FreeTalkResult? = null
     private var freeTalkJob: Job? = null
+
+    // ニュース: 枕詞付きヘッドラインのリスト（各要素が1 speak() 呼び出し分）
+    private var nextNewsScript: List<String>? = null
+    private var newsJob: Job? = null
 
     fun updateStaleMode(isStale: Boolean) {
         isStaleModeActive = isStale
@@ -342,6 +349,12 @@ class PlaybackController(
                 }
             }
 
+            // ニュース事前生成
+            if (newsScheduler.shouldInsert(radioSettingsStore.settings) != null && nextNewsScript == null) {
+                newsJob?.cancel()
+                newsJob = launch { generateNextNews() }
+            }
+
             // フリートーク背景生成
             val ftSettings = radioSettingsStore.settings
             if (ftSettings.freeTalkEnabled && talkGeneratorService.isReady && nextFreeTalk == null) {
@@ -539,12 +552,34 @@ class PlaybackController(
             return
         }
 
-        // フリートーク挿入チェック
         val ftSettings = radioSettingsStore.settings
         val ft = nextFreeTalk
         var paused = false
 
-        if (ft != null && freeTalkScheduler.shouldInsert(ftSettings)) {
+        // ニュース挿入チェック（フリートークより優先）
+        val newsSlot = newsScheduler.shouldInsert(ftSettings)
+        val newsItems = nextNewsScript
+        if (newsSlot != null && newsItems != null) {
+            nextNewsScript = null
+            newsScheduler.markDone(newsSlot)
+            Log.d(TAG, "ニュース挿入: slot=${newsSlot.name}, ${newsItems.size}件")
+            spotifyService.pause()
+            delay(PAUSE_SETTLE_MS)
+            _ttsStateFlow.value = TtsPlaybackState(text = newsItems.joinToString("\n"), nextTrack = null)
+            try {
+                ttsService.speak(newsSlot.intro, timeoutMs = 15_000L)
+                newsItems.forEach { item ->
+                    ttsService.speak(item, timeoutMs = 30_000L)
+                }
+                ttsService.speak(NEWS_OUTRO, timeoutMs = 15_000L)
+            } finally {
+                _ttsStateFlow.value = null
+            }
+            paused = true
+        }
+
+        // フリートーク挿入チェック
+        if (!paused && ft != null && freeTalkScheduler.shouldInsert(ftSettings)) {
             nextFreeTalk = null
             Log.d(TAG, "フリートーク挿入: theme=${ft.theme}")
             spotifyService.pause()
@@ -675,10 +710,20 @@ class PlaybackController(
         }
     }
 
+    private suspend fun generateNextNews() {
+        val headlines = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+            nhkNewsRepository.fetchHeadlines()
+        } ?: return
+        if (headlines.isEmpty()) return
+        nextNewsScript = talkGeneratorService.generateNewsBulletin(headlines)
+        Log.d(TAG, "ニューススクリプト生成完了: ${headlines.size}件")
+    }
+
     fun cancel() {
         pipelineJob?.cancel()
         prefetchJob?.cancel()
         freeTalkJob?.cancel()
+        newsJob?.cancel()
         freeTalkBgmPlayer.release()
     }
 

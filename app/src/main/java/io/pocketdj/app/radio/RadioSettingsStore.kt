@@ -31,6 +31,11 @@ private const val KEY_WEATHER_LOCATION = "weather_location"
 private const val KEY_TTS_SPEECH_RATE = "tts_speech_rate"
 private const val KEY_TTS_PITCH       = "tts_pitch"
 private const val KEY_TTS_VOLUME      = "tts_volume"
+private const val KEY_NEWS_ENABLED          = "news_enabled"
+private const val KEY_NEWS_MORNING_ENABLED  = "news_morning_enabled"
+private const val KEY_NEWS_NOON_ENABLED     = "news_noon_enabled"
+private const val KEY_NEWS_EVENING_ENABLED  = "news_evening_enabled"
+private const val KEY_NEWS_NIGHT_ENABLED    = "news_night_enabled"
 
 class RadioSettingsStore(context: Context) {
 
@@ -68,6 +73,11 @@ class RadioSettingsStore(context: Context) {
             .putFloat(KEY_TTS_SPEECH_RATE, settings.ttsSpeechRate)
             .putFloat(KEY_TTS_PITCH,       settings.ttsPitch)
             .putFloat(KEY_TTS_VOLUME,      settings.ttsVolume)
+            .putBoolean(KEY_NEWS_ENABLED,         settings.newsEnabled)
+            .putBoolean(KEY_NEWS_MORNING_ENABLED, settings.newsMorningEnabled)
+            .putBoolean(KEY_NEWS_NOON_ENABLED,    settings.newsNoonEnabled)
+            .putBoolean(KEY_NEWS_EVENING_ENABLED, settings.newsEveningEnabled)
+            .putBoolean(KEY_NEWS_NIGHT_ENABLED,   settings.newsNightEnabled)
             .apply()
         _settingsFlow.value = settings
     }
@@ -107,6 +117,11 @@ class RadioSettingsStore(context: Context) {
             ttsSpeechRate = prefs.getFloat(KEY_TTS_SPEECH_RATE, 1.0f),
             ttsPitch      = prefs.getFloat(KEY_TTS_PITCH,       1.0f),
             ttsVolume     = prefs.getFloat(KEY_TTS_VOLUME,      1.0f),
+            newsEnabled         = prefs.getBoolean(KEY_NEWS_ENABLED,         false),
+            newsMorningEnabled  = prefs.getBoolean(KEY_NEWS_MORNING_ENABLED, true),
+            newsNoonEnabled     = prefs.getBoolean(KEY_NEWS_NOON_ENABLED,    true),
+            newsEveningEnabled  = prefs.getBoolean(KEY_NEWS_EVENING_ENABLED, true),
+            newsNightEnabled    = prefs.getBoolean(KEY_NEWS_NIGHT_ENABLED,   true),
         )
     }
 }

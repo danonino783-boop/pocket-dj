@@ -384,9 +384,41 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
         SettingsDivider()
         SettingsToggleRow(
             label = "ニュース読み上げ",
-            sub = "最新ニュースを曲間に案内（外部APIが必要）",
-            comingSoon = true, checked = false, enabled = false, onToggle = {},
+            sub = "NHKニュースを朝・昼・夕方・夜の各1回、曲間に読み上げ",
+            checked = radioSettings.newsEnabled,
+            enabled = true,
+            onToggle = { viewModel.setNewsEnabled(!radioSettings.newsEnabled) },
         )
+        if (radioSettings.newsEnabled) {
+            SettingsDivider()
+            SettingsToggleRow(
+                label = "朝（6〜11時）",
+                checked = radioSettings.newsMorningEnabled,
+                enabled = true,
+                onToggle = { viewModel.setNewsMorningEnabled(!radioSettings.newsMorningEnabled) },
+            )
+            SettingsDivider()
+            SettingsToggleRow(
+                label = "昼（12〜15時）",
+                checked = radioSettings.newsNoonEnabled,
+                enabled = true,
+                onToggle = { viewModel.setNewsNoonEnabled(!radioSettings.newsNoonEnabled) },
+            )
+            SettingsDivider()
+            SettingsToggleRow(
+                label = "夕方（17〜20時）",
+                checked = radioSettings.newsEveningEnabled,
+                enabled = true,
+                onToggle = { viewModel.setNewsEveningEnabled(!radioSettings.newsEveningEnabled) },
+            )
+            SettingsDivider()
+            SettingsToggleRow(
+                label = "夜（21〜24時）",
+                checked = radioSettings.newsNightEnabled,
+                enabled = true,
+                onToggle = { viewModel.setNewsNightEnabled(!radioSettings.newsNightEnabled) },
+            )
+        }
         SettingsDivider()
         SettingsToggleRow(
             label = "天気予報読み上げ",

@@ -18,6 +18,7 @@ import io.pocketdj.app.playback.FreeTalkBgmPlayer
 import io.pocketdj.app.radio.AnniversaryContextCache
 import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.FreeTalkThemeHistory
+import io.pocketdj.app.radio.NewsScheduler
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.radio.ItunesChartRepository
@@ -175,6 +176,12 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideNewsScheduler(
+        @ApplicationContext context: Context,
+    ): NewsScheduler = NewsScheduler(context)
+
+    @Provides
+    @Singleton
     fun provideFreeTalkBgmPlayer(
         @ApplicationContext context: Context,
     ): FreeTalkBgmPlayer = FreeTalkBgmPlayer(context)
@@ -198,10 +205,11 @@ object AppModule {
         itunesChartRepository: ItunesChartRepository,
         nhkNewsRepository: NhkNewsRepository,
         wikipediaArtistCache: WikipediaArtistCache,
+        newsScheduler: NewsScheduler,
     ): PlaybackController = PlaybackController(
         spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient,
         persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache,
         freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository,
-        itunesChartRepository, nhkNewsRepository, wikipediaArtistCache,
+        itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler,
     )
 }
