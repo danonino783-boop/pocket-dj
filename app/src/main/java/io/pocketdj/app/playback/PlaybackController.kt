@@ -111,6 +111,8 @@ class PlaybackController(
     private val recentTags = LinkedHashSet<String>()  // 直近曲の MusicBrainz タグ（重複排除）
     private var nextFreeTalk: TalkGeneratorService.FreeTalkResult? = null
     private var freeTalkJob: Job? = null
+    // 直前のARTISTトークで使ったアーティスト名（短時間被り防止用、セッション内メモリ）
+    private var lastUsedArtistForTalk: String? = null
 
     // ニュース: 枕詞付きヘッドラインのリスト（各要素が1 speak() 呼び出し分）
     private var nextNewsScript: List<String>? = null
@@ -448,13 +450,26 @@ class PlaybackController(
         Log.d(TAG, "FreeTalk selected: theme=${selectedTheme.name}, angle=$selectedAngle")
 
         // artistContext は ARTIST テーマ選択時のみ取得
-        // 最近のアーティストを最新順にキャッシュ検索し、なければ最新アーティストをフェッチ
+        // 選択順: recentArtists（最新順・直前除外）→ キャッシュ全体（直前除外・shuffled）→ 全員（graceful degradation）
         val artistContext = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST) {
-            val cachedContext = recentArtists.reversed().firstNotNullOfOrNull { artist ->
-                wikipediaArtistCache.get(artist)
+            val allCached = wikipediaArtistCache.getAllArtistNames()
+            val recentSet = recentArtists.toSet()
+            val recentCandidates = recentArtists.reversed().filter { it != lastUsedArtistForTalk }
+            val otherCandidates = allCached
+                .filter { it !in recentSet && it != lastUsedArtistForTalk }
+                .shuffled()
+            // 全候補がゼロ（アーティストが1人しかいない等）はlastUsed制限を外して再試行
+            val searchList = (recentCandidates + otherCandidates).ifEmpty {
+                (recentArtists.reversed() + allCached.shuffled()).distinct()
+            }
+
+            var selectedArtist: String? = null
+            val cachedContext = searchList.firstNotNullOfOrNull { artist ->
+                wikipediaArtistCache.get(artist)?.also { selectedArtist = artist }
             }
             if (cachedContext != null) {
-                Log.d(TAG, "ARTISTテーマ: Wikipedia キャッシュヒット")
+                lastUsedArtistForTalk = selectedArtist
+                Log.d(TAG, "ARTISTテーマ: Wikipedia キャッシュヒット (artist=$selectedArtist)")
                 cachedContext
             } else {
                 val topArtist = recentArtists.lastOrNull()
@@ -462,6 +477,7 @@ class PlaybackController(
                     withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
                         wikipediaClient.fetchArtistContext(topArtist)?.also { ctx ->
                             wikipediaArtistCache.put(topArtist, ctx)
+                            lastUsedArtistForTalk = topArtist
                         }
                     }
                 } else null

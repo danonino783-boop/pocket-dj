@@ -48,6 +48,15 @@ class WikipediaArtistCache(context: Context) {
         Log.d(TAG, "保存: $artistName (計${map.size}件)")
     }
 
+    /** TTL内の全アーティスト名を返す（ARTIST テーマ候補選択用）。 */
+    suspend fun getAllArtistNames(): List<String> = mutex.withLock {
+        val map = loadMap()
+        val now = System.currentTimeMillis()
+        map.entries
+            .filter { now - it.value.optLong("cachedAt") <= TTL_MS }
+            .map { it.key }
+    }
+
     /** 有効なキャッシュエントリが存在するか確認（フェッチスキップ判定用）。 */
     suspend fun contains(artistName: String): Boolean = mutex.withLock {
         val map = loadMap()

@@ -336,6 +336,47 @@ class PlaybackControllerTest {
     }
 
     @Test
+    fun `ARTISTテーマで直前使用アーティストを除外してキャッシュ全体から別アーティストを選択する`() = runTest {
+        val ctxCapture = mutableListOf<TalkGeneratorService.FreeTalkContext>()
+        every { radioSettingsStore.settings } returns RadioSettings(freeTalkEnabled = true)
+        every { freeTalkThemeHistory.getAvailableThemes() } returns listOf(FreeTalkTheme.ARTIST)
+        // フリートーク消費を有効にして nextFreeTalk をクリアさせる
+        every { freeTalkScheduler.shouldInsert(any()) } returns true
+
+        // Current Artist はrecentArtistsにいる、Cached Artist はキャッシュのみに存在
+        coEvery { wikipediaArtistCache.get("Current Artist") } returns "現在のアーティスト記事"
+        coEvery { wikipediaArtistCache.get("Cached Artist") } returns "キャッシュ済みアーティスト記事"
+        coEvery { wikipediaArtistCache.getAllArtistNames() } returns listOf("Current Artist", "Cached Artist")
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(any(), any(), any()) } returns "トーク"
+        coEvery { talkGeneratorService.generateFreeTalk(any()) } answers {
+            ctxCapture.add(firstArg())
+            TalkGeneratorService.FreeTalkResult(theme = FreeTalkTheme.ARTIST.label, text = "アーティストの話")
+        }
+
+        // 1回目: Current Artist が使われる（除外なし）
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+
+        // フリートークを消費して nextFreeTalk = null にする
+        controller.onTrackEnded(nextTrack)
+
+        // 2回目: Current Artist は直前使用なので除外 → Cached Artist が選ばれる
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+
+        assert(ctxCapture.size == 2) {
+            "generateFreeTalkが2回呼ばれるべき (actual: ${ctxCapture.size})"
+        }
+        assert(ctxCapture[0].artistContext == "現在のアーティスト記事") {
+            "1回目はCurrent Artistの記事が使われるべき (actual: ${ctxCapture[0].artistContext})"
+        }
+        assert(ctxCapture[1].artistContext == "キャッシュ済みアーティスト記事") {
+            "2回目は直前アーティスト除外後にCached Artistが選ばれるべき (actual: ${ctxCapture[1].artistContext})"
+        }
+    }
+
+    @Test
     fun `キューに複数曲ある場合は先頭3曲分のトークを生成する`() = runTest {
         val track2 = TrackInfo("Track 2", "Artist 2", "Album 2")
         val track3 = TrackInfo("Track 3", "Artist 3", "Album 3")
