@@ -21,9 +21,10 @@ import io.pocketdj.app.radio.WeatherRepository
 import io.pocketdj.app.radio.WeatherScheduler
 import io.pocketdj.app.radio.WeatherSlot
 import io.pocketdj.app.radio.prefectureByKey
+import io.pocketdj.app.radio.REGION_CITIES
 import io.pocketdj.app.radio.toChartMaterialText
 import io.pocketdj.app.radio.toMaterialText
-import io.pocketdj.app.radio.toScriptText
+import io.pocketdj.app.radio.toRegionScriptText
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
@@ -33,6 +34,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -55,6 +58,28 @@ private const val TAG = "PlaybackController"
 
 private const val META_FETCH_TIMEOUT_MS = 8_000L
 private const val WIKI_FETCH_TIMEOUT_MS = 5_000L
+
+private val WEATHER_INTROS_TODAY = listOf(
+    "続いて、お天気情報をお届けします。",
+    "ここで天気予報のコーナーです。",
+    "今日のお天気をお伝えします。",
+)
+
+private val WEATHER_INTROS_TOMORROW = listOf(
+    "続いて、お天気情報をお届けします。",
+    "ここで天気予報のコーナーです。",
+    "明日のお天気をお伝えします。",
+)
+
+private val WEATHER_OUTROS_TODAY = listOf(
+    "以上、天気予報でした。お出かけの際はご参考ください。",
+    "以上、今日のお天気でした。",
+    "お天気に気をつけて、今日も良い一日を。",
+    "それでは引き続き、音楽をお楽しみください。",
+)
+
+private const val WEATHER_OUTRO_TOMORROW =
+    "明日のお出かけの参考にしてみてください。引き続き、音楽をお楽しみください。"
 
 private val FREE_TALK_OPENINGS = listOf(
     "ここで少し、フリートークをはさみます。",
@@ -466,6 +491,7 @@ class PlaybackController(
 
         // artistContext は ARTIST テーマ選択時のみ取得
         // 選択順: recentArtists（最新順・直前除外）→ キャッシュ全体（直前除外・shuffled）→ 全員（graceful degradation）
+        var resolvedArtistName: String? = null
         val artistContext = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST) {
             val allCached = wikipediaArtistCache.getAllArtistNames()
             val recentSet = recentArtists.toSet()
@@ -484,6 +510,7 @@ class PlaybackController(
             }
             if (cachedContext != null) {
                 lastUsedArtistForTalk = selectedArtist
+                resolvedArtistName = selectedArtist
                 Log.d(TAG, "ARTISTテーマ: Wikipedia キャッシュヒット (artist=$selectedArtist)")
                 cachedContext
             } else {
@@ -493,6 +520,7 @@ class PlaybackController(
                         wikipediaClient.fetchArtistContext(topArtist)?.also { ctx ->
                             wikipediaArtistCache.put(topArtist, ctx)
                             lastUsedArtistForTalk = topArtist
+                            resolvedArtistName = topArtist
                         }
                     }
                 } else null
@@ -563,6 +591,7 @@ class PlaybackController(
             selectedAngle = effectiveAngle,
             material = material,
             artistContext = artistContext,
+            artistName = resolvedArtistName,
             mentionDate = forceDate || freeTalkScheduler.canMentionDate(),
             recentTalkSnippets = freeTalkThemeHistory.getLastTalkSnippets(),
         )
@@ -776,12 +805,28 @@ class PlaybackController(
         val slot = weatherScheduler.shouldInsert(settings) ?: return
         val loc = prefectureByKey(settings.weatherLocationKey)
         val region = PREFECTURE_REGION[loc.key] ?: loc.name
+        val regionKeys = REGION_CITIES[region] ?: listOf(loc.key)
         val dayOffset = if (slot == WeatherSlot.TODAY) 0 else 1
-        val info = withTimeoutOrNull(10_000L) {
-            weatherRepository.fetchForecast(loc.lat, loc.lon, loc.name, region, dayOffset)
-        } ?: return
-        nextWeatherScript = info.toScriptText()
-        Log.d(TAG, "天気予報スクリプト生成完了: slot=${slot.name}")
+
+        val forecasts = coroutineScope {
+            regionKeys.map { key ->
+                async {
+                    val city = prefectureByKey(key)
+                    withTimeoutOrNull(8_000L) {
+                        weatherRepository.fetchForecast(city.lat, city.lon, city.name, region, dayOffset)
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+        if (forecasts.isEmpty()) return
+
+        val intro = if (slot == WeatherSlot.TODAY) WEATHER_INTROS_TODAY.random()
+                    else WEATHER_INTROS_TOMORROW.random()
+        val body = forecasts.toRegionScriptText()
+        val outro = if (slot == WeatherSlot.TODAY) WEATHER_OUTROS_TODAY.random()
+                    else WEATHER_OUTRO_TOMORROW
+        nextWeatherScript = "$intro$body$outro"
+        Log.d(TAG, "天気予報スクリプト生成完了: slot=${slot.name}, cities=${forecasts.size}")
     }
 
     fun cancel() {

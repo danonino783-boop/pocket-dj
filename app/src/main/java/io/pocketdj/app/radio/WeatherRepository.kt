@@ -46,20 +46,23 @@ data class WeatherForecastInfo(
     val isToday: Boolean,
 )
 
-fun WeatherForecastInfo.toScriptText(): String {
-    val timeLabel = if (isToday) "今日" else "明日"
-    val intro = "${regionName}の${timeLabel}の天気予報です。"
-    val body = "${cityName}は${conditionLabel}で、最高気温${tempMaxCelsius.roundToInt()}度、" +
-               "最低気温${tempMinCelsius.roundToInt()}度の見込みです。"
-    val rain = if (precipitationMm >= 1f) "傘をお持ちください。" else ""
-    return "$intro$body$rain"
+fun List<WeatherForecastInfo>.toRegionScriptText(): String {
+    if (isEmpty()) return ""
+    val first = first()
+    val timeLabel = if (first.isToday) "今日" else "明日"
+    val header = "${first.regionName}の${timeLabel}の天気予報です。"
+    val cities = joinToString("") { info ->
+        "${info.cityName}は${info.conditionLabel}で、最高${info.tempMaxCelsius.roundToInt()}度、最低${info.tempMinCelsius.roundToInt()}度。"
+    }
+    val rain = if (any { it.precipitationMm >= 1f }) "傘をお持ちください。" else ""
+    return "$header$cities$rain"
 }
 
 class WeatherRepository(private val httpClient: OkHttpClient) {
 
     private data class ForecastCacheKey(val lat: Double, val lon: Double, val dayOffset: Int)
-    private data class ForecastCacheEntry(val key: ForecastCacheKey, val ts: Long, val info: WeatherForecastInfo)
-    @Volatile private var forecastCache: ForecastCacheEntry? = null
+    private data class ForecastCacheEntry(val ts: Long, val info: WeatherForecastInfo)
+    @Volatile private var forecastCacheMap: Map<ForecastCacheKey, ForecastCacheEntry> = emptyMap()
 
     suspend fun fetchForecast(
         lat: Double, lon: Double,
@@ -68,8 +71,8 @@ class WeatherRepository(private val httpClient: OkHttpClient) {
         dayOffset: Int,
     ): WeatherForecastInfo? = withContext(Dispatchers.IO) {
         val cacheKey = ForecastCacheKey(lat, lon, dayOffset)
-        forecastCache?.takeIf {
-            it.key == cacheKey && System.currentTimeMillis() - it.ts < FORECAST_CACHE_TTL_MS
+        forecastCacheMap[cacheKey]?.takeIf {
+            System.currentTimeMillis() - it.ts < FORECAST_CACHE_TTL_MS
         }?.let { return@withContext it.info }
 
         try {
@@ -101,7 +104,7 @@ class WeatherRepository(private val httpClient: OkHttpClient) {
                 precipitationMm = precips.getDouble(dayOffset).toFloat(),
                 isToday        = dayOffset == 0,
             )
-            forecastCache = ForecastCacheEntry(cacheKey, System.currentTimeMillis(), info)
+            forecastCacheMap = forecastCacheMap + (cacheKey to ForecastCacheEntry(System.currentTimeMillis(), info))
             info.also { Log.d(TAG, "天気予報取得($cityName day=$dayOffset): $it") }
         } catch (e: Exception) {
             Log.w(TAG, "天気予報取得例外: ${e.message}")
