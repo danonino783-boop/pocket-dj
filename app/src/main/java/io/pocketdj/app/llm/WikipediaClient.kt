@@ -23,6 +23,13 @@ private val MUSIC_KEYWORDS = listOf(
     "映画", "ドラマ", "テレビ", "ラジオ", "アニメ",
 )
 
+// アーティスト記事の判定に使う音楽関連ワード（食品会社・企業記事等との区別）
+private val ARTIST_KEYWORDS = listOf(
+    "歌手", "ミュージシャン", "シンガー", "バンド", "音楽家",
+    "アーティスト", "作曲家", "作詞家", "DJ", "ラッパー", "ボーカル",
+    "singer", "musician", "band", "rapper",
+)
+
 class WikipediaClient(
     private val httpClient: OkHttpClient,
     private val baseUrlForLang: (String) -> String = { lang -> "https://$lang.wikipedia.org/w/api.php" },
@@ -64,7 +71,10 @@ class WikipediaClient(
 
     /**
      * アーティスト名で日本語Wikipedia記事を検索し、フリートーク用の本文テキストを返す。
-     * 曲記事と違いアーティスト記事そのものを取得する（タイトル一致で検証）。
+     * opensearch で最大3候補を取得し、以下の順で検証する候補を試す:
+     *   1. タイトルにアーティスト名が含まれるか
+     *   2. 曖昧さ回避ページでないか（fetchExtract が null を返すことで判定）
+     *   3. 本文に ARTIST_KEYWORDS が含まれるか（食品会社・企業等との区別）
      */
     suspend fun fetchArtistContext(
         artistName: String,
@@ -72,26 +82,40 @@ class WikipediaClient(
     ): String? = withContext(Dispatchers.IO) {
         try {
             val query = artistJaName?.takeIf { it.isNotBlank() } ?: artistName
+            val nameToCheck = artistJaName?.takeIf { it.isNotBlank() } ?: artistName
             val baseUrl = baseUrlForLang("ja")
-            val articleTitle = searchArticleTitle(baseUrl, query) ?: run {
+            val candidates = searchArticleTitles(baseUrl, query, limit = 3)
+            if (candidates.isEmpty()) {
                 Log.d(TAG, "アーティスト記事検索ヒットなし: $query")
                 return@withContext null
             }
-            // 検索結果がアーティスト名を含む記事かを簡易確認
-            val nameToCheck = artistJaName?.takeIf { it.isNotBlank() } ?: artistName
-            if (!articleTitle.contains(nameToCheck, ignoreCase = true)) {
-                Log.d(TAG, "アーティスト記事タイトル不一致: '$articleTitle' ≠ '$nameToCheck'")
-                return@withContext null
+            for (articleTitle in candidates) {
+                // タイトルが「アーティスト名」または「アーティスト名 (...)」「アーティスト名（...）」の形式かを確認。
+                // "ALI PROJECT" のように別エンティティがアーティスト名を含む場合を排除する。
+                val titleMatches = articleTitle.equals(nameToCheck, ignoreCase = true) ||
+                    articleTitle.startsWith("$nameToCheck (", ignoreCase = true) ||
+                    articleTitle.startsWith("$nameToCheck（", ignoreCase = true)
+                if (!titleMatches) {
+                    Log.d(TAG, "アーティスト記事タイトル不一致: '$articleTitle' ≠ '$nameToCheck' → スキップ")
+                    continue
+                }
+                // fetchExtract は曖昧さ回避ページの場合 null を返す
+                val extract = fetchExtract(baseUrl, articleTitle) ?: continue
+                val cleaned = extract
+                    .replace(Regex("<h[1-6][^>]*>.*?</h[1-6]>", RegexOption.DOT_MATCHES_ALL), " ")
+                    .replace(Regex("<[^>]+>"), " ")
+                    .replace(Regex("\\s+"), " ")
+                    .trim()
+                if (cleaned.length < MIN_LENGTH) continue
+                if (!ARTIST_KEYWORDS.any { cleaned.contains(it) }) {
+                    Log.d(TAG, "音楽関連ワードなし → スキップ: $articleTitle")
+                    continue
+                }
+                Log.d(TAG, "アーティスト記事取得: $articleTitle (${cleaned.length}文字)")
+                return@withContext cleaned.take(ARTIST_MAX_LENGTH)
             }
-            val extract = fetchExtract(baseUrl, articleTitle) ?: return@withContext null
-            val cleaned = extract
-                .replace(Regex("<h[1-6][^>]*>.*?</h[1-6]>", RegexOption.DOT_MATCHES_ALL), " ")
-                .replace(Regex("<[^>]+>"), " ")
-                .replace(Regex("\\s+"), " ")
-                .trim()
-            if (cleaned.length < MIN_LENGTH) return@withContext null
-            Log.d(TAG, "アーティスト記事取得: $articleTitle (${cleaned.length}文字)")
-            cleaned.take(ARTIST_MAX_LENGTH)
+            Log.d(TAG, "有効なアーティスト記事が見つからなかった: $query")
+            null
         } catch (e: Exception) {
             Log.w(TAG, "アーティストWikipedia取得失敗 ($artistName): ${e.message}")
             null
@@ -270,18 +294,27 @@ class WikipediaClient(
     }
 
     private fun searchArticleTitle(baseUrl: String, query: String): String? {
-        val encoded = URLEncoder.encode(query, "UTF-8")
-        val url = "$baseUrl?action=opensearch&search=$encoded&limit=1&format=json"
-        val body = get(url) ?: return null
-        // opensearch は JSONArray を返す: [query, [titles], [descriptions], [urls]]
-        val root = JSONArray(body)
-        val titles = root.optJSONArray(1) ?: return null
-        return titles.optString(0).takeIf { it.isNotEmpty() }
+        return searchArticleTitles(baseUrl, query, limit = 1).firstOrNull()
     }
 
+    /** opensearch で最大 limit 件の記事タイトル候補を返す */
+    private fun searchArticleTitles(baseUrl: String, query: String, limit: Int): List<String> {
+        val encoded = URLEncoder.encode(query, "UTF-8")
+        val url = "$baseUrl?action=opensearch&search=$encoded&limit=$limit&format=json"
+        val body = get(url) ?: return emptyList()
+        // opensearch は JSONArray を返す: [query, [titles], [descriptions], [urls]]
+        val root = JSONArray(body)
+        val titles = root.optJSONArray(1) ?: return emptyList()
+        return (0 until titles.length()).mapNotNull { titles.optString(it).takeIf { it.isNotEmpty() } }
+    }
+
+    /**
+     * Wikipedia 記事の本文 HTML を取得する。
+     * 曖昧さ回避ページ（pageprops.disambiguation が存在する記事）は null を返す。
+     */
     private fun fetchExtract(baseUrl: String, articleTitle: String): String? {
         val encoded = URLEncoder.encode(articleTitle, "UTF-8")
-        val url = "$baseUrl?action=query&prop=extracts&titles=$encoded&format=json&utf8=1"
+        val url = "$baseUrl?action=query&prop=extracts|pageprops&ppprop=disambiguation&titles=$encoded&format=json&utf8=1"
         val body = get(url) ?: return null
         val pages = JSONObject(body)
             .optJSONObject("query")
@@ -291,6 +324,10 @@ class WikipediaClient(
             .map { pages.getJSONObject(it) }
             .firstOrNull { !it.has("missing") }
             ?: return null
+        if (page.optJSONObject("pageprops")?.has("disambiguation") == true) {
+            Log.d(TAG, "曖昧さ回避ページのためスキップ: $articleTitle")
+            return null
+        }
         return page.optString("extract").takeIf { it.isNotEmpty() }
     }
 
