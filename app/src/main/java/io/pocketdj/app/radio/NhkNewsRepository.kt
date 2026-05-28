@@ -72,9 +72,3 @@ class NhkNewsRepository(private val httpClient: OkHttpClient) {
         }
     }
 }
-
-fun List<String>.toNewsMaterialText(): String = buildString {
-    appendLine("【今日のニュース（話のきっかけ）】")
-    this@toNewsMaterialText.forEach { appendLine("・$it") }
-    append("※ニュースは1つだけ選んで「今日こういう話を耳にしたんですが」のように自然に触れる。正確に報道する必要はなく、話のきっかけとして使う")
-}

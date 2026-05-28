@@ -19,7 +19,6 @@ import io.pocketdj.app.radio.NhkNewsRepository
 import io.pocketdj.app.radio.WeatherRepository
 import io.pocketdj.app.radio.toChartMaterialText
 import io.pocketdj.app.radio.toMaterialText
-import io.pocketdj.app.radio.toNewsMaterialText
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
@@ -502,18 +501,8 @@ class PlaybackController(
                 ?.toChartMaterialText()
         } else null
 
-        // ニュース素材: DAILY_LIFE / TIME_OF_DAY テーマで NHK ニュース見出しを取得
-        val newsMaterial = when (effectiveTheme) {
-            io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE,
-            io.pocketdj.app.radio.FreeTalkTheme.TIME_OF_DAY -> withTimeoutOrNull(5_000L) {
-                nhkNewsRepository.fetchHeadlines()
-            }?.takeIf { it.isNotEmpty() }
-                ?.toNewsMaterialText()
-            else -> null
-        }
-
         val material = anniversaryMaterial ?: chartMaterial ?: weatherMaterial
-        Log.d(TAG, "FreeTalk material: weather=${weatherMaterial != null}, anniversary=${anniversaryMaterial != null}, chart=${chartMaterial != null}, news=${newsMaterial != null}, effective=${material != null}")
+        Log.d(TAG, "FreeTalk material: weather=${weatherMaterial != null}, anniversary=${anniversaryMaterial != null}, chart=${chartMaterial != null}, effective=${material != null}")
 
         // ANNIVERSARY / MUSIC_RADIO はプロンプト構成上、日付告知が必須
         val forceDate = (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY ||
@@ -532,7 +521,6 @@ class PlaybackController(
             artistContext = artistContext,
             mentionDate = forceDate || freeTalkScheduler.canMentionDate(),
             recentTalkSnippets = freeTalkThemeHistory.getLastTalkSnippets(),
-            newsMaterial = newsMaterial,
         )
         val result = talkGeneratorService.generateFreeTalk(ctx)
         nextFreeTalk = result
