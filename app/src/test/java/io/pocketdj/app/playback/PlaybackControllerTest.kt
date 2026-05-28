@@ -314,6 +314,9 @@ class PlaybackControllerTest {
         assert(ctxSlot.captured.artistContext == "過去のアーティスト記事") {
             "キャッシュ済みアーティストの記事が使われるべき (actual: ${ctxSlot.captured.artistContext})"
         }
+        assert(ctxSlot.captured.artistName == "Previous Artist") {
+            "artistNameにキャッシュヒットしたアーティスト名が渡されるべき (actual: ${ctxSlot.captured.artistName})"
+        }
     }
 
     @Test
@@ -376,8 +379,14 @@ class PlaybackControllerTest {
         assert(ctxCapture[0].artistContext == "現在のアーティスト記事") {
             "1回目はCurrent Artistの記事が使われるべき (actual: ${ctxCapture[0].artistContext})"
         }
+        assert(ctxCapture[0].artistName == "Current Artist") {
+            "1回目のartistNameはCurrent Artistであるべき (actual: ${ctxCapture[0].artistName})"
+        }
         assert(ctxCapture[1].artistContext == "キャッシュ済みアーティスト記事") {
             "2回目は直前アーティスト除外後にCached Artistが選ばれるべき (actual: ${ctxCapture[1].artistContext})"
+        }
+        assert(ctxCapture[1].artistName == "Cached Artist") {
+            "2回目のartistNameはCached Artistであるべき (actual: ${ctxCapture[1].artistName})"
         }
     }
 

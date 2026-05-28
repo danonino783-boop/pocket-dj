@@ -342,6 +342,7 @@ class TalkGeneratorService(private val context: Context) {
         val selectedAngle: String? = null,
         val material: String? = null,          // 外部素材（天気・Wikipedia・iTunes等）
         val artistContext: String? = null,
+        val artistName: String? = null,
         val mentionDate: Boolean = true,
         val recentTalkSnippets: List<String> = emptyList(),
     )
@@ -519,7 +520,8 @@ ${ctx.material}
             ctx.material?.let { append("\n【$materialLabel】\n$it") }
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && ctx.artistContext != null) {
                 append("\n\n【アーティスト参考情報】\n${ctx.artistContext}")
-                append("\nルール（アーティストテーマ）：参考情報の客観的な事実（デビュー年・出身・代表作等）を1〜2点盛り込む。参考情報にない内容は書かない。")
+                val nameRule = if (ctx.artistName != null) "アーティスト名「${ctx.artistName}」をトーク内で必ず1回以上明記すること。" else ""
+                append("\nルール（アーティストテーマ）：${nameRule}参考情報の客観的な事実（デビュー年・出身・代表作等）を1〜2点盛り込む。参考情報にない内容は書かない。")
             }
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty()) {
                 append("\n\n【最近かかった曲のジャンル・タグ】\n${ctx.recentGenres.joinToString("、")}")
