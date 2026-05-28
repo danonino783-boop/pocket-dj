@@ -599,7 +599,7 @@ $themeSection$flowGuide$materialSection
             val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
             File(dir, "freetalk_$ts.txt").writeText(buildString {
                 appendLine("=== META ===")
-                appendLine("version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
+                appendLine("version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) @${BuildConfig.GIT_HASH}")
                 if (theme != null) appendLine("theme: $theme")
                 if (angle != null) appendLine("angle: $angle")
                 appendLine()

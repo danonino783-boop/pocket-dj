@@ -35,6 +35,10 @@ android {
             "SPOTIFY_REDIRECT_URI",
             "\"pocketdj://callback\""
         )
+        val gitHash = providers.exec {
+            commandLine("git", "rev-parse", "--short", "HEAD")
+        }.standardOutput.asText.map { it.trim() }.getOrElse("unknown")
+        buildConfigField("String", "GIT_HASH", "\"$gitHash\"")
     }
 
     buildTypes {
