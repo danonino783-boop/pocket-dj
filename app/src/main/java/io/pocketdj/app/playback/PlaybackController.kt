@@ -447,29 +447,39 @@ class PlaybackController(
         val selectedAngle = angleFor(selectedTheme)
         Log.d(TAG, "FreeTalk selected: theme=${selectedTheme.name}, angle=$selectedAngle")
 
-        // artistContext は ARTIST テーマ選択時のみ取得（キャッシュヒット優先）
+        // artistContext は ARTIST テーマ選択時のみ取得
+        // 最近のアーティストを最新順にキャッシュ検索し、なければ最新アーティストをフェッチ
         val artistContext = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST) {
-            val topArtist = recentArtists.lastOrNull()
-            if (topArtist != null) {
-                wikipediaArtistCache.get(topArtist)
-                    ?: withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+            val cachedContext = recentArtists.reversed().firstNotNullOfOrNull { artist ->
+                wikipediaArtistCache.get(artist)
+            }
+            if (cachedContext != null) {
+                Log.d(TAG, "ARTISTテーマ: Wikipedia キャッシュヒット")
+                cachedContext
+            } else {
+                val topArtist = recentArtists.lastOrNull()
+                if (topArtist != null) {
+                    withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
                         wikipediaClient.fetchArtistContext(topArtist)?.also { ctx ->
                             wikipediaArtistCache.put(topArtist, ctx)
                         }
                     }
-            } else null
+                } else null
+            }
         } else null
 
         // ARTISTテーマで参考情報が取れなかった場合は別テーマに切り替え
+        // ARTIST を使用済みに記録して次回の繰り返し選択を防ぐ
         val effectiveTheme: io.pocketdj.app.radio.FreeTalkTheme
         val effectiveAngle: String?
         if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && artistContext == null) {
+            freeTalkThemeHistory.recordTheme(io.pocketdj.app.radio.FreeTalkTheme.ARTIST.name, null)
             val fallback = availableThemes
                 .filter { it != io.pocketdj.app.radio.FreeTalkTheme.ARTIST }
                 .randomOrNull() ?: io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE
             effectiveTheme = fallback
             effectiveAngle = angleFor(fallback)
-            Log.d(TAG, "ARTISTテーマ参考情報なし → フォールバック: ${fallback.name}")
+            Log.d(TAG, "ARTISTテーマ参考情報なし → フォールバック: ${fallback.name}（ARTIST使用済みに記録）")
         } else {
             effectiveTheme = selectedTheme
             effectiveAngle = selectedAngle

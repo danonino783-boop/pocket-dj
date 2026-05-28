@@ -284,6 +284,58 @@ class PlaybackControllerTest {
     }
 
     @Test
+    fun `ARTISTテーマでキャッシュに別アーティストの記事がある場合はARTISTテーマが維持される`() = runTest {
+        val ctxSlot = slot<TalkGeneratorService.FreeTalkContext>()
+        every { radioSettingsStore.settings } returns RadioSettings(freeTalkEnabled = true)
+        every { freeTalkThemeHistory.getAvailableThemes() } returns listOf(FreeTalkTheme.ARTIST)
+        // 最新アーティストのキャッシュはなし、1つ前のアーティストにキャッシュあり
+        coEvery { wikipediaArtistCache.get("Current Artist") } returns null
+        coEvery { wikipediaArtistCache.get("Previous Artist") } returns "過去のアーティスト記事"
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(any(), any(), any()) } returns "トーク"
+        coEvery { talkGeneratorService.generateFreeTalk(capture(ctxSlot)) } returns
+            TalkGeneratorService.FreeTalkResult(theme = FreeTalkTheme.ARTIST.label, text = "アーティストの話")
+
+        // Previous Artist → Current Artist の順で再生
+        controller.onTrackStarted(TrackInfo("Prev Track", "Previous Artist", "Album"))
+        advanceUntilIdle()
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { talkGeneratorService.generateFreeTalk(any()) }
+        assert(ctxSlot.captured.selectedTheme == FreeTalkTheme.ARTIST) {
+            "キャッシュにアーティスト記事がある場合はARTISTテーマを維持すべき (actual: ${ctxSlot.captured.selectedTheme})"
+        }
+        assert(ctxSlot.captured.artistContext == "過去のアーティスト記事") {
+            "キャッシュ済みアーティストの記事が使われるべき (actual: ${ctxSlot.captured.artistContext})"
+        }
+    }
+
+    @Test
+    fun `ARTISTテーマでキャッシュなしフェッチ失敗時はARTISTを使用済みに記録してフォールバック`() = runTest {
+        val ctxSlot = slot<TalkGeneratorService.FreeTalkContext>()
+        every { radioSettingsStore.settings } returns RadioSettings(freeTalkEnabled = true)
+        // ARTIST のみにすることで selectedTheme = ARTIST が確定的になる
+        every { freeTalkThemeHistory.getAvailableThemes() } returns listOf(FreeTalkTheme.ARTIST)
+        coEvery { wikipediaArtistCache.get(any()) } returns null
+        coEvery { wikipediaClient.fetchArtistContext(any()) } returns null
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(any(), any(), any()) } returns "トーク"
+        coEvery { talkGeneratorService.generateFreeTalk(capture(ctxSlot)) } returns
+            TalkGeneratorService.FreeTalkResult(theme = FreeTalkTheme.DAILY_LIFE.label, text = "日常の話")
+
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { talkGeneratorService.generateFreeTalk(any()) }
+        assert(ctxSlot.captured.selectedTheme != FreeTalkTheme.ARTIST) {
+            "フォールバック時はARTISTテーマを使わないべき (actual: ${ctxSlot.captured.selectedTheme})"
+        }
+        // ARTIST を使用済みに記録して繰り返し選択を防ぐ
+        verify { freeTalkThemeHistory.recordTheme(FreeTalkTheme.ARTIST.name, null) }
+    }
+
+    @Test
     fun `キューに複数曲ある場合は先頭3曲分のトークを生成する`() = runTest {
         val track2 = TrackInfo("Track 2", "Artist 2", "Album 2")
         val track3 = TrackInfo("Track 3", "Artist 3", "Album 3")
