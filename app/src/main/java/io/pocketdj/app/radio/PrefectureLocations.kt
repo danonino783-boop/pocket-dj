@@ -54,3 +54,22 @@ val PREFECTURE_LOCATIONS: List<PrefectureLocation> = listOf(
 fun prefectureByKey(key: String): PrefectureLocation =
     PREFECTURE_LOCATIONS.find { it.key == key }
         ?: PREFECTURE_LOCATIONS.first { it.key == "tokyo" }
+
+val PREFECTURE_REGION: Map<String, String> = mapOf(
+    "hokkaido"  to "北海道",
+    "aomori"    to "東北", "iwate"     to "東北", "miyagi"    to "東北",
+    "akita"     to "東北", "yamagata"  to "東北", "fukushima" to "東北",
+    "ibaraki"   to "関東甲信", "tochigi"   to "関東甲信", "gunma"     to "関東甲信",
+    "saitama"   to "関東甲信", "chiba"     to "関東甲信", "tokyo"     to "関東甲信",
+    "kanagawa"  to "関東甲信", "yamanashi" to "関東甲信", "nagano"    to "関東甲信",
+    "niigata"   to "北陸", "toyama"    to "北陸", "ishikawa"  to "北陸", "fukui"     to "北陸",
+    "shizuoka"  to "東海", "aichi"     to "東海", "mie"       to "東海",
+    "shiga"     to "近畿", "kyoto"     to "近畿", "osaka"     to "近畿",
+    "hyogo"     to "近畿", "nara"      to "近畿", "wakayama"  to "近畿",
+    "tottori"   to "中国", "shimane"   to "中国", "okayama"   to "中国",
+    "hiroshima" to "中国", "yamaguchi" to "中国",
+    "tokushima" to "四国", "kagawa"    to "四国", "ehime"     to "四国", "kochi"     to "四国",
+    "fukuoka"   to "九州", "saga"      to "九州", "nagasaki"  to "九州",
+    "kumamoto"  to "九州", "oita"      to "九州", "miyazaki"  to "九州", "kagoshima" to "九州",
+    "okinawa"   to "沖縄",
+)

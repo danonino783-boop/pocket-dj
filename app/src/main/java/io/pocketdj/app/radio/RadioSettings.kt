@@ -38,6 +38,7 @@ data class RadioSettings(
     val freeTalkFrequency: FreeTalkFrequency = FreeTalkFrequency.NORMAL,
     val freeTalkBgmEnabled: Boolean = true,
     val weatherLocationKey: String = "tokyo",
+    val weatherForecastEnabled: Boolean = false,
     val newsEnabled: Boolean = false,
     val newsMorningEnabled: Boolean = true,
     val newsNoonEnabled: Boolean = true,

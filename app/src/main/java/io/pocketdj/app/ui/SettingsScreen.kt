@@ -422,8 +422,10 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
         SettingsDivider()
         SettingsToggleRow(
             label = "天気予報読み上げ",
-            sub = "今日・明日の天気を朝一度だけ案内（位置情報が必要）",
-            comingSoon = true, checked = false, enabled = false, onToggle = {},
+            sub = "6〜12時は今日の天気、18〜24時は明日の天気を曲間にお知らせします",
+            checked = radioSettings.weatherForecastEnabled,
+            enabled = true,
+            onToggle = { viewModel.setWeatherForecastEnabled(!radioSettings.weatherForecastEnabled) },
         )
     }
 }

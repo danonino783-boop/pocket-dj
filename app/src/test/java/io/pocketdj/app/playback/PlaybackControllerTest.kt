@@ -15,6 +15,7 @@ import io.pocketdj.app.llm.WikipediaArtistCache
 import io.pocketdj.app.radio.NhkNewsRepository
 import io.pocketdj.app.radio.NewsScheduler
 import io.pocketdj.app.radio.RadioPerformanceService
+import io.pocketdj.app.radio.WeatherScheduler
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.radio.WeatherRepository
@@ -55,6 +56,7 @@ class PlaybackControllerTest {
     private lateinit var nhkNewsRepository: NhkNewsRepository
     private lateinit var wikipediaArtistCache: WikipediaArtistCache
     private lateinit var newsScheduler: NewsScheduler
+    private lateinit var weatherScheduler: WeatherScheduler
     private lateinit var controller: PlaybackController
 
     private val currentTrack = TrackInfo(
@@ -90,6 +92,9 @@ class PlaybackControllerTest {
         nhkNewsRepository = mockk(relaxed = true)
         wikipediaArtistCache = mockk(relaxed = true)
         newsScheduler = mockk(relaxed = true)
+        weatherScheduler = mockk(relaxed = true)
+        every { newsScheduler.shouldInsert(any()) } returns null
+        every { weatherScheduler.shouldInsert(any()) } returns null
         every { radioSettingsStore.settingsFlow } returns MutableStateFlow(RadioSettings())
         every { talkGeneratorService.isReadyFlow } returns MutableStateFlow(true)
         every { spotifyService.isPlaying } returns true
@@ -99,7 +104,7 @@ class PlaybackControllerTest {
         every { radioPerformanceService.buildAnnouncement(any(), any(), any(), any()) } returns null
         every { radioSettingsStore.settings } returns RadioSettings()
         coEvery { spotifyService.getCurrentPlaylistName() } returns null
-        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler)
+        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler)
     }
 
     @After

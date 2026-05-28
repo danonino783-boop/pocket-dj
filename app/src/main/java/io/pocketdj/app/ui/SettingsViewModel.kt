@@ -119,6 +119,10 @@ class SettingsViewModel @Inject constructor(
         radioSettingsStore.update(radioSettingsStore.settings.copy(weatherLocationKey = key))
     }
 
+    fun setWeatherForecastEnabled(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(weatherForecastEnabled = enabled))
+    }
+
     fun setNewsEnabled(enabled: Boolean) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(newsEnabled = enabled))
     }

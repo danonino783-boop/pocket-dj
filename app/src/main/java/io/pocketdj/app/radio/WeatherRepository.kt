@@ -11,6 +11,7 @@ import kotlin.math.roundToInt
 private const val TAG = "WeatherRepository"
 
 private const val BASE_URL = "https://api.open-meteo.com/v1/forecast"
+private const val FORECAST_CACHE_TTL_MS = 60 * 60 * 1_000L  // 1時間
 
 // WMO weather interpretation codes → 日本語ラベル
 private val WEATHER_CODE_LABEL = mapOf(
@@ -35,7 +36,78 @@ data class WeatherInfo(
 fun WeatherInfo.toMaterialText(): String =
     "${cityName}は${conditionLabel}で、気温${tempCelsius.roundToInt()}度ほどです。"
 
+data class WeatherForecastInfo(
+    val cityName: String,
+    val regionName: String,
+    val conditionLabel: String,
+    val tempMaxCelsius: Float,
+    val tempMinCelsius: Float,
+    val precipitationMm: Float,
+    val isToday: Boolean,
+)
+
+fun WeatherForecastInfo.toScriptText(): String {
+    val timeLabel = if (isToday) "今日" else "明日"
+    val intro = "${regionName}の${timeLabel}の天気予報です。"
+    val body = "${cityName}は${conditionLabel}で、最高気温${tempMaxCelsius.roundToInt()}度、" +
+               "最低気温${tempMinCelsius.roundToInt()}度の見込みです。"
+    val rain = if (precipitationMm >= 1f) "傘をお持ちください。" else ""
+    return "$intro$body$rain"
+}
+
 class WeatherRepository(private val httpClient: OkHttpClient) {
+
+    private data class ForecastCacheKey(val lat: Double, val lon: Double, val dayOffset: Int)
+    private data class ForecastCacheEntry(val key: ForecastCacheKey, val ts: Long, val info: WeatherForecastInfo)
+    @Volatile private var forecastCache: ForecastCacheEntry? = null
+
+    suspend fun fetchForecast(
+        lat: Double, lon: Double,
+        cityName: String,
+        regionName: String,
+        dayOffset: Int,
+    ): WeatherForecastInfo? = withContext(Dispatchers.IO) {
+        val cacheKey = ForecastCacheKey(lat, lon, dayOffset)
+        forecastCache?.takeIf {
+            it.key == cacheKey && System.currentTimeMillis() - it.ts < FORECAST_CACHE_TTL_MS
+        }?.let { return@withContext it.info }
+
+        try {
+            val url = "$BASE_URL?latitude=$lat&longitude=$lon" +
+                "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum" +
+                "&timezone=Asia%2FTokyo&forecast_days=2"
+            val call = httpClient.newBuilder()
+                .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+                .build()
+                .newCall(Request.Builder().url(url).build())
+            val body = call.execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    Log.w(TAG, "天気予報取得失敗: ${resp.code}")
+                    return@withContext null
+                }
+                resp.body?.string() ?: return@withContext null
+            }
+            val daily = JSONObject(body).getJSONObject("daily")
+            val codes    = daily.getJSONArray("weather_code")
+            val maxTemps = daily.getJSONArray("temperature_2m_max")
+            val minTemps = daily.getJSONArray("temperature_2m_min")
+            val precips  = daily.getJSONArray("precipitation_sum")
+            val info = WeatherForecastInfo(
+                cityName       = cityName,
+                regionName     = regionName,
+                conditionLabel = WEATHER_CODE_LABEL[codes.getInt(dayOffset)] ?: "曇り",
+                tempMaxCelsius = maxTemps.getDouble(dayOffset).toFloat(),
+                tempMinCelsius = minTemps.getDouble(dayOffset).toFloat(),
+                precipitationMm = precips.getDouble(dayOffset).toFloat(),
+                isToday        = dayOffset == 0,
+            )
+            forecastCache = ForecastCacheEntry(cacheKey, System.currentTimeMillis(), info)
+            info.also { Log.d(TAG, "天気予報取得($cityName day=$dayOffset): $it") }
+        } catch (e: Exception) {
+            Log.w(TAG, "天気予報取得例外: ${e.message}")
+            null
+        }
+    }
 
     suspend fun fetchCurrent(lat: Double, lon: Double, cityName: String): WeatherInfo? = withContext(Dispatchers.IO) {
         try {

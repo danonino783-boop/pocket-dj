@@ -12,13 +12,18 @@ import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.NEWS_OUTRO
 import io.pocketdj.app.radio.NewsScheduler
+import io.pocketdj.app.radio.PREFECTURE_REGION
 import io.pocketdj.app.radio.RadioPerformanceService
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.radio.ItunesChartRepository
 import io.pocketdj.app.radio.NhkNewsRepository
 import io.pocketdj.app.radio.WeatherRepository
+import io.pocketdj.app.radio.WeatherScheduler
+import io.pocketdj.app.radio.WeatherSlot
+import io.pocketdj.app.radio.prefectureByKey
 import io.pocketdj.app.radio.toChartMaterialText
 import io.pocketdj.app.radio.toMaterialText
+import io.pocketdj.app.radio.toScriptText
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
@@ -84,6 +89,7 @@ class PlaybackController(
     private val nhkNewsRepository: NhkNewsRepository,
     private val wikipediaArtistCache: WikipediaArtistCache,
     private val newsScheduler: NewsScheduler,
+    private val weatherScheduler: WeatherScheduler,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -117,6 +123,9 @@ class PlaybackController(
     // ニュース: 枕詞付きヘッドラインのリスト（各要素が1 speak() 呼び出し分）
     private var nextNewsScript: List<String>? = null
     private var newsJob: Job? = null
+
+    private var nextWeatherScript: String? = null
+    private var weatherJob: Job? = null
 
     fun updateStaleMode(isStale: Boolean) {
         isStaleModeActive = isStale
@@ -354,6 +363,12 @@ class PlaybackController(
             if (newsScheduler.shouldInsert(radioSettingsStore.settings) != null && nextNewsScript == null) {
                 newsJob?.cancel()
                 newsJob = launch { generateNextNews() }
+            }
+
+            // 天気予報事前生成
+            if (weatherScheduler.shouldInsert(radioSettingsStore.settings) != null && nextWeatherScript == null) {
+                weatherJob?.cancel()
+                weatherJob = launch { generateNextWeatherScript() }
             }
 
             // フリートーク背景生成
@@ -595,6 +610,26 @@ class PlaybackController(
             paused = true
         }
 
+        // 天気予報挿入チェック（ニュース済みの曲間は次回に持ち越す）
+        if (!paused) {
+            val weatherSlot = weatherScheduler.shouldInsert(ftSettings)
+            val weatherScript = nextWeatherScript
+            if (weatherSlot != null && weatherScript != null) {
+                nextWeatherScript = null
+                weatherScheduler.markDone(weatherSlot)
+                Log.d(TAG, "天気予報挿入: slot=${weatherSlot.name}")
+                spotifyService.pause()
+                delay(PAUSE_SETTLE_MS)
+                _ttsStateFlow.value = TtsPlaybackState(text = weatherScript, nextTrack = null)
+                try {
+                    ttsService.speak(weatherScript, timeoutMs = 30_000L)
+                } finally {
+                    _ttsStateFlow.value = null
+                }
+                paused = true
+            }
+        }
+
         // フリートーク挿入チェック
         if (!paused && ft != null && freeTalkScheduler.shouldInsert(ftSettings)) {
             nextFreeTalk = null
@@ -736,11 +771,25 @@ class PlaybackController(
         Log.d(TAG, "ニューススクリプト生成完了: ${headlines.size}件")
     }
 
+    private suspend fun generateNextWeatherScript() {
+        val settings = radioSettingsStore.settings
+        val slot = weatherScheduler.shouldInsert(settings) ?: return
+        val loc = prefectureByKey(settings.weatherLocationKey)
+        val region = PREFECTURE_REGION[loc.key] ?: loc.name
+        val dayOffset = if (slot == WeatherSlot.TODAY) 0 else 1
+        val info = withTimeoutOrNull(10_000L) {
+            weatherRepository.fetchForecast(loc.lat, loc.lon, loc.name, region, dayOffset)
+        } ?: return
+        nextWeatherScript = info.toScriptText()
+        Log.d(TAG, "天気予報スクリプト生成完了: slot=${slot.name}")
+    }
+
     fun cancel() {
         pipelineJob?.cancel()
         prefetchJob?.cancel()
         freeTalkJob?.cancel()
         newsJob?.cancel()
+        weatherJob?.cancel()
         freeTalkBgmPlayer.release()
     }
 
