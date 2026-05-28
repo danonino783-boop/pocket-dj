@@ -449,6 +449,10 @@ ${ctx.material}
     private fun buildMusicRadioPrompt(ctx: FreeTalkContext): String {
         val dedupeRules = ctx.recentTalkSnippets.take(3)
             .joinToString("") { "\n- 「$it」で始めてはいけない" }
+        val step3 = if (ctx.selectedAngle != null)
+            "3. チャートの中から気になる1曲かアーティストを選び、「${ctx.selectedAngle}」という切り口でトークを広げる"
+        else
+            "3. ランキングの中で気になる曲・アーティスト・傾向を1つ選んで、軽くトークを広げる"
         return """
 あなたは「$STATION_NAME」のFMラジオDJです。自然な口語体でApple Musicランキング紹介のフリートークをしてください。
 
@@ -459,7 +463,7 @@ ${ctx.material}
 【話の構成（必ずこの順で）】
 1. 今日の日付（${ctx.month}月${ctx.day}日）を自然な形で伝える
 2. 下記【チャート情報】のランキングを1位から順にすべて紹介する
-3. ランキングの中で気になる曲・アーティスト・傾向を1つ選んで、軽くトークを広げる
+$step3
 
 【チャート情報】
 ${ctx.material}

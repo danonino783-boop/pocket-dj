@@ -168,8 +168,32 @@ class FreeTalkThemeHistoryTest {
 
     @Test
     fun `アングルが定義されていないテーマのgetAvailableAnglesはemptyListを返す`() {
-        assertTrue(history.getAvailableAngles(FreeTalkTheme.GENRE).isEmpty())
         assertTrue(history.getAvailableAngles(FreeTalkTheme.ARTIST).isEmpty())
         assertTrue(history.getAvailableAngles(FreeTalkTheme.ANNIVERSARY).isEmpty())
+    }
+
+    // ── GENRE アングル ────────────────────────────────────────────────
+
+    @Test
+    fun `GENREのgetAvailableAnglesは全アングルを返す`() {
+        val angles = history.getAvailableAngles(FreeTalkTheme.GENRE)
+        assertTrue(angles.isNotEmpty())
+        assertEquals(GENRE_ANGLES.size, angles.size)
+    }
+
+    @Test
+    fun `GENREアングルを使用済み記録するとgetAvailableAnglesから除外される`() {
+        val first = history.getAvailableAngles(FreeTalkTheme.GENRE).first()
+        history.recordTheme(FreeTalkTheme.GENRE.name, first)
+        val remaining = history.getAvailableAngles(FreeTalkTheme.GENRE)
+        assertFalse(remaining.contains(first))
+        assertEquals(GENRE_ANGLES.size - 1, remaining.size)
+    }
+
+    @Test
+    fun `GENREアングルを全件使用済みにするとリセットされ全件返る`() {
+        GENRE_ANGLES.forEach { history.recordTheme(FreeTalkTheme.GENRE.name, it) }
+        val angles = history.getAvailableAngles(FreeTalkTheme.GENRE)
+        assertEquals(GENRE_ANGLES.size, angles.size)
     }
 }
