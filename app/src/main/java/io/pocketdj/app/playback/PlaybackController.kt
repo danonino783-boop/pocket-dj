@@ -422,18 +422,21 @@ class PlaybackController(
         Log.d(TAG, "FreeTalk historyThemes=${historyThemes.map{it.name}}, availableThemes=${availableThemes.map{it.name}}")
         val selectedTheme = availableThemes.randomOrNull() ?: io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE
 
-        // 時間帯に合わないアングルを除外するヘルパー
+        // 時間帯・曜日に合わないアングルを除外するヘルパー
         fun angleFor(theme: io.pocketdj.app.radio.FreeTalkTheme): String? =
             if (theme == io.pocketdj.app.radio.FreeTalkTheme.TIME_OF_DAY) {
-                io.pocketdj.app.radio.timeOfDayAngles(hour).randomOrNull()
+                io.pocketdj.app.radio.timeOfDayAngles(hour, weekday).randomOrNull()
             } else {
                 val raw = freeTalkThemeHistory.getAvailableAngles(theme)
                 val filtered = if (theme == io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE) {
-                    // 朝専用・夜専用シードを時間帯でフィルター
+                    // 朝専用・夜専用・曜日専用シードを時間帯・曜日でフィルター
+                    val allWeekdaySeeds = io.pocketdj.app.radio.DAILY_LIFE_WEEKDAY_SEEDS
                     raw.filter { seed ->
                         when {
                             seed in io.pocketdj.app.radio.DAILY_LIFE_MORNING_ONLY_SEEDS -> hour in 5..10
                             seed in io.pocketdj.app.radio.DAILY_LIFE_NIGHT_ONLY_SEEDS   -> hour >= 19
+                            allWeekdaySeeds.any { (_, seeds) -> seed in seeds } ->
+                                allWeekdaySeeds[weekday]?.contains(seed) == true
                             else -> true
                         }
                     }.ifEmpty { raw }
