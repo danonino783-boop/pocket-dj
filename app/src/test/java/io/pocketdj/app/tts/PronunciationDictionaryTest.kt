@@ -39,6 +39,11 @@ class PronunciationDictionaryTest {
     }
 
     @Test
+    fun `M!LK がミルクに変換される`() {
+        assertEquals("ミルク", PronunciationDictionary.preprocess("M!LK"))
+    }
+
+    @Test
     fun `辞書にない文字列はそのまま返る`() {
         val input = "知らないアーティスト名"
         assertEquals(input, PronunciationDictionary.preprocess(input))

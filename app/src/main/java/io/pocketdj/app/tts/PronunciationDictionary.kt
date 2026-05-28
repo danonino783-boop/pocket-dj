@@ -233,6 +233,7 @@ object PronunciationDictionary {
         "=LOVE"                         to "イコールラブ",
         "Morfonica"                     to "モルフォニカ",
         "HIMEHINA"                      to "ヒメヒナ",
+        "M!LK"                          to "ミルク",
 
         // ── Solo Artists ─────────────────────────────────────────────────────
         "Aimer"                         to "エメ",
