@@ -642,9 +642,13 @@ $themeSection$flowGuide$materialSection
                     return@withLock applyNewsPrefix(headlines)
                 }
                 val prompt = buildString {
-                    appendLine("以下のニュース見出し${headlines.size}件を、それぞれ自然な日本語の1文に変換してください。")
+                    appendLine("以下のニュース見出し${headlines.size}件を、それぞれNHKアナウンサー調の丁寧な1文に変換してください。")
                     appendLine("各見出しを1行で出力してください（改行区切り）。")
                     appendLine("番号・前後の挨拶は不要。各行はニュース本文のみ。")
+                    appendLine("【スタイルルール】")
+                    appendLine("- 語尾は「〜しています」「〜されました」「〜となっています」「〜する見通しです」「〜の見込みです」等の丁寧語を使う")
+                    appendLine("- 「〜している」「〜した」「〜する」等の普通形で終わらせない")
+                    appendLine("- 感情・感想表現は使わず、客観的な事実のみ伝える")
                     appendLine()
                     headlines.forEachIndexed { i, title -> appendLine("${i + 1}. $title") }
                 }
