@@ -6,6 +6,9 @@ import io.pocketdj.app.llm.TalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaArtistCache
 import io.pocketdj.app.llm.WikipediaClient
+import io.pocketdj.app.llm.WikipediaDayCache
+import io.pocketdj.app.llm.WikipediaTrackCache
+import io.pocketdj.app.llm.WikipediaYearCache
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.radio.AnniversaryContextCache
 import io.pocketdj.app.radio.FreeTalkScheduler
@@ -115,6 +118,9 @@ class PlaybackController(
     private val wikipediaArtistCache: WikipediaArtistCache,
     private val newsScheduler: NewsScheduler,
     private val weatherScheduler: WeatherScheduler,
+    private val wikipediaTrackCache: WikipediaTrackCache,
+    private val wikipediaDayCache: WikipediaDayCache,
+    private val wikipediaYearCache: WikipediaYearCache,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -253,14 +259,15 @@ class PlaybackController(
             val meta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
                 musicMetaClient.fetch(track.title, track.artist, track.releaseYear)
             }
-            val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                wikipediaClient.fetchTrackContext(
-                        title = track.title,
-                        artist = track.artist,
-                        artistJaName = meta?.artistJaName,
-                        country = meta?.artistCountry,
-                    )
-            }
+            val richContext = wikipediaTrackCache.get(track.title, track.artist)
+                ?: withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                    wikipediaClient.fetchTrackContext(
+                            title = track.title,
+                            artist = track.artist,
+                            artistJaName = meta?.artistJaName,
+                            country = meta?.artistCountry,
+                        )
+                }?.also { wikipediaTrackCache.put(track.title, track.artist, it) }
             val talk = talkGeneratorService.generateTalk(track, meta, richContext)
             if (currentCoroutineContext().isActive) {
                 talkCache.put(track, talk)
@@ -309,14 +316,15 @@ class PlaybackController(
                 val meta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
                     musicMetaClient.fetch(trackForTalk.title, trackForTalk.artist, trackForTalk.releaseYear)
                 }
-                val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                    wikipediaClient.fetchTrackContext(
-                        title = trackForTalk.title,
-                        artist = trackForTalk.artist,
-                        artistJaName = meta?.artistJaName,
-                        country = meta?.artistCountry,
-                    )
-                }
+                val richContext = wikipediaTrackCache.get(trackForTalk.title, trackForTalk.artist)
+                    ?: withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                        wikipediaClient.fetchTrackContext(
+                            title = trackForTalk.title,
+                            artist = trackForTalk.artist,
+                            artistJaName = meta?.artistJaName,
+                            country = meta?.artistCountry,
+                        )
+                    }?.also { wikipediaTrackCache.put(trackForTalk.title, trackForTalk.artist, it) }
                 meta?.tags?.let { recentTags.addAll(it) }
                 Log.d(TAG, "先読み生成開始: ${trackForTalk.title} (meta=${meta != null}, jaName=${meta?.artistJaName}, richContext=${richContext?.length}文字)")
                 talkGeneratorService.generateTalk(trackForTalk, meta, richContext).also {
@@ -347,14 +355,15 @@ class PlaybackController(
                 val bgMeta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
                     musicMetaClient.fetch(upcoming.title, upcoming.artist, upcoming.releaseYear)
                 }
-                val bgRichContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                    wikipediaClient.fetchTrackContext(
-                        title = upcoming.title,
-                        artist = upcoming.artist,
-                        artistJaName = bgMeta?.artistJaName,
-                        country = bgMeta?.artistCountry,
-                    )
-                }
+                val bgRichContext = wikipediaTrackCache.get(upcoming.title, upcoming.artist)
+                    ?: withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                        wikipediaClient.fetchTrackContext(
+                            title = upcoming.title,
+                            artist = upcoming.artist,
+                            artistJaName = bgMeta?.artistJaName,
+                            country = bgMeta?.artistCountry,
+                        )
+                    }?.also { wikipediaTrackCache.put(upcoming.title, upcoming.artist, it) }
                 bgMeta?.tags?.let { recentTags.addAll(it) }
                 val bgTalk = talkGeneratorService.generateTalk(upcoming, bgMeta, bgRichContext)
                 if (isActive) {
@@ -370,9 +379,10 @@ class PlaybackController(
                 ) {
                     val elapsed = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - upcomingYear
                     if (elapsed > 0 && elapsed % 5 == 0) {
-                        val yearWikiText = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                            wikipediaClient.fetchYearContext(upcomingYear)
-                        }
+                        val yearWikiText = wikipediaYearCache.get(upcomingYear)
+                            ?: withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                                wikipediaClient.fetchYearContext(upcomingYear)
+                            }?.also { wikipediaYearCache.put(upcomingYear, it) }
                         if (yearWikiText != null && isActive) {
                             val phrases = talkGeneratorService.generateYearPhrases(upcomingYear, yearWikiText)
                             if (phrases.isNotEmpty()) {
@@ -562,9 +572,10 @@ class PlaybackController(
 
         // 記念日素材: ANNIVERSARY テーマで Wikipedia 日付記事を取得
         val anniversaryMaterial = if (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY) {
-            withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                wikipediaClient.fetchDayArticle(month, day)
-            }
+            wikipediaDayCache.get(month, day)
+                ?: withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                    wikipediaClient.fetchDayArticle(month, day)
+                }?.also { wikipediaDayCache.put(month, day, it) }
         } else null
 
         // チャート素材: MUSIC_RADIO テーマで iTunes Top5 を取得
@@ -707,14 +718,15 @@ class PlaybackController(
                 val meta = withTimeoutOrNull(REALTIME_META_TIMEOUT_MS) {
                     musicMetaClient.fetch(startingTrack.title, startingTrack.artist, startingTrack.releaseYear)
                 }
-                val richContext = withTimeoutOrNull(REALTIME_WIKI_TIMEOUT_MS) {
-                    wikipediaClient.fetchTrackContext(
-                        title = startingTrack.title,
-                        artist = startingTrack.artist,
-                        artistJaName = meta?.artistJaName,
-                        country = meta?.artistCountry,
-                    )
-                }
+                val richContext = wikipediaTrackCache.get(startingTrack.title, startingTrack.artist)
+                    ?: withTimeoutOrNull(REALTIME_WIKI_TIMEOUT_MS) {
+                        wikipediaClient.fetchTrackContext(
+                            title = startingTrack.title,
+                            artist = startingTrack.artist,
+                            artistJaName = meta?.artistJaName,
+                            country = meta?.artistCountry,
+                        )
+                    }?.also { wikipediaTrackCache.put(startingTrack.title, startingTrack.artist, it) }
                 talk = talkGeneratorService.generateTalk(startingTrack, meta, richContext)
                 persistentTalkCache.put(keyOf(startingTrack), talk)
             }
@@ -777,14 +789,15 @@ class PlaybackController(
             val meta = withTimeoutOrNull(META_FETCH_TIMEOUT_MS) {
                 musicMetaClient.fetch(track.title, track.artist, track.releaseYear)
             }
-            val richContext = withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                wikipediaClient.fetchTrackContext(
-                    title = track.title,
-                    artist = track.artist,
-                    artistJaName = meta?.artistJaName,
-                    country = meta?.artistCountry,
-                )
-            }
+            val richContext = wikipediaTrackCache.get(track.title, track.artist)
+                ?: withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
+                    wikipediaClient.fetchTrackContext(
+                        title = track.title,
+                        artist = track.artist,
+                        artistJaName = meta?.artistJaName,
+                        country = meta?.artistCountry,
+                    )
+                }?.also { wikipediaTrackCache.put(track.title, track.artist, it) }
             val talk = talkGeneratorService.generateTalk(track, meta, richContext)
             persistentTalkCache.put(keyOf(track), talk)
             Log.d(TAG, "ステール裏生成完了: ${track.title}")

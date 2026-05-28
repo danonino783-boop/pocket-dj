@@ -12,6 +12,9 @@ import io.pocketdj.app.radio.FreeTalkTheme
 import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.ItunesChartRepository
 import io.pocketdj.app.llm.WikipediaArtistCache
+import io.pocketdj.app.llm.WikipediaDayCache
+import io.pocketdj.app.llm.WikipediaTrackCache
+import io.pocketdj.app.llm.WikipediaYearCache
 import io.pocketdj.app.radio.NhkNewsRepository
 import io.pocketdj.app.radio.NewsScheduler
 import io.pocketdj.app.radio.RadioPerformanceService
@@ -57,6 +60,9 @@ class PlaybackControllerTest {
     private lateinit var wikipediaArtistCache: WikipediaArtistCache
     private lateinit var newsScheduler: NewsScheduler
     private lateinit var weatherScheduler: WeatherScheduler
+    private lateinit var wikipediaTrackCache: WikipediaTrackCache
+    private lateinit var wikipediaDayCache: WikipediaDayCache
+    private lateinit var wikipediaYearCache: WikipediaYearCache
     private lateinit var controller: PlaybackController
 
     private val currentTrack = TrackInfo(
@@ -93,6 +99,9 @@ class PlaybackControllerTest {
         wikipediaArtistCache = mockk(relaxed = true)
         newsScheduler = mockk(relaxed = true)
         weatherScheduler = mockk(relaxed = true)
+        wikipediaTrackCache = mockk(relaxed = true)
+        wikipediaDayCache = mockk(relaxed = true)
+        wikipediaYearCache = mockk(relaxed = true)
         every { newsScheduler.shouldInsert(any()) } returns null
         every { weatherScheduler.shouldInsert(any()) } returns null
         every { radioSettingsStore.settingsFlow } returns MutableStateFlow(RadioSettings())
@@ -101,10 +110,13 @@ class PlaybackControllerTest {
         every { talkGeneratorService.isReady } returns true
         coEvery { musicMetaClient.fetch(any(), any(), any()) } returns null
         coEvery { wikipediaClient.fetchTrackContext(any(), any(), any(), any()) } returns null
+        coEvery { wikipediaTrackCache.get(any(), any()) } returns null
+        coEvery { wikipediaDayCache.get(any(), any()) } returns null
+        coEvery { wikipediaYearCache.get(any()) } returns null
         every { radioPerformanceService.buildAnnouncement(any(), any(), any(), any()) } returns null
         every { radioSettingsStore.settings } returns RadioSettings()
         coEvery { spotifyService.getCurrentPlaylistName() } returns null
-        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler)
+        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler, wikipediaTrackCache, wikipediaDayCache, wikipediaYearCache)
     }
 
     @After

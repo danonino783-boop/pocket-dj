@@ -11,6 +11,9 @@ import io.pocketdj.app.llm.PersistentTalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaArtistCache
 import io.pocketdj.app.llm.WikipediaClient
+import io.pocketdj.app.llm.WikipediaDayCache
+import io.pocketdj.app.llm.WikipediaTrackCache
+import io.pocketdj.app.llm.WikipediaYearCache
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.playback.AudioFocusHelper
 import io.pocketdj.app.playback.PlaybackController
@@ -135,6 +138,24 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideWikipediaTrackCache(
+        @ApplicationContext context: Context,
+    ): WikipediaTrackCache = WikipediaTrackCache(context)
+
+    @Provides
+    @Singleton
+    fun provideWikipediaDayCache(
+        @ApplicationContext context: Context,
+    ): WikipediaDayCache = WikipediaDayCache(context)
+
+    @Provides
+    @Singleton
+    fun provideWikipediaYearCache(
+        @ApplicationContext context: Context,
+    ): WikipediaYearCache = WikipediaYearCache(context)
+
+    @Provides
+    @Singleton
     fun provideRadioSettingsStore(
         @ApplicationContext context: Context,
     ): RadioSettingsStore = RadioSettingsStore(context)
@@ -214,10 +235,14 @@ object AppModule {
         wikipediaArtistCache: WikipediaArtistCache,
         newsScheduler: NewsScheduler,
         weatherScheduler: WeatherScheduler,
+        wikipediaTrackCache: WikipediaTrackCache,
+        wikipediaDayCache: WikipediaDayCache,
+        wikipediaYearCache: WikipediaYearCache,
     ): PlaybackController = PlaybackController(
         spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient,
         persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache,
         freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository,
         itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler,
+        wikipediaTrackCache, wikipediaDayCache, wikipediaYearCache,
     )
 }
