@@ -95,9 +95,6 @@ private val FREE_TALK_OPENINGS = listOf(
 
 private const val FREE_TALK_CLOSING =
     "このコーナーはAIが考えたお話でお届けしています。フィクションを含みますので、あくまでもお楽しみとしてお聞きください。"
-// キャッシュミス時のリアルタイム生成用（短めに設定して TTS 開始まで数秒に抑える）
-private const val REALTIME_META_TIMEOUT_MS = 2_000L
-private const val REALTIME_WIKI_TIMEOUT_MS = 2_000L
 
 class PlaybackController(
     private val spotifyService: SpotifyService,
@@ -728,25 +725,10 @@ class PlaybackController(
                 if (paused) spotifyService.resume()
                 return
             } else {
-                // 通常モード + キャッシュミス: pause してリアルタイム生成し永続化
-                Log.d(TAG, "キャッシュミス: ${startingTrack.title} - リアルタイム生成")
-                spotifyService.pause()
-                paused = true
-                delay(PAUSE_SETTLE_MS)
-                val meta = withTimeoutOrNull(REALTIME_META_TIMEOUT_MS) {
-                    musicMetaClient.fetch(startingTrack.title, startingTrack.artist, startingTrack.releaseYear)
-                }
-                val richContext = wikipediaTrackCache.get(startingTrack.title, startingTrack.artist)
-                    ?: withTimeoutOrNull(REALTIME_WIKI_TIMEOUT_MS) {
-                        wikipediaClient.fetchTrackContext(
-                            title = startingTrack.title,
-                            artist = startingTrack.artist,
-                            artistJaName = meta?.artistJaName,
-                            country = meta?.artistCountry,
-                        )
-                    }?.also { wikipediaTrackCache.put(startingTrack.title, startingTrack.artist, it) }
-                talk = talkGeneratorService.generateTalk(startingTrack, meta, richContext)
-                persistentTalkCache.put(keyOf(startingTrack), talk)
+                // 通常モード + キャッシュミス: フォールバックを即使用し、LLM生成はバックグラウンドで永続化
+                Log.d(TAG, "キャッシュミス: ${startingTrack.title} - フォールバック即再生")
+                talk = talkGeneratorService.generateTalk(startingTrack)
+                backgroundLlmAndPersist(startingTrack)
             }
         }
 
