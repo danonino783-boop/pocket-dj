@@ -499,10 +499,11 @@ class PlaybackController(
         val selectedAngle = angleFor(selectedTheme)
         Log.d(TAG, "FreeTalk selected: theme=${selectedTheme.name}, angle=$selectedAngle")
 
-        // artistContext は ARTIST テーマ選択時のみ取得
+        // artistContext は ARTIST / MUSIC_MEMORY テーマ選択時に取得
         // 選択順: recentArtists（最新順・直前除外）→ キャッシュ全体（直前除外・shuffled）→ 全員（graceful degradation）
         var resolvedArtistName: String? = null
-        val artistContext = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST) {
+        val artistContext = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST ||
+                                selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY) {
             val allCached = wikipediaArtistCache.getAllArtistNames()
             val recentSet = recentArtists.toSet()
             val recentCandidates = recentArtists.reversed().filter { it != lastUsedArtistForTalk }
@@ -541,25 +542,29 @@ class PlaybackController(
         // ARTIST を使用済みに記録して次回の繰り返し選択を防ぐ
         val effectiveTheme: io.pocketdj.app.radio.FreeTalkTheme
         val effectiveAngle: String?
-        if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && artistContext == null) {
-            freeTalkThemeHistory.recordTheme(io.pocketdj.app.radio.FreeTalkTheme.ARTIST.name, null)
+        val artistBasedTheme = selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST ||
+                               selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY
+        if (artistBasedTheme && artistContext == null) {
+            freeTalkThemeHistory.recordTheme(selectedTheme.name, null)
             val fallback = availableThemes
-                .filter { it != io.pocketdj.app.radio.FreeTalkTheme.ARTIST }
+                .filter { it != io.pocketdj.app.radio.FreeTalkTheme.ARTIST &&
+                          it != io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY }
                 .randomOrNull() ?: io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE
             effectiveTheme = fallback
             effectiveAngle = angleFor(fallback)
-            Log.d(TAG, "ARTISTテーマ参考情報なし → フォールバック: ${fallback.name}（ARTIST使用済みに記録）")
+            Log.d(TAG, "${selectedTheme.name}テーマ参考情報なし → フォールバック: ${fallback.name}（${selectedTheme.name}使用済みに記録）")
         } else {
             effectiveTheme = selectedTheme
             effectiveAngle = selectedAngle
         }
 
-        // 天気素材: SEASON / FOOD / DAILY_LIFE / TIME_OF_DAY テーマで取得
+        // 天気素材: SEASON / FOOD / DAILY_LIFE / TIME_OF_DAY / WEATHER_MOOD テーマで取得
         val weatherMaterial = when (effectiveTheme) {
             io.pocketdj.app.radio.FreeTalkTheme.SEASON,
             io.pocketdj.app.radio.FreeTalkTheme.FOOD,
             io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE,
-            io.pocketdj.app.radio.FreeTalkTheme.TIME_OF_DAY -> {
+            io.pocketdj.app.radio.FreeTalkTheme.TIME_OF_DAY,
+            io.pocketdj.app.radio.FreeTalkTheme.WEATHER_MOOD -> {
                 val loc = io.pocketdj.app.radio.prefectureByKey(
                     radioSettingsStore.settings.weatherLocationKey
                 )
@@ -569,6 +574,12 @@ class PlaybackController(
             }
             else -> null
         }
+
+        // 節気素材: SOLAR_TERMS テーマで今日/直近の二十四節気を取得
+        val solarTermMaterial = if (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.SOLAR_TERMS) {
+            io.pocketdj.app.radio.getTodaySolarTerm(month, day)
+                ?.let { term -> "二十四節気「${term.name}」（${term.description}）" }
+        } else null
 
         // 記念日素材: ANNIVERSARY テーマで Wikipedia 日付記事を取得
         val anniversaryMaterial = if (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY) {
@@ -584,8 +595,8 @@ class PlaybackController(
                 ?.toChartMaterialText()
         } else null
 
-        val material = anniversaryMaterial ?: chartMaterial ?: weatherMaterial
-        Log.d(TAG, "FreeTalk material: weather=${weatherMaterial != null}, anniversary=${anniversaryMaterial != null}, chart=${chartMaterial != null}, effective=${material != null}")
+        val material = anniversaryMaterial ?: chartMaterial ?: solarTermMaterial ?: weatherMaterial
+        Log.d(TAG, "FreeTalk material: weather=${weatherMaterial != null}, anniversary=${anniversaryMaterial != null}, chart=${chartMaterial != null}, solarTerm=${solarTermMaterial != null}, effective=${material != null}")
 
         // ANNIVERSARY / MUSIC_RADIO はプロンプト構成上、日付告知が必須
         val forceDate = (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY ||

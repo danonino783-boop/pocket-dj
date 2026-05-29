@@ -493,7 +493,10 @@ ${ctx.material}
     private fun buildDefaultFreeTalkPrompt(ctx: FreeTalkContext): String {
         val hasMaterial = ctx.material != null ||
             (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && ctx.artistContext != null) ||
-            (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty())
+            (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY && ctx.artistContext != null) ||
+            (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty()) ||
+            (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.PLAYLIST_CURATION &&
+                (ctx.recentArtists.isNotEmpty() || ctx.recentGenres.isNotEmpty()))
         val charTarget = if (hasMaterial) "400〜500文字" else "150〜200文字"
 
         val dateLine = if (ctx.mentionDate) {
@@ -514,11 +517,17 @@ ${ctx.material}
             "\n\n【話の流れ（参考）】\n切り口を入り口として、具体的な体験・感情の描写に展開し、自然な感想や余韻で着地する\n（きっかけ1〜2文 → 体験/情景/感情3〜5文 → 感想・余韻1〜2文）"
         } else ""
 
-        // 天気素材はアングルがある場合は「背景情報」として位置づける（主役にしない）
-        val materialLabel = if (ctx.selectedAngle != null && ctx.material != null)
-            "背景情報（話の雰囲気・きっかけとして1つ以上自然に触れること。主題は切り口）"
-        else
-            "素材（必ず1つ以上取り上げること）"
+        // WEATHER_MOOD は気圧・天気を主題にする、SOLAR_TERMS は節気を主題にする
+        val materialLabel = when {
+            ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.WEATHER_MOOD ->
+                "今日の天気・気圧情報（気圧や天気が体調・気分に与える影響を中心に語ること）"
+            ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.SOLAR_TERMS ->
+                "今日の節気情報（節気の意味や季節の変わり目の感覚を中心に語ること）"
+            ctx.selectedAngle != null && ctx.material != null ->
+                "背景情報（話の雰囲気・きっかけとして1つ以上自然に触れること。主題は切り口）"
+            else ->
+                "素材（必ず1つ以上取り上げること）"
+        }
 
         val materialSection = buildString {
             ctx.material?.let { append("\n【$materialLabel】\n$it") }
@@ -531,12 +540,30 @@ ${ctx.material}
                 append("\n\n【最近かかった曲のジャンル・タグ】\n${ctx.recentGenres.joinToString("、")}")
                 append("\nルール（ジャンルテーマ）：上記タグに含まれるジャンルを具体的に取り上げる。ジャンルの特徴や歴史など客観的な情報を盛り込む。")
             }
+            if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.PLAYLIST_CURATION) {
+                if (ctx.recentArtists.isNotEmpty()) {
+                    append("\n\n【最近かかったアーティスト】\n${ctx.recentArtists.take(5).joinToString("、")}")
+                }
+                if (ctx.recentGenres.isNotEmpty()) {
+                    append("\n【最近かかったジャンル・タグ】\n${ctx.recentGenres.take(5).joinToString("、")}")
+                }
+                append("\nルール（選曲テーマ）：上記のアーティストやジャンルを「選んだ理由・流れ・気分との関係」の文脈で自然に使ってよい。曲紹介にならないよう選曲行動・感覚の話として語る。")
+            }
+            if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY && ctx.artistContext != null) {
+                append("\n\n【アーティスト参考情報】\n${ctx.artistContext}")
+                val nameRule = if (ctx.artistName != null) "アーティスト名「${ctx.artistName}」をトーク内で必ず1回以上明記すること。" else ""
+                append("\nルール（音楽と記憶テーマ）：${nameRule}デビュー年・代表作など参考情報の客観的な事実を1点だけ使い、それを「自分の記憶・当時の感情・時間の流れ」との接点として語る。アーティスト紹介にならず、聴いていた頃の自分の体験や感情を中心に展開する。")
+            }
         }
 
-        // ARTIST / MUSIC_RADIO はアーティスト名・曲名を素材として使うため除外
-        val noArtistRule = if (ctx.selectedTheme != io.pocketdj.app.radio.FreeTalkTheme.ARTIST &&
-                               ctx.selectedTheme != io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO)
-            "\n- 特定のアーティスト名・曲名は使わない（曲紹介と内容が重複するため）" else ""
+        // ARTIST / MUSIC_RADIO / MUSIC_MEMORY / PLAYLIST_CURATION はアーティスト名・曲名を素材として使うため除外
+        val noArtistRule = when (ctx.selectedTheme) {
+            io.pocketdj.app.radio.FreeTalkTheme.ARTIST,
+            io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO,
+            io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY,
+            io.pocketdj.app.radio.FreeTalkTheme.PLAYLIST_CURATION -> ""
+            else -> "\n- 特定のアーティスト名・曲名は使わない（曲紹介と内容が重複するため）"
+        }
         val noDateRule = if (!ctx.mentionDate) "\n- 今日の日付（○月○日）はトークの中で言わない" else ""
         val dedupeRules = ctx.recentTalkSnippets.take(3)
             .joinToString("") { "\n- 「$it」で始めてはいけない" }

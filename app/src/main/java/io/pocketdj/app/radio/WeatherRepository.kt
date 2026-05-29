@@ -31,10 +31,20 @@ data class WeatherInfo(
     val tempCelsius: Float,
     val conditionLabel: String,
     val precipitationMm: Float,
+    val pressureHpa: Float? = null,
 )
 
-fun WeatherInfo.toMaterialText(): String =
-    "${cityName}は${conditionLabel}で、気温${tempCelsius.roundToInt()}度ほどです。"
+/** 気圧を「低め／普通／高め」の3段階ラベルに変換 */
+private fun Float.pressureLabel(): String = when {
+    this < 1005 -> "低め（${this.roundToInt()}hPa）"
+    this > 1020 -> "高め（${this.roundToInt()}hPa）"
+    else        -> "普通（${this.roundToInt()}hPa）"
+}
+
+fun WeatherInfo.toMaterialText(): String {
+    val pressurePart = pressureHpa?.let { "、気圧${it.pressureLabel()}" } ?: ""
+    return "${cityName}は${conditionLabel}で、気温${tempCelsius.roundToInt()}度ほどです${pressurePart}。"
+}
 
 data class WeatherForecastInfo(
     val cityName: String,
@@ -115,7 +125,7 @@ class WeatherRepository(private val httpClient: OkHttpClient) {
     suspend fun fetchCurrent(lat: Double, lon: Double, cityName: String): WeatherInfo? = withContext(Dispatchers.IO) {
         try {
             val url = "$BASE_URL?latitude=$lat&longitude=$lon" +
-                "&current=temperature_2m,weather_code,precipitation" +
+                "&current=temperature_2m,weather_code,precipitation,surface_pressure" +
                 "&timezone=Asia%2FTokyo"
             // タイムアウトはコルーチン側の withTimeoutOrNull に加え OkHttp レベルでも設定し
             // IO スレッドを長時間占有しないようにする
@@ -136,8 +146,9 @@ class WeatherRepository(private val httpClient: OkHttpClient) {
             val code = if (current.has("weather_code")) current.getInt("weather_code")
                        else current.getInt("weathercode")
             val precip = current.getDouble("precipitation").toFloat()
+            val pressure = if (current.has("surface_pressure")) current.getDouble("surface_pressure").toFloat() else null
             val label = WEATHER_CODE_LABEL[code] ?: "曇り"
-            WeatherInfo(cityName = cityName, tempCelsius = temp, conditionLabel = label, precipitationMm = precip)
+            WeatherInfo(cityName = cityName, tempCelsius = temp, conditionLabel = label, precipitationMm = precip, pressureHpa = pressure)
                 .also { Log.d(TAG, "天気取得($cityName): $it") }
         } catch (e: Exception) {
             Log.w(TAG, "天気取得例外: ${e.message}")

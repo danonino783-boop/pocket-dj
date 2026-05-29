@@ -11,6 +11,12 @@ private const val KEY_USED_DAILY_LIFE_ANGLES = "used_daily_life_angles"
 private const val KEY_USED_SEASON_ANGLES = "used_season_angles"
 private const val KEY_USED_FOOD_ANGLES = "used_food_angles"
 private const val KEY_USED_GENRE_ANGLES = "used_genre_angles"
+private const val KEY_USED_HABIT_ANGLES = "used_habit_angles"
+private const val KEY_USED_SOCIAL_OBS_ANGLES = "used_social_obs_angles"
+private const val KEY_USED_PLAYLIST_CURATION_ANGLES = "used_playlist_curation_angles"
+private const val KEY_USED_MUSIC_MEMORY_ANGLES = "used_music_memory_angles"
+private const val KEY_USED_SOLAR_TERMS_ANGLES = "used_solar_terms_angles"
+private const val KEY_USED_WEATHER_MOOD_ANGLES = "used_weather_mood_angles"
 private const val KEY_TALK_SNIPPET_HISTORY = "talk_snippet_history"  // 改行区切り最大3件・日次リセット対象外
 
 class FreeTalkThemeHistory(context: Context) {
@@ -37,6 +43,12 @@ class FreeTalkThemeHistory(context: Context) {
                 .remove(KEY_USED_SEASON_ANGLES)
                 .remove(KEY_USED_FOOD_ANGLES)
                 .remove(KEY_USED_GENRE_ANGLES)
+                .remove(KEY_USED_HABIT_ANGLES)
+                .remove(KEY_USED_SOCIAL_OBS_ANGLES)
+                .remove(KEY_USED_PLAYLIST_CURATION_ANGLES)
+                .remove(KEY_USED_MUSIC_MEMORY_ANGLES)
+                .remove(KEY_USED_SOLAR_TERMS_ANGLES)
+                .remove(KEY_USED_WEATHER_MOOD_ANGLES)
                 .apply()
         }
     }
@@ -62,7 +74,13 @@ class FreeTalkThemeHistory(context: Context) {
             FreeTalkTheme.DAILY_LIFE  -> DAILY_LIFE_ANGLES  to KEY_USED_DAILY_LIFE_ANGLES
             FreeTalkTheme.SEASON      -> seasonAngles(month) to KEY_USED_SEASON_ANGLES
             FreeTalkTheme.FOOD        -> foodAngles(month)   to KEY_USED_FOOD_ANGLES
-            FreeTalkTheme.GENRE       -> GENRE_ANGLES        to KEY_USED_GENRE_ANGLES
+            FreeTalkTheme.GENRE              -> GENRE_ANGLES              to KEY_USED_GENRE_ANGLES
+            FreeTalkTheme.HABIT              -> HABIT_ANGLES              to KEY_USED_HABIT_ANGLES
+            FreeTalkTheme.SOCIAL_OBSERVATION -> SOCIAL_OBSERVATION_ANGLES to KEY_USED_SOCIAL_OBS_ANGLES
+            FreeTalkTheme.PLAYLIST_CURATION  -> PLAYLIST_CURATION_ANGLES  to KEY_USED_PLAYLIST_CURATION_ANGLES
+            FreeTalkTheme.MUSIC_MEMORY       -> MUSIC_MEMORY_ANGLES       to KEY_USED_MUSIC_MEMORY_ANGLES
+            FreeTalkTheme.SOLAR_TERMS        -> SOLAR_TERMS_ANGLES        to KEY_USED_SOLAR_TERMS_ANGLES
+            FreeTalkTheme.WEATHER_MOOD       -> WEATHER_MOOD_ANGLES       to KEY_USED_WEATHER_MOOD_ANGLES
             else -> return emptyList()
         }
         val used = loadSet(key)
@@ -92,7 +110,13 @@ class FreeTalkThemeHistory(context: Context) {
                 FreeTalkTheme.DAILY_LIFE  -> KEY_USED_DAILY_LIFE_ANGLES
                 FreeTalkTheme.SEASON      -> KEY_USED_SEASON_ANGLES
                 FreeTalkTheme.FOOD        -> KEY_USED_FOOD_ANGLES
-                FreeTalkTheme.GENRE       -> KEY_USED_GENRE_ANGLES
+                FreeTalkTheme.GENRE              -> KEY_USED_GENRE_ANGLES
+                FreeTalkTheme.HABIT              -> KEY_USED_HABIT_ANGLES
+                FreeTalkTheme.SOCIAL_OBSERVATION -> KEY_USED_SOCIAL_OBS_ANGLES
+                FreeTalkTheme.PLAYLIST_CURATION  -> KEY_USED_PLAYLIST_CURATION_ANGLES
+                FreeTalkTheme.MUSIC_MEMORY       -> KEY_USED_MUSIC_MEMORY_ANGLES
+                FreeTalkTheme.SOLAR_TERMS        -> KEY_USED_SOLAR_TERMS_ANGLES
+                FreeTalkTheme.WEATHER_MOOD       -> KEY_USED_WEATHER_MOOD_ANGLES
                 else -> null
             }
             if (angleKey != null) {
