@@ -14,6 +14,7 @@ class FreeTalkScheduler(context: Context) {
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     fun shouldInsert(settings: RadioSettings): Boolean {
+        if (!settings.radioFeaturesEnabled) return false
         if (!settings.freeTalkEnabled) return false
         return elapsedMinutes() >= settings.freeTalkIntervalMinutes
     }

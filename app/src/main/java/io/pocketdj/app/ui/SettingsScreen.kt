@@ -80,6 +80,9 @@ fun SettingsScreen(onBack: () -> Unit) {
     BackHandler(onBack = onBack)
     val viewModel: SettingsViewModel = hiltViewModel()
     val radioSettings by viewModel.radioSettings.collectAsState()
+    val modelState by viewModel.modelState.collectAsState()
+    val isLlmReady = modelState is ModelState.Ready
+    var detailMode by remember { mutableStateOf(false) }
 
     Column(
         Modifier
@@ -106,7 +109,20 @@ fun SettingsScreen(onBack: () -> Unit) {
                 modifier = Modifier.weight(1f),
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.size(40.dp))
+            Box(
+                Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { detailMode = !detailMode },
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    if (detailMode) "簡易" else "詳細",
+                    color = DjBrand2,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
 
         // ── Body ────────────────────────────────────────────────────
@@ -117,7 +133,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
 
-            // Section 1: 読み上げ
+            // Section 1: 読み上げ（常時表示）
             SettingsSectionLabel("読み上げ")
             SettingsCard {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
@@ -217,11 +233,17 @@ fun SettingsScreen(onBack: () -> Unit) {
 
             // Section 2: ラジオ演出
             SettingsSectionLabel("ラジオ演出")
-            RadioPerformanceCard()
+            RadioFeaturesToggleCard()
+            Spacer(Modifier.height(8.dp))
+            RadioPerformanceCard(detailMode = detailMode, isLlmReady = isLlmReady)
 
-            // Section 3: AI生成
+            // Section 3: AI生成（常時表示）
             SettingsSectionLabel("AI 生成")
             AiGenerationCard()
+            Spacer(Modifier.height(8.dp))
+            FreeTalkCard(detailMode = detailMode, isLlmReady = isLlmReady)
+
+            if (detailMode) {
 
             // Section 4: キャッシュ
             SettingsSectionLabel("キャッシュ")
@@ -248,16 +270,40 @@ fun SettingsScreen(onBack: () -> Unit) {
                 }
             }
 
+            } // end detailMode (AI生成・キャッシュ)
+
             Spacer(Modifier.height(24.dp))
         }
+    }
+}
+
+// ── Radio Features Master Toggle ─────────────────────────────────
+
+@Composable
+private fun RadioFeaturesToggleCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val radioSettings by viewModel.radioSettings.collectAsState()
+    SettingsCard {
+        SettingsToggleRow(
+            label = "ラジオ機能",
+            sub = if (radioSettings.radioFeaturesEnabled) "曲紹介・フリートーク・ニュースなどを有効化"
+                  else "オフ時は曲紹介のみ再生されます",
+            checked = radioSettings.radioFeaturesEnabled,
+            enabled = true,
+            onToggle = { viewModel.setRadioFeaturesEnabled(!radioSettings.radioFeaturesEnabled) },
+        )
     }
 }
 
 // ── Radio Performance Card ────────────────────────────────────────
 
 @Composable
-private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel()) {
+private fun RadioPerformanceCard(
+    detailMode: Boolean,
+    isLlmReady: Boolean,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
     val radioSettings by viewModel.radioSettings.collectAsState()
+    val featuresOn = radioSettings.radioFeaturesEnabled
 
     SettingsCard {
         // タイムコール
@@ -265,10 +311,10 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
             label = "タイムコール",
             sub = "曲間に現在の時刻をアナウンス",
             checked = radioSettings.timeCallEnabled,
-            enabled = true,
+            enabled = featuresOn,
             onToggle = { viewModel.setTimeCall(!radioSettings.timeCallEnabled) },
         )
-        if (radioSettings.timeCallEnabled) {
+        if (detailMode && featuresOn && radioSettings.timeCallEnabled) {
             SettingsDivider()
             TimeCallIntervalRow(
                 intervalMinutes = radioSettings.timeCallIntervalMinutes,
@@ -283,10 +329,10 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
             label = "時間帯あいさつ",
             sub = "朝・昼・夕・夜の切り替わりに一言",
             checked = radioSettings.greetingEnabled,
-            enabled = true,
+            enabled = featuresOn,
             onToggle = { viewModel.setGreeting(!radioSettings.greetingEnabled) },
         )
-        if (radioSettings.greetingEnabled) {
+        if (detailMode && featuresOn && radioSettings.greetingEnabled) {
             SettingsDivider()
             PeriodHourSettings(
                 radioSettings = radioSettings,
@@ -302,10 +348,10 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
             label = "ステーション ID",
             sub = "定期的にラジオ局名を読み上げ",
             checked = radioSettings.stationIdEnabled,
-            enabled = true,
+            enabled = featuresOn,
             onToggle = { viewModel.setStationId(!radioSettings.stationIdEnabled) },
         )
-        if (radioSettings.stationIdEnabled) {
+        if (detailMode && featuresOn && radioSettings.stationIdEnabled) {
             SettingsDivider()
             SongIntervalRow(
                 label = "間隔",
@@ -327,10 +373,10 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
             label = "特集アワー演出",
             sub = "プレイリスト名を定期的にアナウンス",
             checked = radioSettings.featureHourEnabled,
-            enabled = true,
+            enabled = featuresOn,
             onToggle = { viewModel.setFeatureHour(!radioSettings.featureHourEnabled) },
         )
-        if (radioSettings.featureHourEnabled) {
+        if (detailMode && featuresOn && radioSettings.featureHourEnabled) {
             SettingsDivider()
             SongIntervalRow(
                 label = "間隔",
@@ -345,78 +391,44 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
             label = "音楽アニバーサリートーク",
             sub = "リリースから5年・10年などの節目を紹介",
             checked = radioSettings.anniversaryTalkEnabled,
-            enabled = true,
+            enabled = featuresOn,
             onToggle = { viewModel.setAnniversaryTalk(!radioSettings.anniversaryTalkEnabled) },
         )
-        SettingsDivider()
-        SettingsToggleRow(
-            label = "今日は〇〇の日トーク",
-            sub = "記念日・語呂合わせを曲間に紹介",
-            comingSoon = true, checked = true, enabled = false, onToggle = {},
-        )
-        SettingsDivider()
-        SettingsToggleRow(
-            label = "フリートーク",
-            sub = "AIが自由なテーマで 3〜5 分のトークを挿入",
-            checked = radioSettings.freeTalkEnabled,
-            enabled = true,
-            onToggle = { viewModel.setFreeTalkEnabled(!radioSettings.freeTalkEnabled) },
-        )
-        if (radioSettings.freeTalkEnabled) {
-            SettingsDivider()
-            FreeTalkFrequencyRow(
-                intervalMinutes = radioSettings.freeTalkIntervalMinutes,
-                onSelect = { viewModel.setFreeTalkIntervalMinutes(it) },
-            )
-            SettingsDivider()
-            SettingsToggleRow(
-                label = "BGM",
-                sub = "時間帯に合わせた BGM を流す",
-                checked = radioSettings.freeTalkBgmEnabled,
-                enabled = true,
-                onToggle = { viewModel.setFreeTalkBgmEnabled(!radioSettings.freeTalkBgmEnabled) },
-            )
-            SettingsDivider()
-            WeatherLocationRow(
-                locationKey = radioSettings.weatherLocationKey,
-                onSelect = { viewModel.setWeatherLocation(it) },
-            )
-        }
         SettingsDivider()
         SettingsToggleRow(
             label = "ニュース読み上げ",
             sub = "NHKニュースを朝・昼・夕方・夜の各1回、曲間に読み上げ",
             checked = radioSettings.newsEnabled,
-            enabled = true,
+            enabled = featuresOn,
             onToggle = { viewModel.setNewsEnabled(!radioSettings.newsEnabled) },
         )
-        if (radioSettings.newsEnabled) {
+        if (detailMode && featuresOn && radioSettings.newsEnabled) {
             SettingsDivider()
             SettingsToggleRow(
                 label = "朝（6〜11時）",
                 checked = radioSettings.newsMorningEnabled,
-                enabled = true,
+                enabled = featuresOn,
                 onToggle = { viewModel.setNewsMorningEnabled(!radioSettings.newsMorningEnabled) },
             )
             SettingsDivider()
             SettingsToggleRow(
                 label = "昼（12〜15時）",
                 checked = radioSettings.newsNoonEnabled,
-                enabled = true,
+                enabled = featuresOn,
                 onToggle = { viewModel.setNewsNoonEnabled(!radioSettings.newsNoonEnabled) },
             )
             SettingsDivider()
             SettingsToggleRow(
                 label = "夕方（17〜20時）",
                 checked = radioSettings.newsEveningEnabled,
-                enabled = true,
+                enabled = featuresOn,
                 onToggle = { viewModel.setNewsEveningEnabled(!radioSettings.newsEveningEnabled) },
             )
             SettingsDivider()
             SettingsToggleRow(
                 label = "夜（21〜24時）",
                 checked = radioSettings.newsNightEnabled,
-                enabled = true,
+                enabled = featuresOn,
                 onToggle = { viewModel.setNewsNightEnabled(!radioSettings.newsNightEnabled) },
             )
         }
@@ -425,7 +437,7 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
             label = "天気予報読み上げ",
             sub = "6〜12時は今日の天気、18〜24時は明日の天気を曲間にお知らせします",
             checked = radioSettings.weatherForecastEnabled,
-            enabled = true,
+            enabled = featuresOn,
             onToggle = { viewModel.setWeatherForecastEnabled(!radioSettings.weatherForecastEnabled) },
         )
     }
@@ -815,6 +827,45 @@ private fun PeriodHourSettings(
                     unfocusedBorderColor = DjBorder,
                     cursorColor = DjBrand2,
                 ),
+            )
+        }
+    }
+}
+
+// ── Free Talk Card ────────────────────────────────────────────────
+
+@Composable
+private fun FreeTalkCard(
+    detailMode: Boolean,
+    isLlmReady: Boolean,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val radioSettings by viewModel.radioSettings.collectAsState()
+    val featuresOn = radioSettings.radioFeaturesEnabled
+    val freeTalkEnabled = featuresOn && isLlmReady
+
+    SettingsCard {
+        SettingsToggleRow(
+            label = "フリートーク",
+            sub = when {
+                !featuresOn -> "ラジオ機能がオフです"
+                !isLlmReady -> "AI モデルの初期化が必要です"
+                else        -> "AIが自由なテーマで 3〜5 分のトークを挿入"
+            },
+            checked = radioSettings.freeTalkEnabled,
+            enabled = freeTalkEnabled,
+            onToggle = { viewModel.setFreeTalkEnabled(!radioSettings.freeTalkEnabled) },
+        )
+        if (detailMode && freeTalkEnabled && radioSettings.freeTalkEnabled) {
+            SettingsDivider()
+            FreeTalkFrequencyRow(
+                intervalMinutes = radioSettings.freeTalkIntervalMinutes,
+                onSelect = { viewModel.setFreeTalkIntervalMinutes(it) },
+            )
+            SettingsDivider()
+            WeatherLocationRow(
+                locationKey = radioSettings.weatherLocationKey,
+                onSelect = { viewModel.setWeatherLocation(it) },
             )
         }
     }

@@ -49,6 +49,7 @@ open class RadioPerformanceService(
         settings: RadioSettings,
         playlistName: String? = null,
     ): String? {
+        if (!settings.radioFeaturesEnabled) return null
         val (hour, minute) = currentTime()
         val parts = mutableListOf<String>()
 

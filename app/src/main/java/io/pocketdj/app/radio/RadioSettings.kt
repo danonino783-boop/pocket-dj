@@ -18,6 +18,7 @@ val DEFAULT_STATION_ID_TEXTS = listOf(
 )
 
 data class RadioSettings(
+    val radioFeaturesEnabled: Boolean = true,
     val timeCallEnabled: Boolean = true,
     val timeCallIntervalMinutes: Int = 30,
     val greetingEnabled: Boolean = true,

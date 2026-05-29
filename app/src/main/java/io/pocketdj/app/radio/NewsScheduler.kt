@@ -48,6 +48,7 @@ class NewsScheduler(context: Context) {
     }
 
     fun shouldInsert(settings: RadioSettings): NewsSlot? {
+        if (!settings.radioFeaturesEnabled) return null
         if (!settings.newsEnabled) return null
         val slot = currentSlot() ?: return null
         val slotEnabled = when (slot) {

@@ -43,6 +43,7 @@ class WeatherScheduler(context: Context) {
         shouldInsert(settings, Calendar.getInstance().get(Calendar.HOUR_OF_DAY))
 
     fun shouldInsert(settings: RadioSettings, hour: Int): WeatherSlot? {
+        if (!settings.radioFeaturesEnabled) return null
         if (!settings.weatherForecastEnabled) return null
         val slot = currentSlot(hour) ?: return null
         if (isDone(slot)) return null

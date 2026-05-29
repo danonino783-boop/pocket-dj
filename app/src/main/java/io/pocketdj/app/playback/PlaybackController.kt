@@ -160,6 +160,7 @@ class PlaybackController(
     /** 周年対象かどうかを判定し、該当すれば MusicYearInfo を返す。それ以外は null。 */
     private fun anniversaryInfoFor(releaseYear: Int?): io.pocketdj.app.radio.MusicYearInfo? {
         if (releaseYear == null) return null
+        if (!radioSettingsStore.settings.radioFeaturesEnabled) return null
         if (!radioSettingsStore.settings.anniversaryTalkEnabled) return null
         val elapsed = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - releaseYear
         if (elapsed <= 0 || elapsed % 5 != 0) return null
@@ -399,7 +400,7 @@ class PlaybackController(
 
             // フリートーク背景生成
             val ftSettings = radioSettingsStore.settings
-            if (ftSettings.freeTalkEnabled && talkGeneratorService.isReady && nextFreeTalk == null) {
+            if (ftSettings.radioFeaturesEnabled && ftSettings.freeTalkEnabled && talkGeneratorService.isReady && nextFreeTalk == null) {
                 freeTalkJob?.cancel()
                 freeTalkJob = launch { generateNextFreeTalk() }
             }

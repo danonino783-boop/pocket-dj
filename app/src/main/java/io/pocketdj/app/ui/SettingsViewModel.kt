@@ -39,6 +39,10 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setRadioFeaturesEnabled(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(radioFeaturesEnabled = enabled))
+    }
+
     fun setTimeCall(enabled: Boolean) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(timeCallEnabled = enabled))
     }

@@ -37,6 +37,7 @@ private const val KEY_NEWS_MORNING_ENABLED  = "news_morning_enabled"
 private const val KEY_NEWS_NOON_ENABLED     = "news_noon_enabled"
 private const val KEY_NEWS_EVENING_ENABLED  = "news_evening_enabled"
 private const val KEY_NEWS_NIGHT_ENABLED    = "news_night_enabled"
+private const val KEY_RADIO_FEATURES_ENABLED = "radio_features_enabled"
 
 class RadioSettingsStore(context: Context) {
 
@@ -50,6 +51,7 @@ class RadioSettingsStore(context: Context) {
 
     fun update(settings: RadioSettings) {
         prefs.edit()
+            .putBoolean(KEY_RADIO_FEATURES_ENABLED, settings.radioFeaturesEnabled)
             .putBoolean(KEY_TIME_CALL_ENABLED, settings.timeCallEnabled)
             .putInt(KEY_TIME_CALL_INTERVAL, settings.timeCallIntervalMinutes)
             .putBoolean(KEY_GREETING_ENABLED, settings.greetingEnabled)
@@ -93,6 +95,7 @@ class RadioSettingsStore(context: Context) {
             ?.takeIf { it.isNotEmpty() }
             ?: defaults.stationIdTexts
         return RadioSettings(
+            radioFeaturesEnabled = prefs.getBoolean(KEY_RADIO_FEATURES_ENABLED, true),
             timeCallEnabled = prefs.getBoolean(KEY_TIME_CALL_ENABLED, true),
             timeCallIntervalMinutes = prefs.getInt(KEY_TIME_CALL_INTERVAL, 30),
             greetingEnabled = prefs.getBoolean(KEY_GREETING_ENABLED, true),
