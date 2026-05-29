@@ -8,9 +8,7 @@ import io.pocketdj.app.llm.WikipediaArtistCache
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.llm.WikipediaDayCache
 import io.pocketdj.app.llm.WikipediaTrackCache
-import io.pocketdj.app.llm.WikipediaYearCache
 import io.pocketdj.app.music.MusicMetaClient
-import io.pocketdj.app.radio.AnniversaryContextCache
 import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.NEWS_OUTRO
@@ -24,6 +22,7 @@ import io.pocketdj.app.radio.WeatherRepository
 import io.pocketdj.app.radio.WeatherScheduler
 import io.pocketdj.app.radio.WeatherSlot
 import io.pocketdj.app.radio.prefectureByKey
+import io.pocketdj.app.radio.MusicYearRepository
 import io.pocketdj.app.radio.REGION_CITIES
 import io.pocketdj.app.radio.toChartMaterialText
 import io.pocketdj.app.radio.toMaterialText
@@ -105,7 +104,7 @@ class PlaybackController(
     private val persistentTalkCache: PersistentTalkCache,
     private val radioPerformanceService: RadioPerformanceService,
     private val radioSettingsStore: RadioSettingsStore,
-    private val anniversaryContextCache: AnniversaryContextCache,
+    private val musicYearRepository: MusicYearRepository,
     private val freeTalkThemeHistory: FreeTalkThemeHistory,
     private val freeTalkScheduler: FreeTalkScheduler,
     private val freeTalkBgmPlayer: FreeTalkBgmPlayer,
@@ -117,7 +116,6 @@ class PlaybackController(
     private val weatherScheduler: WeatherScheduler,
     private val wikipediaTrackCache: WikipediaTrackCache,
     private val wikipediaDayCache: WikipediaDayCache,
-    private val wikipediaYearCache: WikipediaYearCache,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -137,6 +135,10 @@ class PlaybackController(
 
     // LLM未準備時にフォールバックを格納したキャッシュキーの集合（再生成対象）
     private val fallbackKeys = mutableSetOf<String>()
+
+    // Web API キューから取得した uri -> releaseYear のマップ
+    // App Remote の TrackInfo には releaseYear が含まれないため、先読み時に補完用として保持する
+    private val trackYearMap = mutableMapOf<String, Int>()
 
     private var isStaleModeActive = false
 
@@ -296,6 +298,7 @@ class PlaybackController(
 
             val nextTrack = queue.firstOrNull()
             if (nextTrack == null) Log.d(TAG, "次曲情報なし (Web API 未認証?): フォールバック紹介を使用")
+            queue.forEach { t -> t.releaseYear?.let { yr -> trackYearMap[t.uri] = yr } }
             val trackForTalk = nextTrack ?: currentTrack
 
             // 1曲目（必須）: キャッシュヒットなら即使用、ミスなら生成
@@ -369,26 +372,6 @@ class PlaybackController(
                     Log.d(TAG, "バックグラウンド生成完了: ${upcoming.title}")
                 }
 
-                // アニバーサリー対象曲の年代フレーズを先読み生成
-                val upcomingYear = upcoming.releaseYear
-                if (isActive && radioSettingsStore.settings.anniversaryTalkEnabled &&
-                    upcomingYear != null && anniversaryContextCache.get(upcomingYear) == null
-                ) {
-                    val elapsed = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - upcomingYear
-                    if (elapsed > 0 && elapsed % 5 == 0) {
-                        val yearWikiText = wikipediaYearCache.get(upcomingYear)
-                            ?: withTimeoutOrNull(WIKI_FETCH_TIMEOUT_MS) {
-                                wikipediaClient.fetchYearContext(upcomingYear)
-                            }?.also { wikipediaYearCache.put(upcomingYear, it) }
-                        if (yearWikiText != null && isActive) {
-                            val phrases = talkGeneratorService.generateYearPhrases(upcomingYear, yearWikiText)
-                            if (phrases.isNotEmpty()) {
-                                anniversaryContextCache.put(upcomingYear, phrases)
-                                Log.d(TAG, "${upcomingYear}年フレーズキャッシュ: ${phrases.size}件")
-                            }
-                        }
-                    }
-                }
             }
 
             // ニュース事前生成
@@ -740,13 +723,13 @@ class PlaybackController(
         talkCache.remove(startingTrack)
 
         val playlistName = try { spotifyService.getCurrentPlaylistName() } catch (e: Exception) { null }
-        val releaseYear = startingTrack.releaseYear
-        val yearPhrases = releaseYear?.let { anniversaryContextCache.get(it) }
+        val releaseYear = startingTrack.releaseYear ?: trackYearMap[startingTrack.uri]
+        val musicYearInfo = releaseYear?.let { musicYearRepository.get(it) }
         val radioText = radioPerformanceService.buildAnnouncement(
             radioSettingsStore.settings,
             playlistName,
             releaseYear,
-            yearPhrases,
+            musicYearInfo,
         )
         val fullText = listOf(radioText, talk.takeIf { it.isNotBlank() })
             .filterNotNull()

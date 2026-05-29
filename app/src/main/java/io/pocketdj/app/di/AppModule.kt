@@ -13,12 +13,11 @@ import io.pocketdj.app.llm.WikipediaArtistCache
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.llm.WikipediaDayCache
 import io.pocketdj.app.llm.WikipediaTrackCache
-import io.pocketdj.app.llm.WikipediaYearCache
+import io.pocketdj.app.radio.MusicYearRepository
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.playback.AudioFocusHelper
 import io.pocketdj.app.playback.PlaybackController
 import io.pocketdj.app.playback.FreeTalkBgmPlayer
-import io.pocketdj.app.radio.AnniversaryContextCache
 import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.FreeTalkThemeHistory
 import io.pocketdj.app.radio.NewsScheduler
@@ -150,12 +149,6 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun provideWikipediaYearCache(
-        @ApplicationContext context: Context,
-    ): WikipediaYearCache = WikipediaYearCache(context)
-
-    @Provides
-    @Singleton
     fun provideRadioSettingsStore(
         @ApplicationContext context: Context,
     ): RadioSettingsStore = RadioSettingsStore(context)
@@ -225,7 +218,7 @@ object AppModule {
         persistentTalkCache: PersistentTalkCache,
         radioPerformanceService: RadioPerformanceService,
         radioSettingsStore: RadioSettingsStore,
-        anniversaryContextCache: AnniversaryContextCache,
+        musicYearRepository: MusicYearRepository,
         freeTalkThemeHistory: FreeTalkThemeHistory,
         freeTalkScheduler: FreeTalkScheduler,
         freeTalkBgmPlayer: FreeTalkBgmPlayer,
@@ -237,12 +230,11 @@ object AppModule {
         weatherScheduler: WeatherScheduler,
         wikipediaTrackCache: WikipediaTrackCache,
         wikipediaDayCache: WikipediaDayCache,
-        wikipediaYearCache: WikipediaYearCache,
     ): PlaybackController = PlaybackController(
         spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient,
-        persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache,
+        persistentTalkCache, radioPerformanceService, radioSettingsStore, musicYearRepository,
         freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository,
         itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler,
-        wikipediaTrackCache, wikipediaDayCache, wikipediaYearCache,
+        wikipediaTrackCache, wikipediaDayCache,
     )
 }

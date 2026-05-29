@@ -20,6 +20,8 @@ private val ANNIVERSARY_REGULAR_TEMPLATES: List<(Int, Int) -> String> = listOf(
     { year, years -> "${year}年の作品、リリースから${years}年経ちました。" },
 )
 
+private enum class AnniversaryPattern { EVENT, TOP3, RANDOM3 }
+
 open class RadioPerformanceService(store: RadioSettingsStore) {
 
     private val initialSettings = store.settings
@@ -43,7 +45,7 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
         settings: RadioSettings,
         playlistName: String? = null,
         releaseYear: Int? = null,
-        yearPhrases: List<String>? = null,
+        musicYearInfo: MusicYearInfo? = null,
     ): String? {
         val (hour, minute) = currentTime()
         val parts = mutableListOf<String>()
@@ -85,13 +87,34 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
             val elapsed = currentYear() - releaseYear
             if (elapsed > 0 && elapsed % 5 == 0) {
                 val templates = if (elapsed % 10 == 0) ANNIVERSARY_MILESTONE_TEMPLATES else ANNIVERSARY_REGULAR_TEMPLATES
-                val anniversaryText = templates.random()(releaseYear, elapsed)
-                val phraseText = yearPhrases?.randomOrNull()?.let { "当時は$it" } ?: ""
-                parts.add(anniversaryText + phraseText)
+                val baseText = templates.random()(releaseYear, elapsed)
+                val suffix = buildAnniversarySuffix(musicYearInfo)
+                parts.add(baseText + suffix)
             }
         }
 
         return parts.joinToString("").takeIf { it.isNotEmpty() }
+    }
+
+    private fun buildAnniversarySuffix(info: MusicYearInfo?): String {
+        if (info == null) return ""
+        return when (AnniversaryPattern.entries.random()) {
+            AnniversaryPattern.EVENT -> {
+                val event = info.events.randomOrNull() ?: return ""
+                "その年、${event}"
+            }
+            AnniversaryPattern.TOP3 -> {
+                val top3 = info.singleRanking.take(3)
+                if (top3.isEmpty()) return ""
+                val text = top3.joinToString("、") { "${it.rank}位 ${it.artist}「${it.title}」" }
+                "その年の年間シングルTOP3は${text}でした。"
+            }
+            AnniversaryPattern.RANDOM3 -> {
+                val songs = info.singleRanking.shuffled().take(3).map { "「${it.title}」" }
+                if (songs.isEmpty()) return ""
+                "この年のヒット曲には${songs.joinToString("や")}などがありました。"
+            }
+        }
     }
 
     private fun greetingText(period: TimePeriod, settings: RadioSettings): String = when (period) {

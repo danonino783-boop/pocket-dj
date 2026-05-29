@@ -5,7 +5,7 @@ import io.pocketdj.app.llm.PersistentTalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaClient
 import io.pocketdj.app.music.MusicMetaClient
-import io.pocketdj.app.radio.AnniversaryContextCache
+import io.pocketdj.app.radio.MusicYearRepository
 import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.DAILY_LIFE_MORNING_ONLY_SEEDS
 import io.pocketdj.app.radio.FreeTalkTheme
@@ -14,7 +14,6 @@ import io.pocketdj.app.radio.ItunesChartRepository
 import io.pocketdj.app.llm.WikipediaArtistCache
 import io.pocketdj.app.llm.WikipediaDayCache
 import io.pocketdj.app.llm.WikipediaTrackCache
-import io.pocketdj.app.llm.WikipediaYearCache
 import io.pocketdj.app.radio.NhkNewsRepository
 import io.pocketdj.app.radio.NewsScheduler
 import io.pocketdj.app.radio.RadioPerformanceService
@@ -50,7 +49,7 @@ class PlaybackControllerTest {
     private lateinit var persistentTalkCache: PersistentTalkCache
     private lateinit var radioPerformanceService: RadioPerformanceService
     private lateinit var radioSettingsStore: RadioSettingsStore
-    private lateinit var anniversaryContextCache: AnniversaryContextCache
+    private lateinit var musicYearRepository: MusicYearRepository
     private lateinit var freeTalkThemeHistory: FreeTalkThemeHistory
     private lateinit var freeTalkScheduler: FreeTalkScheduler
     private lateinit var freeTalkBgmPlayer: FreeTalkBgmPlayer
@@ -62,7 +61,6 @@ class PlaybackControllerTest {
     private lateinit var weatherScheduler: WeatherScheduler
     private lateinit var wikipediaTrackCache: WikipediaTrackCache
     private lateinit var wikipediaDayCache: WikipediaDayCache
-    private lateinit var wikipediaYearCache: WikipediaYearCache
     private lateinit var controller: PlaybackController
 
     private val currentTrack = TrackInfo(
@@ -89,7 +87,7 @@ class PlaybackControllerTest {
         persistentTalkCache = mockk(relaxed = true)
         radioPerformanceService = mockk(relaxed = true)
         radioSettingsStore = mockk(relaxed = true)
-        anniversaryContextCache = AnniversaryContextCache()
+        musicYearRepository = mockk(relaxed = true)
         freeTalkThemeHistory = mockk(relaxed = true)
         freeTalkScheduler = mockk(relaxed = true)
         freeTalkBgmPlayer = mockk(relaxed = true)
@@ -101,7 +99,6 @@ class PlaybackControllerTest {
         weatherScheduler = mockk(relaxed = true)
         wikipediaTrackCache = mockk(relaxed = true)
         wikipediaDayCache = mockk(relaxed = true)
-        wikipediaYearCache = mockk(relaxed = true)
         every { newsScheduler.shouldInsert(any()) } returns null
         every { weatherScheduler.shouldInsert(any()) } returns null
         every { radioSettingsStore.settingsFlow } returns MutableStateFlow(RadioSettings())
@@ -112,12 +109,11 @@ class PlaybackControllerTest {
         coEvery { wikipediaClient.fetchTrackContext(any(), any(), any(), any()) } returns null
         coEvery { wikipediaTrackCache.get(any(), any()) } returns null
         coEvery { wikipediaDayCache.get(any(), any()) } returns null
-        coEvery { wikipediaYearCache.get(any()) } returns null
         every { radioPerformanceService.buildAnnouncement(any(), any(), any(), any()) } returns null
         every { radioSettingsStore.settings } returns RadioSettings()
         coEvery { spotifyService.getCurrentPlaylistName() } returns null
         coEvery { ttsService.speak(any(), any()) } returns true
-        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler, wikipediaTrackCache, wikipediaDayCache, wikipediaYearCache)
+        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, musicYearRepository, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler, wikipediaTrackCache, wikipediaDayCache)
     }
 
     @After

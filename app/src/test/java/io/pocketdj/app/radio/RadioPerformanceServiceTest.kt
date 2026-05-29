@@ -326,14 +326,24 @@ class RadioPerformanceServiceTest {
     }
 
     @Test
-    fun `buildAnnouncement includes yearPhrase when provided`() {
+    fun `buildAnnouncement includes musicYearInfo suffix when provided`() {
         val settings = baseSettings.copy(anniversaryTalkEnabled = true)
         val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
             lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
-        val phrases = listOf("音楽はSPEEDが大ヒットしていました")
-        val result = service.buildAnnouncement(settings, releaseYear = 2016, yearPhrases = phrases)
-        assertNotNull(result)
-        assertTrue(result!!.contains("SPEED"))
+        val info = io.pocketdj.app.radio.MusicYearInfo(
+            events = listOf("SPEEDがデビューした年でもあります"),
+            singleRanking = listOf(
+                io.pocketdj.app.radio.RankedTrack(1, "SPEED", "Body & Soul"),
+                io.pocketdj.app.radio.RankedTrack(2, "Globe", "Departures"),
+                io.pocketdj.app.radio.RankedTrack(3, "安室奈美恵", "Can You Celebrate?"),
+            ),
+        )
+        // 3パターンのいずれかが含まれることを確認（ランダムなので複数回試行）
+        val results = (1..20).map {
+            service.buildAnnouncement(settings, releaseYear = 2016, musicYearInfo = info)
+        }
+        assertTrue(results.any { it?.contains("SPEED") == true || it?.contains("Body & Soul") == true })
+        assertNotNull(results.first())
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────
