@@ -693,15 +693,20 @@ class PlaybackController(
             delay(PAUSE_SETTLE_MS)
             val period = ftSettings.periodOf(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
-            ttsService.speak(FREE_TALK_OPENINGS.random(), timeoutMs = 15_000L)
-            _ttsStateFlow.value = TtsPlaybackState(text = ft.text, nextTrack = null)
-            try {
-                ttsService.speak(ft.text, timeoutMs = 300_000L)
-                Log.d(TAG, "フリートークTTS完了")
-            } finally {
-                _ttsStateFlow.value = null
+            val openingCompleted = ttsService.speak(FREE_TALK_OPENINGS.random(), timeoutMs = 15_000L)
+            var mainCompleted = false
+            if (openingCompleted) {
+                _ttsStateFlow.value = TtsPlaybackState(text = ft.text, nextTrack = null)
+                try {
+                    mainCompleted = ttsService.speak(ft.text, timeoutMs = 300_000L)
+                    Log.d(TAG, "フリートークTTS完了")
+                } finally {
+                    _ttsStateFlow.value = null
+                }
             }
-            ttsService.speak(FREE_TALK_CLOSING, timeoutMs = 15_000L)
+            if (mainCompleted) {
+                ttsService.speak(FREE_TALK_CLOSING, timeoutMs = 15_000L)
+            }
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
             freeTalkThemeHistory.recordTheme(ft.theme, ft.angle, ft.text.take(50))
             freeTalkScheduler.recordInsert()

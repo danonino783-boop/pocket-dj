@@ -116,6 +116,7 @@ class PlaybackControllerTest {
         every { radioPerformanceService.buildAnnouncement(any(), any(), any(), any()) } returns null
         every { radioSettingsStore.settings } returns RadioSettings()
         coEvery { spotifyService.getCurrentPlaylistName() } returns null
+        coEvery { ttsService.speak(any(), any()) } returns true
         controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, anniversaryContextCache, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler, wikipediaTrackCache, wikipediaDayCache, wikipediaYearCache)
     }
 
@@ -237,6 +238,47 @@ class PlaybackControllerTest {
         runCatching { controller.onTrackEnded(nextTrack) }
 
         coVerify(exactly = 1) { spotifyService.resume() }
+    }
+
+    // ── フリートーク スキップ ────────────────────────────────────────────────
+
+    @Test
+    fun `フリートーク本文スキップ時はクロージングが再生されない`() = runTest {
+        every { radioSettingsStore.settings } returns RadioSettings(freeTalkEnabled = true)
+        every { freeTalkScheduler.shouldInsert(any()) } returns true
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(any(), any(), any()) } returns "曲紹介"
+        val ftResult = TalkGeneratorService.FreeTalkResult(theme = "DAILY_LIFE", text = "フリートーク本文")
+        coEvery { talkGeneratorService.generateFreeTalk(any()) } returns ftResult
+        // オープニングは完了、本文はスキップ
+        coEvery { ttsService.speak(any(), any()) } returns true
+        coEvery { ttsService.speak(ftResult.text, any()) } returns false
+
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+        controller.onTrackEnded(nextTrack)
+
+        // FREE_TALK_CLOSING は再生されない
+        coVerify(exactly = 0) { ttsService.speak(match { it.contains("次の曲") || it.contains("リクエスト") || it.contains("またお届け") }, any()) }
+    }
+
+    @Test
+    fun `フリートークオープニングスキップ時は本文とクロージングも再生されない`() = runTest {
+        every { radioSettingsStore.settings } returns RadioSettings(freeTalkEnabled = true)
+        every { freeTalkScheduler.shouldInsert(any()) } returns true
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(any(), any(), any()) } returns "曲紹介"
+        val ftResult = TalkGeneratorService.FreeTalkResult(theme = "DAILY_LIFE", text = "フリートーク本文")
+        coEvery { talkGeneratorService.generateFreeTalk(any()) } returns ftResult
+        // オープニングがスキップされた場合
+        coEvery { ttsService.speak(any(), any()) } returns false
+
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+        controller.onTrackEnded(nextTrack)
+
+        // 本文は再生されない
+        coVerify(exactly = 0) { ttsService.speak(ftResult.text, any()) }
     }
 
     // ── フリートーク テーマ選択 ──────────────────────────────────────────────

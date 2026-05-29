@@ -53,8 +53,8 @@ class AndroidTtsService(private val context: Context) : TtsService {
         this.volume = volume
     }
 
-    override suspend fun speak(text: String, timeoutMs: Long) {
-        if (!isReady || text.isBlank()) return
+    override suspend fun speak(text: String, timeoutMs: Long): Boolean {
+        if (!isReady || text.isBlank()) return true
 
         val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketDJ:TtsWakeLock")
@@ -62,24 +62,24 @@ class AndroidTtsService(private val context: Context) : TtsService {
         wakeLock.acquire(timeoutMs)
 
         try {
-            withTimeout(timeoutMs) {
-                suspendCancellableCoroutine<Unit> { cont ->
+            return withTimeout(timeoutMs) {
+                suspendCancellableCoroutine<Boolean> { cont ->
                     val utteranceId = UUID.randomUUID().toString()
                     tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                         override fun onStart(id: String) {}
 
                         override fun onDone(id: String) {
-                            if (id == utteranceId && cont.isActive) cont.resume(Unit)
+                            if (id == utteranceId && cont.isActive) cont.resume(true)
                         }
 
                         @Deprecated("Deprecated in Java")
                         override fun onError(id: String) {
-                            if (id == utteranceId && cont.isActive) cont.resume(Unit)
+                            if (id == utteranceId && cont.isActive) cont.resume(true)
                         }
 
-                        // API 23+: TTS が中断・停止された場合に onDone が呼ばれない問題を防ぐ
+                        // API 23+: interrupted=true のとき stopSpeaking() によるスキップ
                         override fun onStop(id: String, interrupted: Boolean) {
-                            if (id == utteranceId && cont.isActive) cont.resume(Unit)
+                            if (id == utteranceId && cont.isActive) cont.resume(!interrupted)
                         }
                     })
                     val params = Bundle().apply {
@@ -87,7 +87,7 @@ class AndroidTtsService(private val context: Context) : TtsService {
                     }
                     val result = tts?.speak(PronunciationDictionary.preprocess(text), TextToSpeech.QUEUE_FLUSH, params, utteranceId)
                     if (result != TextToSpeech.SUCCESS) {
-                        if (cont.isActive) cont.resume(Unit)
+                        if (cont.isActive) cont.resume(true)
                     }
                     cont.invokeOnCancellation { tts?.stop() }
                 }
@@ -95,6 +95,7 @@ class AndroidTtsService(private val context: Context) : TtsService {
         } catch (_: TimeoutCancellationException) {
             tts?.stop()
             Log.w(TAG, "TTS タイムアウト: ${timeoutMs / 1000}秒で強制終了")
+            return true
         } finally {
             if (wakeLock.isHeld) wakeLock.release()
         }
