@@ -241,25 +241,27 @@ class RadioPerformanceServiceTest {
     }
 
     @Test
-    fun `buildAnnouncement does not insert feature hour when playlistName is null`() {
+    fun `buildAnnouncement inserts fallback text when playlistName is null`() {
         val settings = baseSettings.copy(featureHourEnabled = true, featureHourIntervalSongs = 1)
         val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
             lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
-        service.featureHourSongCount = 99
+        service.featureHourSongCount = 0
 
         val result = service.buildAnnouncement(settings, playlistName = null)
-        assertNull(result)
+        assertNotNull(result)
+        assertTrue(result!!.contains("Spotifyのオススメ"))
     }
 
     @Test
-    fun `buildAnnouncement does not insert feature hour when playlistName is blank`() {
+    fun `buildAnnouncement inserts fallback text when playlistName is blank`() {
         val settings = baseSettings.copy(featureHourEnabled = true, featureHourIntervalSongs = 1)
         val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
             lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING)
-        service.featureHourSongCount = 99
+        service.featureHourSongCount = 0
 
         val result = service.buildAnnouncement(settings, playlistName = "  ")
-        assertNull(result)
+        assertNotNull(result)
+        assertTrue(result!!.contains("Spotifyのオススメ"))
     }
 
     // ─── Anniversary Talk ──────────────────────────────────────────────

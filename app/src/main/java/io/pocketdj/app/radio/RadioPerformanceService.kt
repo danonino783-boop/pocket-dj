@@ -69,11 +69,16 @@ open class RadioPerformanceService(
             }
         }
 
-        if (settings.featureHourEnabled && !playlistName.isNullOrBlank()) {
+        if (settings.featureHourEnabled) {
             featureHourSongCount++
             if (featureHourSongCount >= settings.featureHourIntervalSongs) {
                 featureHourSongCount = 0
-                parts.add("この時間帯は${playlistName}のプレイリストからお届けしています。")
+                val featureText = if (!playlistName.isNullOrBlank()) {
+                    "この時間帯は${playlistName}のプレイリストからお届けしています。"
+                } else {
+                    "この時間はSpotifyのオススメ音楽をお届けしています。"
+                }
+                parts.add(featureText)
             }
         }
 
