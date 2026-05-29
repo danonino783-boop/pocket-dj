@@ -157,6 +157,15 @@ class PlaybackController(
     private var nextWeatherScript: String? = null
     private var weatherJob: Job? = null
 
+    /** 周年対象かどうかを判定し、該当すれば MusicYearInfo を返す。それ以外は null。 */
+    private fun anniversaryInfoFor(releaseYear: Int?): io.pocketdj.app.radio.MusicYearInfo? {
+        if (releaseYear == null) return null
+        if (!radioSettingsStore.settings.anniversaryTalkEnabled) return null
+        val elapsed = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - releaseYear
+        if (elapsed <= 0 || elapsed % 5 != 0) return null
+        return musicYearRepository.get(releaseYear)
+    }
+
     fun updateStaleMode(isStale: Boolean) {
         isStaleModeActive = isStale
     }
@@ -327,7 +336,8 @@ class PlaybackController(
                     }?.also { wikipediaTrackCache.put(trackForTalk.title, trackForTalk.artist, it) }
                 meta?.tags?.let { recentTags.addAll(it) }
                 Log.d(TAG, "先読み生成開始: ${trackForTalk.title} (meta=${meta != null}, jaName=${meta?.artistJaName}, richContext=${richContext?.length}文字)")
-                talkGeneratorService.generateTalk(trackForTalk, meta, richContext).also {
+                val trackYear = trackForTalk.releaseYear ?: trackYearMap[trackForTalk.uri]
+                talkGeneratorService.generateTalk(trackForTalk, meta, richContext, anniversaryInfoFor(trackYear)).also {
                     talkCache.put(trackForTalk, it)
                     persistentTalkCache.put(keyOf(trackForTalk), it)
                 }
@@ -365,7 +375,8 @@ class PlaybackController(
                         )
                     }?.also { wikipediaTrackCache.put(upcoming.title, upcoming.artist, it) }
                 bgMeta?.tags?.let { recentTags.addAll(it) }
-                val bgTalk = talkGeneratorService.generateTalk(upcoming, bgMeta, bgRichContext)
+                val upcomingYear = upcoming.releaseYear ?: trackYearMap[upcoming.uri]
+                val bgTalk = talkGeneratorService.generateTalk(upcoming, bgMeta, bgRichContext, anniversaryInfoFor(upcomingYear))
                 if (isActive) {
                     talkCache.put(upcoming, bgTalk)
                     persistentTalkCache.put(keyOf(upcoming), bgTalk)
@@ -702,20 +713,21 @@ class PlaybackController(
                 Log.d(TAG, "永続キャッシュヒット: ${startingTrack.title}")
             }
 
+        val releaseYear = startingTrack.releaseYear ?: trackYearMap[startingTrack.uri]
+        val musicYearInfo = anniversaryInfoFor(releaseYear)
+
         if (talk == null) {
             if (isStaleModeActive) {
-                // ステールモード + キャッシュミス: フォールバックを即再生し、裏でLLM生成して次回に備える
                 Log.d(TAG, "ステールモード+キャッシュミス: ${startingTrack.title} - フォールバック即再生")
-                talk = talkGeneratorService.generateTalk(startingTrack)
+                talk = talkGeneratorService.generateTalk(startingTrack, musicYearInfo = musicYearInfo)
                 backgroundLlmAndPersist(startingTrack)
             } else if (!talkGeneratorService.isReady) {
                 Log.d(TAG, "キャッシュミス+LLM未準備: ${startingTrack.title} - 紹介スキップ")
                 if (paused) spotifyService.resume()
                 return
             } else {
-                // 通常モード + キャッシュミス: フォールバックを即使用し、LLM生成はバックグラウンドで永続化
                 Log.d(TAG, "キャッシュミス: ${startingTrack.title} - フォールバック即再生")
-                talk = talkGeneratorService.generateTalk(startingTrack)
+                talk = talkGeneratorService.generateTalk(startingTrack, musicYearInfo = musicYearInfo)
                 backgroundLlmAndPersist(startingTrack)
             }
         }
@@ -723,17 +735,35 @@ class PlaybackController(
         talkCache.remove(startingTrack)
 
         val playlistName = try { spotifyService.getCurrentPlaylistName() } catch (e: Exception) { null }
-        val releaseYear = startingTrack.releaseYear ?: trackYearMap[startingTrack.uri]
-        val musicYearInfo = releaseYear?.let { musicYearRepository.get(it) }
         val radioText = radioPerformanceService.buildAnnouncement(
             radioSettingsStore.settings,
             playlistName,
-            releaseYear,
-            musicYearInfo,
         )
-        val fullText = listOf(radioText, talk.takeIf { it.isNotBlank() })
-            .filterNotNull()
-            .joinToString("　")
+
+        val elapsed = releaseYear?.let {
+            java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - it
+        } ?: 0
+        val anniversaryText = if (musicYearInfo != null && releaseYear != null) {
+            radioPerformanceService.buildAnniversaryText(
+                radioSettingsStore.settings, releaseYear, elapsed, musicYearInfo
+            )
+        } else null
+
+        val fullText = if (anniversaryText != null) {
+            // 紹介文（締め言葉除去）＋ アニバーサリー ＋ 締め文章
+            val talkWithoutTail = talk?.trimEnd()?.let { t ->
+                listOf("それではお聞きください。", "どうぞお聞きください。", "どうぞ。")
+                    .fold(t) { acc, suffix -> if (acc.endsWith(suffix)) acc.dropLast(suffix.length).trimEnd() else acc }
+            }
+            val tail = talkGeneratorService.randomDjTail()
+            listOf(radioText, talkWithoutTail.takeIf { !it.isNullOrBlank() }, anniversaryText + tail)
+                .filterNotNull().joinToString("　")
+        } else {
+            // 通常: radioText ＋ talk（締め文章込み）
+            listOf(radioText, talk.takeIf { it.isNotBlank() })
+                .filterNotNull()
+                .joinToString("　")
+        }
 
         if (fullText.isBlank()) {
             Log.d(TAG, "トーク空白: スキップ")

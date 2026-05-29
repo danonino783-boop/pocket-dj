@@ -157,7 +157,8 @@ object AppModule {
     @Singleton
     fun provideRadioPerformanceService(
         store: RadioSettingsStore,
-    ): RadioPerformanceService = RadioPerformanceService(store)
+        dayCache: io.pocketdj.app.radio.AnniversaryDayCache,
+    ): RadioPerformanceService = RadioPerformanceService(store, dayCache)
 
     @Provides
     @Singleton

@@ -141,22 +141,36 @@ class TalkGeneratorService(private val context: Context) {
         }
     }
 
+    /**
+     * 曲紹介トークを生成する。
+     * [musicYearInfo] が非null（アニバーサリー対象）の場合:
+     *   - LLM成功: 本文のみ返す（締め文章なし）→ PlaybackController 側で anniversary + tail を付与
+     *   - フォールバック: 締め文章なしの短い専用テンプレートを返す
+     * [musicYearInfo] が null（通常）の場合:
+     *   - LLM成功: 本文 + appendDjTail()（従来通り）
+     *   - フォールバック: 既存テンプレート（締め込み済み・変更なし）
+     */
     suspend fun generateTalk(
         nextTrack: TrackInfo,
         meta: MusicMeta? = null,
         richContext: String? = null,
+        musicYearInfo: io.pocketdj.app.radio.MusicYearInfo? = null,
     ): String = withContext(Dispatchers.Default) {
         generationMutex.withLock {
+            val isAnniversary = musicYearInfo != null
+
             // richContext がない場合はLLMをスキップして定型文を返す
             if (richContext == null) {
-                val fallback = buildFallbackTalk(nextTrack, meta)
+                val fallback = if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
+                               else buildFallbackTalk(nextTrack, meta)
                 Log.d(TAG, "richContextなし: フォールバック使用: $fallback")
                 return@withLock fallback
             }
 
             val currentEngine = engine
             if (!isReady || currentEngine == null) {
-                val fallback = buildFallbackTalk(nextTrack, meta)
+                val fallback = if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
+                               else buildFallbackTalk(nextTrack, meta)
                 Log.d(TAG, "LLM未準備: フォールバック使用: $fallback")
                 return@withLock fallback
             }
@@ -165,7 +179,8 @@ class TalkGeneratorService(private val context: Context) {
                 currentEngine.createConversation()
             } catch (e: Exception) {
                 Log.w(TAG, "createConversation失敗: ${e.message} → フォールバック使用")
-                return@withLock buildFallbackTalk(nextTrack, meta)
+                return@withLock if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
+                               else buildFallbackTalk(nextTrack, meta)
             }
 
             val prompt = buildPrompt(nextTrack, meta, richContext)
@@ -177,14 +192,29 @@ class TalkGeneratorService(private val context: Context) {
             }
             val llmText = extractText(result)
             if (llmText != null) {
-                val withTail = appendDjTail(llmText)
-                Log.d(TAG, "LLM生成完了: $withTail")
-                withTail
+                // アニバーサリー時は締め文章なし（PlaybackController 側で付与）
+                val talk = if (isAnniversary) llmText else appendDjTail(llmText)
+                Log.d(TAG, "LLM生成完了: $talk")
+                talk
             } else {
                 Log.w(TAG, "LLM生成失敗: フォールバック使用")
-                buildFallbackTalk(nextTrack, meta)
+                if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
+                else buildFallbackTalk(nextTrack, meta)
             }
         }
+    }
+
+    /** アニバーサリー時専用の短い紹介テンプレート（締め文章なし）。PlaybackControllerが後付けする。
+     *  このパスは releaseYear が必ず非 null（anniversaryInfoFor で保証済み）。
+     */
+    private fun buildAnniversaryFallbackTalk(track: TrackInfo, meta: MusicMeta? = null): String {
+        val openers = listOf("次は", "続いては", "お次は", "次の曲は")
+        val op = openers.random()
+        val releaseYear = meta?.releaseYear ?: track.releaseYear ?: return "$op、${track.artist} の、${track.title}。"
+        return listOf(
+            "$op、${releaseYear}年の ${track.artist}、${track.title}。",
+            "$op、${track.artist}、${track.title}。${releaseYear}年のこの曲、",
+        ).random()
     }
 
     private fun buildFallbackTalk(track: TrackInfo, meta: MusicMeta? = null): String {
@@ -253,14 +283,13 @@ class TalkGeneratorService(private val context: Context) {
         return if (month != null) "${year}年${month}月" else "${year}年"
     }
 
-    private fun appendDjTail(text: String): String {
-        val tails = listOf(
-            "それではお聞きください。",
-            "どうぞお聞きください。",
-            "どうぞ。",
-        )
-        return text + tails.random()
-    }
+    internal fun appendDjTail(text: String): String = text + randomDjTail()
+
+    internal fun randomDjTail(): String = listOf(
+        "それではお聞きください。",
+        "どうぞお聞きください。",
+        "どうぞ。",
+    ).random()
 
     private fun extractText(result: Any?): String? {
         if (result == null) return null

@@ -265,68 +265,52 @@ class RadioPerformanceServiceTest {
     // ─── Anniversary Talk ──────────────────────────────────────────────
 
     @Test
-    fun `buildAnnouncement returns anniversary text when elapsed is multiple of 5`() {
+    fun `buildAnniversaryText returns text when elapsed is multiple of 5`() {
         val settings = baseSettings.copy(anniversaryTalkEnabled = true)
         val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
             lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
-        // 2026 - 2021 = 5年
-        val result = service.buildAnnouncement(settings, releaseYear = 2021)
+        val result = service.buildAnniversaryText(settings, releaseYear = 2021, elapsed = 5, musicYearInfo = null)
         assertNotNull(result)
         assertTrue(result!!.contains("5年"))
     }
 
     @Test
-    fun `buildAnnouncement returns milestone text when elapsed is multiple of 10`() {
+    fun `buildAnniversaryText returns milestone text when elapsed is multiple of 10`() {
         val settings = baseSettings.copy(anniversaryTalkEnabled = true)
         val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
             lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
-        // 2026 - 2016 = 10年
-        val result = service.buildAnnouncement(settings, releaseYear = 2016)
+        val result = service.buildAnniversaryText(settings, releaseYear = 2016, elapsed = 10, musicYearInfo = null)
         assertNotNull(result)
         assertTrue(result!!.contains("10年"))
     }
 
     @Test
-    fun `buildAnnouncement skips when elapsed is not multiple of 5`() {
+    fun `buildAnniversaryText returns null when elapsed is not multiple of 5`() {
         val settings = baseSettings.copy(anniversaryTalkEnabled = true)
         val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
             lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
-        // 2026 - 2023 = 3年
-        val result = service.buildAnnouncement(settings, releaseYear = 2023)
-        assertNull(result)
+        assertNull(service.buildAnniversaryText(settings, releaseYear = 2023, elapsed = 3, musicYearInfo = null))
     }
 
     @Test
-    fun `buildAnnouncement skips when releaseYear is null`() {
+    fun `buildAnniversaryText returns null when elapsed is 0 or negative`() {
         val settings = baseSettings.copy(anniversaryTalkEnabled = true)
         val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
             lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
-        val result = service.buildAnnouncement(settings, releaseYear = null)
-        assertNull(result)
+        assertNull(service.buildAnniversaryText(settings, releaseYear = 2026, elapsed = 0, musicYearInfo = null))
+        assertNull(service.buildAnniversaryText(settings, releaseYear = 2030, elapsed = -4, musicYearInfo = null))
     }
 
     @Test
-    fun `buildAnnouncement skips when elapsed is 0 or negative`() {
-        val settings = baseSettings.copy(anniversaryTalkEnabled = true)
-        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
-            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
-        // 同年または未来のリリース
-        assertNull(service.buildAnnouncement(settings, releaseYear = 2026))
-        assertNull(service.buildAnnouncement(settings, releaseYear = 2030))
-    }
-
-    @Test
-    fun `buildAnnouncement skips when anniversaryTalkEnabled is false`() {
+    fun `buildAnniversaryText returns null when anniversaryTalkEnabled is false`() {
         val settings = baseSettings.copy(anniversaryTalkEnabled = false)
         val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
             lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
-        // 2026 - 2016 = 10年だが無効
-        val result = service.buildAnnouncement(settings, releaseYear = 2016)
-        assertNull(result)
+        assertNull(service.buildAnniversaryText(settings, releaseYear = 2016, elapsed = 10, musicYearInfo = null))
     }
 
     @Test
-    fun `buildAnnouncement includes musicYearInfo suffix when provided`() {
+    fun `buildAnniversaryText includes musicYearInfo suffix when provided`() {
         val settings = baseSettings.copy(anniversaryTalkEnabled = true)
         val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
             lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
@@ -338,12 +322,21 @@ class RadioPerformanceServiceTest {
                 io.pocketdj.app.radio.RankedTrack(3, "安室奈美恵", "Can You Celebrate?"),
             ),
         )
-        // 3パターンのいずれかが含まれることを確認（ランダムなので複数回試行）
         val results = (1..20).map {
-            service.buildAnnouncement(settings, releaseYear = 2016, musicYearInfo = info)
+            service.buildAnniversaryText(settings, releaseYear = 2016, elapsed = 10, musicYearInfo = info)
         }
         assertTrue(results.any { it?.contains("SPEED") == true || it?.contains("Body & Soul") == true })
         assertNotNull(results.first())
+    }
+
+    @Test
+    fun `buildAnnouncement does not include anniversary text`() {
+        // buildAnnouncement はアニバーサリーを含まない
+        val settings = baseSettings.copy(anniversaryTalkEnabled = true)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
+        val result = service.buildAnnouncement(settings)
+        assertNull(result)
     }
 
     // ─── Helpers ──────────────────────────────────────────────────────

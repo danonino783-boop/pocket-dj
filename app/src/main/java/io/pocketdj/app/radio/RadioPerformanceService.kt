@@ -20,9 +20,12 @@ private val ANNIVERSARY_REGULAR_TEMPLATES: List<(Int, Int) -> String> = listOf(
     { year, years -> "${year}年の作品、リリースから${years}年経ちました。" },
 )
 
-private enum class AnniversaryPattern { EVENT, TOP3, RANDOM3 }
+internal enum class AnniversaryPattern { EVENT, TOP3, RANDOM3 }
 
-open class RadioPerformanceService(store: RadioSettingsStore) {
+open class RadioPerformanceService(
+    store: RadioSettingsStore,
+    private val dayCache: AnniversaryDayCache = AnniversaryDayCache(),
+) {
 
     private val initialSettings = store.settings
     internal var lastAnnouncedSlot =
@@ -41,11 +44,10 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
 
     open fun currentYear(): Int = Calendar.getInstance().get(Calendar.YEAR)
 
+    /** 時報・挨拶・ステーションID・特集枠を組み立てる。アニバーサリーは含まない。 */
     fun buildAnnouncement(
         settings: RadioSettings,
         playlistName: String? = null,
-        releaseYear: Int? = null,
-        musicYearInfo: MusicYearInfo? = null,
     ): String? {
         val (hour, minute) = currentTime()
         val parts = mutableListOf<String>()
@@ -83,36 +85,50 @@ open class RadioPerformanceService(store: RadioSettingsStore) {
             }
         }
 
-        if (settings.anniversaryTalkEnabled && releaseYear != null) {
-            val elapsed = currentYear() - releaseYear
-            if (elapsed > 0 && elapsed % 5 == 0) {
-                val templates = if (elapsed % 10 == 0) ANNIVERSARY_MILESTONE_TEMPLATES else ANNIVERSARY_REGULAR_TEMPLATES
-                val baseText = templates.random()(releaseYear, elapsed)
-                val suffix = buildAnniversarySuffix(musicYearInfo)
-                parts.add(baseText + suffix)
-            }
-        }
-
         return parts.joinToString("").takeIf { it.isNotEmpty() }
     }
 
-    private fun buildAnniversarySuffix(info: MusicYearInfo?): String {
+    /**
+     * アニバーサリーテキストを組み立てる。
+     * 5年周年以外・設定無効・musicYearInfoがnullの場合は null を返す。
+     */
+    fun buildAnniversaryText(
+        settings: RadioSettings,
+        releaseYear: Int,
+        elapsed: Int,
+        musicYearInfo: MusicYearInfo?,
+    ): String? {
+        if (!settings.anniversaryTalkEnabled) return null
+        if (elapsed <= 0 || elapsed % 5 != 0) return null
+        val templates = if (elapsed % 10 == 0) ANNIVERSARY_MILESTONE_TEMPLATES else ANNIVERSARY_REGULAR_TEMPLATES
+        val baseText = templates.random()(releaseYear, elapsed)
+        val suffix = buildAnniversarySuffix(releaseYear, musicYearInfo)
+        return baseText + suffix
+    }
+
+    private fun buildAnniversarySuffix(year: Int, info: MusicYearInfo?): String {
         if (info == null) return ""
-        return when (AnniversaryPattern.entries.random()) {
+        val pattern = dayCache.availablePatterns(year).random()
+        dayCache.markPatternUsed(year, pattern)
+        return when (pattern) {
             AnniversaryPattern.EVENT -> {
-                val event = info.events.randomOrNull() ?: return ""
-                "その年、${event}"
+                val event = dayCache.availableEvents(year, info.events).randomOrNull() ?: return ""
+                dayCache.markEventUsed(year, event)
+                "その年、${event}と、いう出来事がありました。"
             }
             AnniversaryPattern.TOP3 -> {
                 val top3 = info.singleRanking.take(3)
                 if (top3.isEmpty()) return ""
+                dayCache.markSongsUsed(year, top3.map { it.title })
                 val text = top3.joinToString("、") { "${it.rank}位 ${it.artist}「${it.title}」" }
                 "その年の年間シングルTOP3は${text}でした。"
             }
             AnniversaryPattern.RANDOM3 -> {
-                val songs = info.singleRanking.shuffled().take(3).map { "「${it.title}」" }
+                val available = dayCache.availableSongs(year, info.singleRanking)
+                val songs = available.shuffled().take(3)
                 if (songs.isEmpty()) return ""
-                "この年のヒット曲には${songs.joinToString("や")}などがありました。"
+                dayCache.markSongsUsed(year, songs.map { it.title })
+                "この年のヒット曲には${songs.joinToString("や") { "「${it.title}」" }}などがありました。"
             }
         }
     }

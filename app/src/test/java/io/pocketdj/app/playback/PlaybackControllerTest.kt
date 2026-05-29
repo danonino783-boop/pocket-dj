@@ -109,7 +109,8 @@ class PlaybackControllerTest {
         coEvery { wikipediaClient.fetchTrackContext(any(), any(), any(), any()) } returns null
         coEvery { wikipediaTrackCache.get(any(), any()) } returns null
         coEvery { wikipediaDayCache.get(any(), any()) } returns null
-        every { radioPerformanceService.buildAnnouncement(any(), any(), any(), any()) } returns null
+        every { radioPerformanceService.buildAnnouncement(any(), any()) } returns null
+        every { radioPerformanceService.buildAnniversaryText(any(), any(), any(), any()) } returns null
         every { radioSettingsStore.settings } returns RadioSettings()
         coEvery { spotifyService.getCurrentPlaylistName() } returns null
         coEvery { ttsService.speak(any(), any()) } returns true
