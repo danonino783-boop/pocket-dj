@@ -87,6 +87,11 @@ class AndroidTtsService(private val context: Context) : TtsService {
                     }
                     val result = tts?.speak(PronunciationDictionary.preprocess(text), TextToSpeech.QUEUE_FLUSH, params, utteranceId)
                     if (result != TextToSpeech.SUCCESS) {
+                        Log.w(TAG, "TTS speak失敗 (result=$result): エンジン再初期化")
+                        isReady = false
+                        tts?.shutdown()
+                        tts = null
+                        initialize()
                         if (cont.isActive) cont.resume(true)
                     }
                     cont.invokeOnCancellation { tts?.stop() }
