@@ -480,15 +480,22 @@ class PlaybackController(
                 io.pocketdj.app.radio.timeOfDayAngles(hour, weekday).randomOrNull()
             } else {
                 val raw = freeTalkThemeHistory.getAvailableAngles(theme)
-                val filtered = if (theme == io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE) {
+                val weekdaySeedsMap = when (theme) {
+                    io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE  -> io.pocketdj.app.radio.DAILY_LIFE_WEEKDAY_SEEDS
+                    io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO -> io.pocketdj.app.radio.MUSIC_RADIO_WEEKDAY_SEEDS
+                    io.pocketdj.app.radio.FreeTalkTheme.HABIT       -> io.pocketdj.app.radio.HABIT_WEEKDAY_SEEDS
+                    else -> null
+                }
+                val filtered = if (weekdaySeedsMap != null) {
                     // 朝専用・夜専用・曜日専用シードを時間帯・曜日でフィルター
-                    val allWeekdaySeeds = io.pocketdj.app.radio.DAILY_LIFE_WEEKDAY_SEEDS
                     raw.filter { seed ->
                         when {
-                            seed in io.pocketdj.app.radio.DAILY_LIFE_MORNING_ONLY_SEEDS -> hour in 5..10
-                            seed in io.pocketdj.app.radio.DAILY_LIFE_NIGHT_ONLY_SEEDS   -> hour >= 19
-                            allWeekdaySeeds.any { (_, seeds) -> seed in seeds } ->
-                                allWeekdaySeeds[weekday]?.contains(seed) == true
+                            theme == io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE &&
+                                seed in io.pocketdj.app.radio.DAILY_LIFE_MORNING_ONLY_SEEDS -> hour in 5..10
+                            theme == io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE &&
+                                seed in io.pocketdj.app.radio.DAILY_LIFE_NIGHT_ONLY_SEEDS   -> hour >= 19
+                            weekdaySeedsMap.any { (_, seeds) -> seed in seeds } ->
+                                weekdaySeedsMap[weekday]?.contains(seed) == true
                             else -> true
                         }
                     }.ifEmpty { raw }

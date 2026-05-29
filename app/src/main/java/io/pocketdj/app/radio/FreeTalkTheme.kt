@@ -576,6 +576,14 @@ val FOOD_MONTHLY_ANGLES: Map<Int, List<String>> = mapOf(
 fun foodAngles(month: Int): List<String> =
     FOOD_MONTHLY_ANGLES[month] ?: FOOD_MONTHLY_ANGLES[1]!!
 
+/** MUSIC_RADIO アングルで特定曜日のみ表示するシードセット */
+val MUSIC_RADIO_WEEKDAY_SEEDS: Map<String, Set<String>> = mapOf(
+    "月" to setOf("月曜の朝に流れてきた曲が一週間のBGMになることがある"),
+    "金" to setOf("金曜の夜にヘッドフォンで聴く音楽って特別な開放感がある"),
+    "土" to setOf("週末と平日で自然と選ぶ曲のテンポが変わっている"),
+    "日" to setOf("週末と平日で自然と選ぶ曲のテンポが変わっている"),
+)
+
 // ── HABIT アングル ───────────────────────────────────────────────────────────
 
 val HABIT_ANGLES = listOf(
@@ -617,6 +625,17 @@ val HABIT_ANGLES = listOf(
     "何か新しいことを学ぼうとして、最初の動画だけ見て止まっている",
     "日記を書こうと決めた日の達成率より、続かなかった日の方が多い",
     "語学の勉強って始めるのと続けるのでは全然難しさが違う",
+)
+
+/** HABIT アングルで特定曜日のみ表示するシードセット */
+val HABIT_WEEKDAY_SEEDS: Map<String, Set<String>> = mapOf(
+    "月" to setOf(
+        "月曜だけ早起きしようとして、木曜くらいから崩れ始める",
+        "週末にまとめてやろうと思っていたことが週明けに繰り越されている",
+    ),
+    "金" to setOf("金曜の夜にやると決めたことが土曜の昼になってしまうことがある"),
+    "土" to setOf("週末にまとめてやろうと思っていたことが週明けに繰り越されている"),
+    "日" to setOf("週末にまとめてやろうと思っていたことが週明けに繰り越されている"),
 )
 
 // ── SOCIAL_OBSERVATION アングル ─────────────────────────────────────────────
