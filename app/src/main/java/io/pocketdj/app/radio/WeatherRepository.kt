@@ -56,16 +56,73 @@ data class WeatherForecastInfo(
     val isToday: Boolean,
 )
 
+private val REGION_SCRIPT_HEADERS_TODAY = listOf(
+    "%sの今日のお天気です。",
+    "今日の%s地方、天気をお伝えします。",
+    "%s地方、今日の天気予報をどうぞ。",
+    "今日の%s、天気をチェックしてみましょう。",
+    "%sの天気情報です。今日はどんな空模様でしょうか。",
+)
+
+private val REGION_SCRIPT_HEADERS_TOMORROW = listOf(
+    "%sの明日のお天気です。",
+    "明日の%s地方、天気をお伝えします。",
+    "%s地方、明日の天気予報をどうぞ。",
+    "明日の%s、天気をチェックしてみましょう。",
+)
+
+private val SUNNY_CONDITIONS = setOf("快晴", "晴れ", "晴れのち曇り")
+
+private fun tempRange(temps: List<Float>): String {
+    val lo = temps.minOf { it }.roundToInt()
+    val hi = temps.maxOf { it }.roundToInt()
+    return if (lo == hi) "$lo" else "$lo〜$hi"
+}
+
 fun List<WeatherForecastInfo>.toRegionScriptText(): String {
     if (isEmpty()) return ""
     val first = first()
-    val timeLabel = if (first.isToday) "今日" else "明日"
-    val header = "${first.regionName}の${timeLabel}の天気予報です。"
-    val cities = joinToString("") { info ->
-        "${info.cityName}は${info.conditionLabel}で、最高${info.tempMaxCelsius.roundToInt()}度、最低${info.tempMinCelsius.roundToInt()}度。"
+    val regionName = first.regionName
+    val isToday = first.isToday
+    val timeLabel = if (isToday) "今日" else "明日"
+
+    // 案2: ヘッダーをランダム選択
+    val headerTemplate = if (isToday) REGION_SCRIPT_HEADERS_TODAY.random()
+                         else REGION_SCRIPT_HEADERS_TOMORROW.random()
+    val header = headerTemplate.format(regionName)
+
+    // 案1: 同じ天気の都市をグループ化（元リスト順を維持）
+    val indexMap = mapIndexed { i, info -> info to i }.toMap()
+    val grouped = groupBy { it.conditionLabel }
+        .entries
+        .sortedBy { (_, cities) -> indexMap[cities.first()] ?: Int.MAX_VALUE }
+    val cityLines = grouped.joinToString("") { (condition, cities) ->
+        val names = cities.joinToString("、") { it.cityName }
+        val maxRange = tempRange(cities.map { it.tempMaxCelsius })
+        val minRange = tempRange(cities.map { it.tempMinCelsius })
+        "${names}は${condition}で、最高${maxRange}度、最低${minRange}度。"
     }
-    val rain = if (any { it.precipitationMm >= 1f }) "傘をお持ちください。" else ""
-    return "$header$cities$rain"
+
+    // 案3: 天気サマリーコメント
+    val rainyInfos = filter { it.precipitationMm >= 1f }
+    val summary = when {
+        rainyInfos.size == size -> {
+            // 全域雨
+            "${timeLabel}は${regionName}全域で傘が必要になりそうです。"
+        }
+        rainyInfos.isNotEmpty() -> {
+            // 一部雨：具体都市名を挙げる
+            val rainyNames = rainyInfos.joinToString("、") { it.cityName }
+            "${rainyNames}では傘をお持ちください。"
+        }
+        all { it.conditionLabel in SUNNY_CONDITIONS } -> {
+            // 全域晴れ
+            "${timeLabel}は良いお天気が続きそうです。"
+        }
+        else -> ""
+    }
+
+    return "$header$cityLines$summary"
 }
 
 class WeatherRepository(private val httpClient: OkHttpClient) {
