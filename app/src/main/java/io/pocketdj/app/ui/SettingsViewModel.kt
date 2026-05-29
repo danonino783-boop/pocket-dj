@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.pocketdj.app.llm.ModelState
 import io.pocketdj.app.llm.TalkGeneratorService
-import io.pocketdj.app.radio.FreeTalkFrequency
 import io.pocketdj.app.radio.GREETING_MAX_LENGTH
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.RadioSettingsStore
@@ -107,8 +106,8 @@ class SettingsViewModel @Inject constructor(
         radioSettingsStore.update(radioSettingsStore.settings.copy(freeTalkEnabled = enabled))
     }
 
-    fun setFreeTalkFrequency(frequency: FreeTalkFrequency) {
-        radioSettingsStore.update(radioSettingsStore.settings.copy(freeTalkFrequency = frequency))
+    fun setFreeTalkIntervalMinutes(minutes: Int) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(freeTalkIntervalMinutes = minutes))
     }
 
     fun setFreeTalkBgmEnabled(enabled: Boolean) {

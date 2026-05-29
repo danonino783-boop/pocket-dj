@@ -15,11 +15,7 @@ class FreeTalkScheduler(context: Context) {
 
     fun shouldInsert(settings: RadioSettings): Boolean {
         if (!settings.freeTalkEnabled) return false
-        return when (settings.freeTalkFrequency) {
-            FreeTalkFrequency.HIGH -> true
-            FreeTalkFrequency.NORMAL -> elapsedMinutes() >= 30
-            FreeTalkFrequency.LOW    -> elapsedMinutes() >= 60
-        }
+        return elapsedMinutes() >= settings.freeTalkIntervalMinutes
     }
 
     fun recordInsert() {

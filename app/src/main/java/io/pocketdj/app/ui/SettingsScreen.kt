@@ -53,7 +53,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.pocketdj.app.llm.ModelState
-import io.pocketdj.app.radio.FreeTalkFrequency
+import io.pocketdj.app.radio.FREE_TALK_INTERVAL_MAX
+import io.pocketdj.app.radio.FREE_TALK_INTERVAL_MIN
 import io.pocketdj.app.radio.GREETING_MAX_LENGTH
 import io.pocketdj.app.radio.PREFECTURE_LOCATIONS
 import io.pocketdj.app.radio.RadioSettings
@@ -364,8 +365,8 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
         if (radioSettings.freeTalkEnabled) {
             SettingsDivider()
             FreeTalkFrequencyRow(
-                frequency = radioSettings.freeTalkFrequency,
-                onSelect = { viewModel.setFreeTalkFrequency(it) },
+                intervalMinutes = radioSettings.freeTalkIntervalMinutes,
+                onSelect = { viewModel.setFreeTalkIntervalMinutes(it) },
             )
             SettingsDivider()
             SettingsToggleRow(
@@ -431,27 +432,28 @@ private fun RadioPerformanceCard(viewModel: SettingsViewModel = hiltViewModel())
 }
 
 @Composable
-private fun FreeTalkFrequencyRow(frequency: FreeTalkFrequency, onSelect: (FreeTalkFrequency) -> Unit) {
-    val items = listOf(
-        FreeTalkFrequency.LOW    to "少ない（60分）",
-        FreeTalkFrequency.NORMAL to "普通（30分）",
-        FreeTalkFrequency.HIGH   to "多い（毎曲間）",
+private fun FreeTalkFrequencyRow(intervalMinutes: Int, onSelect: (Int) -> Unit) {
+    val presets = listOf(
+        "少ない" to 60,
+        "普通"   to 30,
+        "多い"   to 15,
+        "とても多い" to 5,
     )
     Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text("挿入頻度", color = DjTextMute, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
+        Text("挿入頻度", color = DjTextMute, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            items.forEach { (freq, label) ->
-                val selected = frequency == freq
+            presets.forEach { (label, minutes) ->
+                val selected = intervalMinutes == minutes
                 Box(
                     Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(8.dp))
                         .background(if (selected) DjBrand else Color(0x0FFFFFFF))
                         .border(1.dp, if (selected) DjBrand else DjBorder, RoundedCornerShape(8.dp))
-                        .clickable { onSelect(freq) }
+                        .clickable { onSelect(minutes) }
                         .padding(vertical = 7.dp),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -464,6 +466,31 @@ private fun FreeTalkFrequencyRow(frequency: FreeTalkFrequency, onSelect: (FreeTa
                     )
                 }
             }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Slider(
+                value = (FREE_TALK_INTERVAL_MAX - intervalMinutes).toFloat(),
+                onValueChange = { onSelect(FREE_TALK_INTERVAL_MAX - it.toInt()) },
+                valueRange = 0f..(FREE_TALK_INTERVAL_MAX - FREE_TALK_INTERVAL_MIN).toFloat(),
+                steps = FREE_TALK_INTERVAL_MAX - FREE_TALK_INTERVAL_MIN - 1,
+                modifier = Modifier.weight(1f),
+                colors = SliderDefaults.colors(
+                    thumbColor = DjBrand,
+                    activeTrackColor = DjBrand,
+                    inactiveTrackColor = DjBorder,
+                ),
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                "${intervalMinutes}分",
+                color = DjTextDim,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+            )
         }
     }
 }

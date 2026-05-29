@@ -2,7 +2,8 @@ package io.pocketdj.app.radio
 
 enum class TimePeriod { MORNING, NOON, EVENING, NIGHT }
 
-enum class FreeTalkFrequency { LOW, NORMAL, HIGH }
+const val FREE_TALK_INTERVAL_MIN = 5
+const val FREE_TALK_INTERVAL_MAX = 120
 
 const val GREETING_MAX_LENGTH = 30
 const val STATION_ID_MAX_LENGTH = 50
@@ -35,7 +36,7 @@ data class RadioSettings(
     val featureHourIntervalSongs: Int = 10,
     val anniversaryTalkEnabled: Boolean = true,
     val freeTalkEnabled: Boolean = false,
-    val freeTalkFrequency: FreeTalkFrequency = FreeTalkFrequency.NORMAL,
+    val freeTalkIntervalMinutes: Int = 30,
     val freeTalkBgmEnabled: Boolean = true,
     val weatherLocationKey: String = "tokyo",
     val weatherForecastEnabled: Boolean = false,

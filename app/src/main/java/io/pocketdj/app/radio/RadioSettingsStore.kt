@@ -68,7 +68,7 @@ class RadioSettingsStore(context: Context) {
             .putInt(KEY_FEATURE_HOUR_INTERVAL, settings.featureHourIntervalSongs)
             .putBoolean(KEY_ANNIVERSARY_TALK_ENABLED, settings.anniversaryTalkEnabled)
             .putBoolean(KEY_FREE_TALK_ENABLED, settings.freeTalkEnabled)
-            .putString(KEY_FREE_TALK_FREQUENCY, settings.freeTalkFrequency.name)
+            .putInt(KEY_FREE_TALK_FREQUENCY, settings.freeTalkIntervalMinutes)
             .putBoolean(KEY_FREE_TALK_BGM_ENABLED, settings.freeTalkBgmEnabled)
             .putString(KEY_WEATHER_LOCATION, settings.weatherLocationKey)
             .putBoolean(KEY_WEATHER_FORECAST_ENABLED, settings.weatherForecastEnabled)
@@ -111,9 +111,14 @@ class RadioSettingsStore(context: Context) {
             featureHourIntervalSongs = prefs.getInt(KEY_FEATURE_HOUR_INTERVAL, defaults.featureHourIntervalSongs),
             anniversaryTalkEnabled = prefs.getBoolean(KEY_ANNIVERSARY_TALK_ENABLED, true),
             freeTalkEnabled = prefs.getBoolean(KEY_FREE_TALK_ENABLED, false),
-            freeTalkFrequency = prefs.getString(KEY_FREE_TALK_FREQUENCY, null)
-                ?.let { runCatching { FreeTalkFrequency.valueOf(it) }.getOrNull() }
-                ?: FreeTalkFrequency.NORMAL,
+            freeTalkIntervalMinutes = run {
+                val raw = prefs.all[KEY_FREE_TALK_FREQUENCY]
+                when {
+                    raw is Int && raw > 0 -> raw
+                    raw is String -> when (raw) { "LOW" -> 60; "HIGH" -> 5; else -> 30 }
+                    else -> 30
+                }
+            },
             freeTalkBgmEnabled = prefs.getBoolean(KEY_FREE_TALK_BGM_ENABLED, true),
             weatherLocationKey = prefs.getString(KEY_WEATHER_LOCATION, "tokyo") ?: "tokyo",
             weatherForecastEnabled = prefs.getBoolean(KEY_WEATHER_FORECAST_ENABLED, false),
