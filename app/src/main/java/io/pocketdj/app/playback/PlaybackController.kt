@@ -61,6 +61,9 @@ private const val TAG = "PlaybackController"
 private const val META_FETCH_TIMEOUT_MS = 8_000L
 private const val WIKI_FETCH_TIMEOUT_MS = 5_000L
 
+/** 曲紹介テキストがこの文字数以上のときBGMを流す */
+const val DJ_TALK_BGM_MIN_CHARS = 100
+
 private val WEATHER_INTROS_TODAY = listOf(
     "続いて、お天気情報をお届けします。",
     "ここで天気予報のコーナーです。",
@@ -156,6 +159,12 @@ class PlaybackController(
 
     private var nextWeatherScript: String? = null
     private var weatherJob: Job? = null
+
+    /** テスト用: nextNewsScript を直接セットする */
+    internal fun setNextNewsScriptForTest(items: List<String>) { nextNewsScript = items }
+
+    /** テスト用: nextWeatherScript を直接セットする */
+    internal fun setNextWeatherScriptForTest(script: String) { nextWeatherScript = script }
 
     /** 周年対象かどうかを判定し、該当すれば MusicYearInfo を返す。それ以外は null。 */
     private fun anniversaryInfoFor(releaseYear: Int?): io.pocketdj.app.radio.MusicYearInfo? {
@@ -637,6 +646,8 @@ class PlaybackController(
         val ftSettings = radioSettingsStore.settings
         val ft = nextFreeTalk
         var paused = false
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val period = ftSettings.periodOf(hour)
 
         // ニュース挿入チェック（フリートークより優先）
         val newsSlot = newsScheduler.shouldInsert(ftSettings)
@@ -647,6 +658,7 @@ class PlaybackController(
             Log.d(TAG, "ニュース挿入: slot=${newsSlot.name}, ${newsItems.size}件")
             spotifyService.pause()
             delay(PAUSE_SETTLE_MS)
+            freeTalkBgmPlayer.fadeIn(period)
             _ttsStateFlow.value = TtsPlaybackState(text = newsItems.joinToString("\n"), nextTrack = null)
             try {
                 ttsService.speak(newsSlot.intro, timeoutMs = 15_000L)
@@ -656,6 +668,7 @@ class PlaybackController(
                 ttsService.speak(NEWS_OUTRO, timeoutMs = 15_000L)
             } finally {
                 _ttsStateFlow.value = null
+                freeTalkBgmPlayer.fadeOut()
             }
             paused = true
         }
@@ -670,11 +683,13 @@ class PlaybackController(
                 Log.d(TAG, "天気予報挿入: slot=${weatherSlot.name}")
                 spotifyService.pause()
                 delay(PAUSE_SETTLE_MS)
+                freeTalkBgmPlayer.fadeIn(period)
                 _ttsStateFlow.value = TtsPlaybackState(text = weatherScript, nextTrack = null)
                 try {
                     ttsService.speak(weatherScript, timeoutMs = 30_000L)
                 } finally {
                     _ttsStateFlow.value = null
+                    freeTalkBgmPlayer.fadeOut()
                 }
                 paused = true
             }
@@ -686,7 +701,6 @@ class PlaybackController(
             Log.d(TAG, "フリートーク挿入: theme=${ft.theme}")
             spotifyService.pause()
             delay(PAUSE_SETTLE_MS)
-            val period = ftSettings.periodOf(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
             val openingCompleted = ttsService.speak(FREE_TALK_OPENINGS.random(), timeoutMs = 15_000L)
             var mainCompleted = false
@@ -777,6 +791,8 @@ class PlaybackController(
             delay(PAUSE_SETTLE_MS)
         }
 
+        val djTalkBgmEnabled = fullText.length >= DJ_TALK_BGM_MIN_CHARS
+        if (djTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
         _ttsStateFlow.value = TtsPlaybackState(text = fullText, nextTrack = startingTrack)
         try {
             spotifyService.seekTo(0)
@@ -785,6 +801,7 @@ class PlaybackController(
             Log.d(TAG, "TTS完了")
         } finally {
             _ttsStateFlow.value = null
+            if (djTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
             spotifyService.resume()
         }
     }
