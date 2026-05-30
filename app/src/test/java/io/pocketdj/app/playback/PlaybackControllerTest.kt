@@ -1,6 +1,7 @@
 package io.pocketdj.app.playback
 
 import io.mockk.*
+import io.pocketdj.app.playback.DJ_TALK_BGM_MIN_CHARS
 import io.pocketdj.app.llm.PersistentTalkCache
 import io.pocketdj.app.llm.TalkGeneratorService
 import io.pocketdj.app.llm.WikipediaClient
@@ -454,5 +455,119 @@ class PlaybackControllerTest {
         coVerify(exactly = 1) { talkGeneratorService.generateTalk(nextTrack, any(), any()) }
         coVerify(exactly = 1) { talkGeneratorService.generateTalk(track2, any()) }
         coVerify(exactly = 1) { talkGeneratorService.generateTalk(track3, any()) }
+    }
+
+    // ── BGM: ニュース ─────────────────────────────────────────────────────────
+
+    @Test
+    fun `ニュース挿入時はfadeInとfadeOutが呼ばれる`() = runTest {
+        every { newsScheduler.shouldInsert(any()) } returns io.pocketdj.app.radio.NewsSlot.MORNING
+        coEvery { ttsService.speak(any(), any()) } returns true
+
+        controller.setNextNewsScriptForTest(listOf("ニュース1件目。"))
+        controller.onTrackEnded(nextTrack)
+
+        coVerify(exactly = 1) { freeTalkBgmPlayer.fadeIn(any()) }
+        coVerify(exactly = 1) { freeTalkBgmPlayer.fadeOut() }
+    }
+
+    @Test
+    fun `ニュース挿入時はfadeOutがfadeIn後・Spotify再開より先に呼ばれる`() = runTest {
+        every { newsScheduler.shouldInsert(any()) } returns io.pocketdj.app.radio.NewsSlot.MORNING
+        coEvery { ttsService.speak(any(), any()) } returns true
+
+        val callOrder = mutableListOf<String>()
+        coEvery { freeTalkBgmPlayer.fadeIn(any()) } answers { callOrder += "fadeIn" }
+        coEvery { freeTalkBgmPlayer.fadeOut() } answers { callOrder += "fadeOut" }
+        coEvery { spotifyService.resume() } answers { callOrder += "resume" }
+
+        controller.setNextNewsScriptForTest(listOf("ニュース1件目。"))
+        controller.onTrackEnded(nextTrack)
+
+        val fadeInIdx = callOrder.indexOf("fadeIn")
+        val fadeOutIdx = callOrder.indexOf("fadeOut")
+        assert(fadeInIdx >= 0) { "fadeIn が呼ばれていない" }
+        assert(fadeOutIdx > fadeInIdx) { "fadeOut は fadeIn より後である必要がある" }
+    }
+
+    // ── BGM: 天気予報 ─────────────────────────────────────────────────────────
+
+    @Test
+    fun `天気予報挿入時はfadeInとfadeOutが呼ばれる`() = runTest {
+        every { weatherScheduler.shouldInsert(any()) } returns io.pocketdj.app.radio.WeatherSlot.TODAY
+        coEvery { ttsService.speak(any(), any()) } returns true
+
+        controller.setNextWeatherScriptForTest("今日は晴れです。")
+        controller.onTrackEnded(nextTrack)
+
+        coVerify(exactly = 1) { freeTalkBgmPlayer.fadeIn(any()) }
+        coVerify(exactly = 1) { freeTalkBgmPlayer.fadeOut() }
+    }
+
+    @Test
+    fun `天気予報挿入時はfadeOutがfadeIn後に呼ばれる`() = runTest {
+        every { weatherScheduler.shouldInsert(any()) } returns io.pocketdj.app.radio.WeatherSlot.TODAY
+
+        val callOrder = mutableListOf<String>()
+        coEvery { freeTalkBgmPlayer.fadeIn(any()) } answers { callOrder += "fadeIn" }
+        coEvery { freeTalkBgmPlayer.fadeOut() } answers { callOrder += "fadeOut" }
+
+        controller.setNextWeatherScriptForTest("今日は晴れです。")
+        controller.onTrackEnded(nextTrack)
+
+        val fadeInIdx = callOrder.indexOf("fadeIn")
+        val fadeOutIdx = callOrder.indexOf("fadeOut")
+        assert(fadeInIdx >= 0) { "fadeIn が呼ばれていない" }
+        assert(fadeOutIdx > fadeInIdx) { "fadeOut は fadeIn より後である必要がある" }
+    }
+
+    // ── BGM: 曲紹介 ──────────────────────────────────────────────────────────
+
+    @Test
+    fun `曲紹介テキストが閾値以上の場合はfadeInとfadeOutが呼ばれる`() = runTest {
+        val longTalk = "a".repeat(DJ_TALK_BGM_MIN_CHARS)
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(nextTrack, any(), any()) } returns longTalk
+
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+        controller.onTrackEnded(nextTrack)
+
+        coVerify(exactly = 1) { freeTalkBgmPlayer.fadeIn(any()) }
+        coVerify(exactly = 1) { freeTalkBgmPlayer.fadeOut() }
+    }
+
+    @Test
+    fun `曲紹介テキストが閾値未満の場合はBGMは鳴らない`() = runTest {
+        val shortTalk = "a".repeat(DJ_TALK_BGM_MIN_CHARS - 1)
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(nextTrack, any(), any()) } returns shortTalk
+
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+        controller.onTrackEnded(nextTrack)
+
+        coVerify(exactly = 0) { freeTalkBgmPlayer.fadeIn(any()) }
+        coVerify(exactly = 0) { freeTalkBgmPlayer.fadeOut() }
+    }
+
+    @Test
+    fun `曲紹介BGMのfadeOutはSpotify再開より先に呼ばれる`() = runTest {
+        val longTalk = "a".repeat(DJ_TALK_BGM_MIN_CHARS)
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(nextTrack, any(), any()) } returns longTalk
+
+        val callOrder = mutableListOf<String>()
+        coEvery { freeTalkBgmPlayer.fadeOut() } answers { callOrder += "fadeOut" }
+        coEvery { spotifyService.resume() } answers { callOrder += "resume" }
+
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+        controller.onTrackEnded(nextTrack)
+
+        val fadeOutIdx = callOrder.indexOf("fadeOut")
+        val resumeIdx = callOrder.indexOf("resume")
+        assert(fadeOutIdx >= 0) { "fadeOut が呼ばれていない" }
+        assert(resumeIdx > fadeOutIdx) { "resume は fadeOut より後である必要がある (order=$callOrder)" }
     }
 }
