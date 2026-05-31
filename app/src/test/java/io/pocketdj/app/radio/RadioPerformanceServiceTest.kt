@@ -109,6 +109,55 @@ class RadioPerformanceServiceTest {
     }
 
     @Test
+    fun `buildAnnouncement fires greeting at exact start hour`() {
+        val settings = defaultSettings.copy(timeCallEnabled = false, morningHour = 6)
+        val service = makeServiceAt(
+            hour = 6, minute = 30, intervalMinutes = 30,
+            lastSlot = computeSlot(6, 30, 30),
+            lastPeriod = TimePeriod.NIGHT,
+        )
+        val result = service.buildAnnouncement(settings)
+        assertNotNull(result)
+        assertTrue(result!!.contains(settings.morningGreeting))
+    }
+
+    @Test
+    fun `buildAnnouncement skips greeting when period change detected 1 hour after start`() {
+        val settings = defaultSettings.copy(timeCallEnabled = false, morningHour = 6)
+        val service = makeServiceAt(
+            hour = 7, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(7, 0, 30),
+            lastPeriod = TimePeriod.NIGHT,
+        )
+        val result = service.buildAnnouncement(settings)
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement skips greeting when period change detected well after start`() {
+        val settings = defaultSettings.copy(timeCallEnabled = false, morningHour = 6)
+        val service = makeServiceAt(
+            hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30),
+            lastPeriod = TimePeriod.NIGHT,
+        )
+        val result = service.buildAnnouncement(settings)
+        assertNull(result)
+    }
+
+    @Test
+    fun `buildAnnouncement skips night greeting past midnight`() {
+        val settings = defaultSettings.copy(timeCallEnabled = false, nightHour = 22)
+        val service = makeServiceAt(
+            hour = 0, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(0, 0, 30),
+            lastPeriod = TimePeriod.EVENING,
+        )
+        val result = service.buildAnnouncement(settings)
+        assertNull(result)
+    }
+
+    @Test
     fun `buildAnnouncement returns null when greeting disabled`() {
         val settings = defaultSettings.copy(timeCallEnabled = false, greetingEnabled = false)
         val service = makeServiceAt(
