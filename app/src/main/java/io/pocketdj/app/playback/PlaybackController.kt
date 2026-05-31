@@ -703,19 +703,20 @@ class PlaybackController(
             spotifyService.pause()
             delay(PAUSE_SETTLE_MS)
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
-            val openingCompleted = ttsService.speak(FREE_TALK_OPENINGS.random(), timeoutMs = 15_000L)
-            var mainCompleted = false
-            if (openingCompleted) {
-                _ttsStateFlow.value = TtsPlaybackState(text = ft.text, nextTrack = null)
-                try {
-                    mainCompleted = ttsService.speak(ft.text, timeoutMs = 300_000L)
+            val opening = FREE_TALK_OPENINGS.random()
+            val fullFreeTalkText = "$opening\n${ft.text}\n$FREE_TALK_CLOSING"
+            _ttsStateFlow.value = TtsPlaybackState(text = fullFreeTalkText, nextTrack = null)
+            try {
+                val openingCompleted = ttsService.speak(opening, timeoutMs = 15_000L)
+                if (openingCompleted) {
+                    val mainCompleted = ttsService.speak(ft.text, timeoutMs = 300_000L)
                     Log.d(TAG, "フリートークTTS完了")
-                } finally {
-                    _ttsStateFlow.value = null
+                    if (mainCompleted) {
+                        ttsService.speak(FREE_TALK_CLOSING, timeoutMs = 15_000L)
+                    }
                 }
-            }
-            if (mainCompleted) {
-                ttsService.speak(FREE_TALK_CLOSING, timeoutMs = 15_000L)
+            } finally {
+                _ttsStateFlow.value = null
             }
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
             freeTalkThemeHistory.recordTheme(ft.theme, ft.angle, ft.text.take(50))
