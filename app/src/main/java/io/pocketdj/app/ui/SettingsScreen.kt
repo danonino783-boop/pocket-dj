@@ -1,6 +1,7 @@
 package io.pocketdj.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -41,12 +43,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -62,13 +69,17 @@ import io.pocketdj.app.radio.STATION_ID_MAX_ITEMS
 import io.pocketdj.app.radio.STATION_ID_MAX_LENGTH
 import io.pocketdj.app.radio.TimePeriod
 import io.pocketdj.app.radio.prefectureByKey
+import io.pocketdj.app.ui.theme.DjAccentLine
 import io.pocketdj.app.ui.theme.DjBg
 import io.pocketdj.app.ui.theme.DjBorder
+import io.pocketdj.app.ui.theme.DjBorderSoft
 import io.pocketdj.app.ui.theme.DjBrand
 import io.pocketdj.app.ui.theme.DjBrand2
 import io.pocketdj.app.ui.theme.DjBrandSoft
 import io.pocketdj.app.ui.theme.DjBrandSoftBorder
 import io.pocketdj.app.ui.theme.DjDanger
+import io.pocketdj.app.ui.theme.DjLabel
+import io.pocketdj.app.ui.theme.DjSubPanel
 import io.pocketdj.app.ui.theme.DjSurface
 import io.pocketdj.app.ui.theme.DjText
 import io.pocketdj.app.ui.theme.DjTextDim
@@ -90,39 +101,36 @@ fun SettingsScreen(onBack: () -> Unit) {
             .background(DjBg)
     ) {
         // ── Header ──────────────────────────────────────────────────
-        Row(
+        Column(
             Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .height(48.dp)
-                .padding(start = 4.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = DjText, modifier = Modifier.size(22.dp))
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(start = 4.dp, end = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onBack, modifier = Modifier.size(40.dp)) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = DjText, modifier = Modifier.size(24.dp))
+                }
+                Text(
+                    "設定",
+                    color = DjText,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f),
+                )
+                SettingsModeSwitch(detailMode = detailMode, onToggle = { detailMode = it })
             }
-            Text(
-                "設定",
-                color = DjText,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f),
-                textAlign = TextAlign.Center,
-            )
             Box(
                 Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable { detailMode = !detailMode },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    if (detailMode) "簡易" else "詳細",
-                    color = DjBrand2,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(DjBorderSoft)
+            )
         }
 
         // ── Body ────────────────────────────────────────────────────
@@ -133,146 +141,145 @@ fun SettingsScreen(onBack: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
 
-            // Section 1: 読み上げ（常時表示）
+            // Section 1: 読み上げ
             SettingsSectionLabel("読み上げ")
             SettingsCard {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
-                    // 話速
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("読み上げ速度", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f))
-                        Text(
-                            "${String.format("%.1f", radioSettings.ttsSpeechRate)}×",
-                            color = DjBrand2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Slider(
-                        value = radioSettings.ttsSpeechRate,
-                        onValueChange = { viewModel.setSpeechRate(it) },
-                        onValueChangeFinished = { viewModel.previewTts() },
-                        valueRange = 0.75f..1.5f,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = DjBrand2,
-                            activeTrackColor = DjBrand,
-                            inactiveTrackColor = Color(0x14FFFFFF),
-                        ),
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("遅め", color = DjTextMute, fontSize = 11.sp)
-                        Text("速め", color = DjTextMute, fontSize = 11.sp)
-                    }
-
-                    // ピッチ
-                    SettingsDivider()
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("ピッチ", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f))
-                        Text(
-                            "${String.format("%.1f", radioSettings.ttsPitch)}×",
-                            color = DjBrand2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Slider(
-                        value = radioSettings.ttsPitch,
-                        onValueChange = { viewModel.setPitch(it) },
-                        onValueChangeFinished = { viewModel.previewTts() },
-                        valueRange = 0.75f..1.5f,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = DjBrand2,
-                            activeTrackColor = DjBrand,
-                            inactiveTrackColor = Color(0x14FFFFFF),
-                        ),
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("低め", color = DjTextMute, fontSize = 11.sp)
-                        Text("高め", color = DjTextMute, fontSize = 11.sp)
-                    }
-
-                    // 音量
-                    SettingsDivider()
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text("読み上げ音量", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                            modifier = Modifier.weight(1f))
-                        Text(
-                            "${(radioSettings.ttsVolume * 100).toInt()}%",
-                            color = DjBrand2, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    Slider(
-                        value = radioSettings.ttsVolume,
-                        onValueChange = { viewModel.setVolume(it) },
-                        onValueChangeFinished = { viewModel.previewTts() },
-                        valueRange = 0.0f..1.0f,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = SliderDefaults.colors(
-                            thumbColor = DjBrand2,
-                            activeTrackColor = DjBrand,
-                            inactiveTrackColor = Color(0x14FFFFFF),
-                        ),
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("小さく", color = DjTextMute, fontSize = 11.sp)
-                        Text("大きく", color = DjTextMute, fontSize = 11.sp)
-                    }
-                }
+                SettingsSliderRow(
+                    label = "読み上げ速度",
+                    value = radioSettings.ttsSpeechRate,
+                    onValueChange = { viewModel.setSpeechRate(it) },
+                    onValueChangeFinished = { viewModel.previewTts() },
+                    valueRange = 0.75f..1.5f,
+                    leftLabel = "遅め",
+                    rightLabel = "速め",
+                    valueLabel = "${String.format("%.1f", radioSettings.ttsSpeechRate)}×",
+                )
+                SettingsDivider()
+                SettingsSliderRow(
+                    label = "ピッチ",
+                    value = radioSettings.ttsPitch,
+                    onValueChange = { viewModel.setPitch(it) },
+                    onValueChangeFinished = { viewModel.previewTts() },
+                    valueRange = 0.75f..1.5f,
+                    leftLabel = "低め",
+                    rightLabel = "高め",
+                    valueLabel = "${String.format("%.1f", radioSettings.ttsPitch)}×",
+                )
+                SettingsDivider()
+                SettingsSliderRow(
+                    label = "読み上げ音量",
+                    value = radioSettings.ttsVolume,
+                    onValueChange = { viewModel.setVolume(it) },
+                    onValueChangeFinished = { viewModel.previewTts() },
+                    valueRange = 0.0f..1.0f,
+                    leftLabel = "小さく",
+                    rightLabel = "大きく",
+                    valueLabel = "${(radioSettings.ttsVolume * 100).toInt()}%",
+                )
             }
 
             // Section 2: ラジオ演出
             SettingsSectionLabel("ラジオ演出")
             RadioFeaturesToggleCard()
             Spacer(Modifier.height(8.dp))
-            RadioPerformanceCard(detailMode = detailMode, isLlmReady = isLlmReady)
+            Box(Modifier.alpha(if (radioSettings.radioFeaturesEnabled) 1f else 0.45f)) {
+                RadioPerformanceCard(detailMode = detailMode, isLlmReady = isLlmReady)
+            }
 
-            // Section 3: AI生成（常時表示）
+            // Section 3: AI生成
             SettingsSectionLabel("AI 生成")
             AiGenerationCard()
             Spacer(Modifier.height(8.dp))
-            FreeTalkCard(detailMode = detailMode, isLlmReady = isLlmReady)
+            Box(Modifier.alpha(if (isLlmReady) 1f else 0.5f)) {
+                FreeTalkCard(detailMode = detailMode, isLlmReady = isLlmReady)
+            }
 
+            // Section 4: キャッシュ（詳細のみ）
             if (detailMode) {
-
-            // Section 4: キャッシュ
-            SettingsSectionLabel("キャッシュ")
-            SettingsCard {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("DJトークキャッシュ", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f))
-                    Text("24 件 / 1.2 MB", color = DjTextMute, fontSize = 12.sp)
-                }
-                SettingsDivider()
-                Box(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { }
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("キャッシュをクリア", color = DjDanger, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                SettingsSectionLabel("キャッシュ")
+                SettingsCard {
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 15.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("DJトークキャッシュ", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f))
+                        Text("24 件 / 1.2 MB", color = DjTextDim, fontSize = 13.sp)
+                    }
+                    SettingsDivider()
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { }
+                            .padding(horizontal = 16.dp, vertical = 15.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("キャッシュをクリア", color = DjDanger, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
 
-            } // end detailMode (AI生成・キャッシュ)
+            // 最下部の補足テキスト
+            Text(
+                if (detailMode) "詳細モード：間隔・時刻・テキストなど細かい設定を表示しています。"
+                else "簡易モード：よく使う項目だけを表示しています。「詳細」で全項目を調整できます。",
+                color = DjTextMute,
+                fontSize = 12.sp,
+                lineHeight = 19.2.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 18.dp),
+            )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+// ── Mode Switch（セグメントコントロール） ────────────────────────────
+
+@Composable
+private fun SettingsModeSwitch(detailMode: Boolean, onToggle: (Boolean) -> Unit) {
+    val brandGrad = Brush.linearGradient(listOf(DjBrand, DjBrand2))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text("表示", color = DjTextMute, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.4.sp)
+        Row(
+            Modifier
+                .clip(RoundedCornerShape(11.dp))
+                .background(Color(0x0FFFFFFF))
+                .border(1.dp, DjBorder, RoundedCornerShape(11.dp))
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            listOf(false to "簡易", true to "詳細").forEach { (isDetail, label) ->
+                val active = detailMode == isDetail
+                Box(
+                    Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(
+                            if (active) Modifier.background(brandGrad)
+                            else Modifier.background(Color.Transparent)
+                        )
+                        .clickable { onToggle(isDetail) }
+                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        color = if (active) Color(0xFF2A1206) else DjTextDim,
+                        fontSize = 13.sp,
+                        fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
+                        lineHeight = 13.sp,
+                    )
+                }
+            }
         }
     }
 }
@@ -282,14 +289,44 @@ fun SettingsScreen(onBack: () -> Unit) {
 @Composable
 private fun RadioFeaturesToggleCard(viewModel: SettingsViewModel = hiltViewModel()) {
     val radioSettings by viewModel.radioSettings.collectAsState()
-    SettingsCard {
-        SettingsToggleRow(
-            label = "ラジオ機能",
-            sub = if (radioSettings.radioFeaturesEnabled) "曲紹介・フリートーク・ニュースなどを有効化"
-                  else "オフ時は曲紹介のみ再生されます",
-            checked = radioSettings.radioFeaturesEnabled,
-            enabled = true,
-            onToggle = { viewModel.setRadioFeaturesEnabled(!radioSettings.radioFeaturesEnabled) },
+    val on = radioSettings.radioFeaturesEnabled
+    val brandGrad = Brush.linearGradient(listOf(DjBrand, DjBrand2))
+
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(if (on) DjBrandSoft else DjSurface)
+            .border(1.dp, if (on) DjBrandSoftBorder else DjBorder, RoundedCornerShape(16.dp))
+            .padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(
+            Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .then(
+                    if (on) Modifier.background(brandGrad)
+                    else Modifier.background(Color(0x0FFFFFFF))
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            SparkleIconSettings(20.dp, if (on) Color.White else DjTextMute)
+        }
+        Column(Modifier.weight(1f)) {
+            Text("ラジオ機能", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(
+                "オフにすると曲紹介以外の演出（下記すべて）を一括で停止します",
+                color = DjTextDim,
+                fontSize = 12.5.sp,
+                lineHeight = 18.75.sp,
+                modifier = Modifier.padding(top = 3.dp),
+            )
+        }
+        SettingsToggle(
+            on = on,
+            onClick = { viewModel.setRadioFeaturesEnabled(!on) },
         )
     }
 }
@@ -315,11 +352,14 @@ private fun RadioPerformanceCard(
             onToggle = { viewModel.setTimeCall(!radioSettings.timeCallEnabled) },
         )
         if (detailMode && featuresOn && radioSettings.timeCallEnabled) {
-            SettingsDivider()
-            TimeCallIntervalRow(
-                intervalMinutes = radioSettings.timeCallIntervalMinutes,
-                onSelect = { viewModel.setTimeCallInterval(it) },
-            )
+            SettingsSubPanel {
+                Text("読み上げ間隔", color = DjTextMute, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 9.dp))
+                TimeCallIntervalRow(
+                    intervalMinutes = radioSettings.timeCallIntervalMinutes,
+                    onSelect = { viewModel.setTimeCallInterval(it) },
+                )
+            }
         }
 
         SettingsDivider()
@@ -333,12 +373,15 @@ private fun RadioPerformanceCard(
             onToggle = { viewModel.setGreeting(!radioSettings.greetingEnabled) },
         )
         if (detailMode && featuresOn && radioSettings.greetingEnabled) {
-            SettingsDivider()
-            PeriodHourSettings(
-                radioSettings = radioSettings,
-                onHourChange = viewModel::setPeriodHour,
-                onGreetingChange = viewModel::setPeriodGreeting,
-            )
+            SettingsSubPanel {
+                Text("あいさつの境界時刻とフレーズ", color = DjTextMute, fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 9.dp))
+                PeriodHourSettings(
+                    radioSettings = radioSettings,
+                    onHourChange = viewModel::setPeriodHour,
+                    onGreetingChange = viewModel::setPeriodGreeting,
+                )
+            }
         }
 
         SettingsDivider()
@@ -352,18 +395,27 @@ private fun RadioPerformanceCard(
             onToggle = { viewModel.setStationId(!radioSettings.stationIdEnabled) },
         )
         if (detailMode && featuresOn && radioSettings.stationIdEnabled) {
-            SettingsDivider()
-            SongIntervalRow(
-                label = "間隔",
-                presets = listOf(3, 5, 10),
-                currentValue = radioSettings.stationIdIntervalSongs,
-                onSelect = { viewModel.setStationIdInterval(it) },
-            )
-            SettingsDivider()
-            StationIdTextsEditor(
-                texts = radioSettings.stationIdTexts,
-                onChange = { viewModel.setStationIdTexts(it) },
-            )
+            SettingsSubPanel {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(bottom = 14.dp),
+                ) {
+                    Text("間隔", color = DjTextMute, fontSize = 12.5.sp, modifier = Modifier.width(34.dp))
+                    SongIntervalPills(
+                        presets = listOf(3, 5, 10),
+                        currentValue = radioSettings.stationIdIntervalSongs,
+                        onSelect = { viewModel.setStationIdInterval(it) },
+                        suffix = "曲",
+                    )
+                }
+                Text("読み上げる局名・コール", color = DjTextMute, fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 9.dp))
+                StationIdTextsEditor(
+                    texts = radioSettings.stationIdTexts,
+                    onChange = { viewModel.setStationIdTexts(it) },
+                )
+            }
         }
 
         SettingsDivider()
@@ -377,16 +429,24 @@ private fun RadioPerformanceCard(
             onToggle = { viewModel.setFeatureHour(!radioSettings.featureHourEnabled) },
         )
         if (detailMode && featuresOn && radioSettings.featureHourEnabled) {
-            SettingsDivider()
-            SongIntervalRow(
-                label = "間隔",
-                presets = listOf(5, 10, 15),
-                currentValue = radioSettings.featureHourIntervalSongs,
-                onSelect = { viewModel.setFeatureHourInterval(it) },
-            )
+            SettingsSubPanel {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Text("間隔", color = DjTextMute, fontSize = 12.5.sp, modifier = Modifier.width(34.dp))
+                    SongIntervalPills(
+                        presets = listOf(5, 10, 15),
+                        currentValue = radioSettings.featureHourIntervalSongs,
+                        onSelect = { viewModel.setFeatureHourInterval(it) },
+                        suffix = "曲",
+                    )
+                }
+            }
         }
 
         SettingsDivider()
+
         SettingsToggleRow(
             label = "音楽アニバーサリートーク",
             sub = "リリースから5年・10年などの節目を紹介",
@@ -394,7 +454,10 @@ private fun RadioPerformanceCard(
             enabled = featuresOn,
             onToggle = { viewModel.setAnniversaryTalk(!radioSettings.anniversaryTalkEnabled) },
         )
+
         SettingsDivider()
+
+        // ニュース読み上げ
         SettingsToggleRow(
             label = "ニュース読み上げ",
             sub = "NHKニュースを朝・昼・夕方・夜の各1回、曲間に読み上げ",
@@ -403,131 +466,340 @@ private fun RadioPerformanceCard(
             onToggle = { viewModel.setNewsEnabled(!radioSettings.newsEnabled) },
         )
         if (detailMode && featuresOn && radioSettings.newsEnabled) {
-            SettingsDivider()
-            SettingsToggleRow(
-                label = "朝（6〜11時）",
-                checked = radioSettings.newsMorningEnabled,
-                enabled = featuresOn,
-                onToggle = { viewModel.setNewsMorningEnabled(!radioSettings.newsMorningEnabled) },
-            )
-            SettingsDivider()
-            SettingsToggleRow(
-                label = "昼（12〜15時）",
-                checked = radioSettings.newsNoonEnabled,
-                enabled = featuresOn,
-                onToggle = { viewModel.setNewsNoonEnabled(!radioSettings.newsNoonEnabled) },
-            )
-            SettingsDivider()
-            SettingsToggleRow(
-                label = "夕方（17〜20時）",
-                checked = radioSettings.newsEveningEnabled,
-                enabled = featuresOn,
-                onToggle = { viewModel.setNewsEveningEnabled(!radioSettings.newsEveningEnabled) },
-            )
-            SettingsDivider()
-            SettingsToggleRow(
-                label = "夜（21〜24時）",
-                checked = radioSettings.newsNightEnabled,
-                enabled = featuresOn,
-                onToggle = { viewModel.setNewsNightEnabled(!radioSettings.newsNightEnabled) },
-            )
+            SettingsSubPanel {
+                Text("読み上げる時間帯", color = DjTextMute, fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 9.dp))
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0x08FFFFFF))
+                        .border(1.dp, DjBorder, RoundedCornerShape(10.dp)),
+                ) {
+                    listOf(
+                        Triple("朝（6〜11時）", radioSettings.newsMorningEnabled) { viewModel.setNewsMorningEnabled(!radioSettings.newsMorningEnabled) },
+                        Triple("昼（12〜15時）", radioSettings.newsNoonEnabled) { viewModel.setNewsNoonEnabled(!radioSettings.newsNoonEnabled) },
+                        Triple("夕方（17〜20時）", radioSettings.newsEveningEnabled) { viewModel.setNewsEveningEnabled(!radioSettings.newsEveningEnabled) },
+                        Triple("夜（21〜24時）", radioSettings.newsNightEnabled) { viewModel.setNewsNightEnabled(!radioSettings.newsNightEnabled) },
+                    ).forEachIndexed { i, (label, checked, toggle) ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 14.dp).height(1.dp).background(DjBorder))
+                        SettingsToggleRow(label = label, checked = checked, enabled = featuresOn, onToggle = toggle)
+                    }
+                }
+            }
         }
+
         SettingsDivider()
+
+        // 天気予報読み上げ
         SettingsToggleRow(
             label = "天気予報読み上げ",
-            sub = "6〜12時は今日の天気、18〜24時は明日の天気を曲間にお知らせします",
+            sub = "6〜12時は今日の天気、18〜24時は明日の天気をお知らせ",
             checked = radioSettings.weatherForecastEnabled,
             enabled = featuresOn,
             onToggle = { viewModel.setWeatherForecastEnabled(!radioSettings.weatherForecastEnabled) },
         )
+
+        SettingsDivider()
+
+        // 天気の取得地点（簡易・詳細とも表示、天気予報直下）
+        WeatherLocationRow(
+            locationKey = radioSettings.weatherLocationKey,
+            enabled = featuresOn && radioSettings.weatherForecastEnabled,
+            onSelect = { viewModel.setWeatherLocation(it) },
+        )
     }
 }
+
+// ── Free Talk Card ────────────────────────────────────────────────
+
+@Composable
+private fun FreeTalkCard(
+    detailMode: Boolean,
+    isLlmReady: Boolean,
+    viewModel: SettingsViewModel = hiltViewModel(),
+) {
+    val radioSettings by viewModel.radioSettings.collectAsState()
+    val featuresOn = radioSettings.radioFeaturesEnabled
+    val freeTalkEnabled = featuresOn && isLlmReady
+
+    SettingsCard {
+        SettingsToggleRow(
+            label = "フリートーク",
+            sub = when {
+                !isLlmReady -> "AI DJトークをオンにすると利用できます"
+                else        -> "AIが自由なテーマで 3〜5 分のトークを挿入"
+            },
+            checked = radioSettings.freeTalkEnabled,
+            enabled = freeTalkEnabled,
+            onToggle = { viewModel.setFreeTalkEnabled(!radioSettings.freeTalkEnabled) },
+        )
+        if (detailMode && freeTalkEnabled && radioSettings.freeTalkEnabled) {
+            SettingsSubPanel {
+                Text("挿入頻度", color = DjTextMute, fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 9.dp))
+                FreeTalkFrequencyRow(
+                    intervalMinutes = radioSettings.freeTalkIntervalMinutes,
+                    onSelect = { viewModel.setFreeTalkIntervalMinutes(it) },
+                )
+            }
+        }
+    }
+}
+
+// ── AI Generation Card ────────────────────────────────────────────
+
+@Composable
+private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val modelState by viewModel.modelState.collectAsState()
+    val isReady = modelState is ModelState.Ready
+    val isDownloading = modelState is ModelState.Downloading || modelState is ModelState.Loading
+    val brandGrad = Brush.linearGradient(listOf(DjBrand, DjBrand2))
+
+    SettingsCard {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(brandGrad),
+                contentAlignment = Alignment.Center,
+            ) { SparkleIconSettings(20.dp, Color.White) }
+            Column(Modifier.weight(1f)) {
+                Text("AI DJトーク", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Gemma 4 E2B · 2.5 GB", color = DjTextDim, fontSize = 12.5.sp,
+                    modifier = Modifier.padding(top = 2.dp))
+            }
+            SettingsToggle(on = isReady, disabled = isDownloading, onClick = {})
+        }
+        SettingsDivider()
+
+        when (val s = modelState) {
+            is ModelState.Idle, is ModelState.Failed -> {
+                Column(Modifier.padding(16.dp)) {
+                    if (s is ModelState.Failed) {
+                        Text(
+                            "初期化に失敗しました",
+                            color = DjBrand2, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        )
+                    }
+                    BrandGradButton(
+                        label = if (s is ModelState.Failed) "再試行" else "モデルを初期化",
+                        onClick = { if (s is ModelState.Failed) viewModel.retryDownload() else viewModel.downloadModel() },
+                    )
+                    if (s is ModelState.Idle) {
+                        Text(
+                            "モデルは既にアプリに同梱されています",
+                            color = DjTextMute, fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                        )
+                    }
+                }
+            }
+            is ModelState.Downloading -> {
+                val progress = s.progress
+                val copiedGb = String.format("%.1f", progress * 2.5f)
+                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("コピー中…", color = DjTextDim, fontSize = 13.sp)
+                        Text("$copiedGb GB / 2.5 GB", color = DjTextMute, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(999.dp))
+                            .background(Color(0x14FFFFFF))
+                    ) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth(progress.coerceIn(0f, 1f))
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(Brush.horizontalGradient(listOf(DjBrand, DjBrand2)))
+                        )
+                    }
+                }
+            }
+            is ModelState.Loading -> {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 15.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("初期化中…", color = DjTextDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                }
+            }
+            is ModelState.Ready -> {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = SpotifyGreen,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        "準備完了", color = SpotifyGreen, fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
+    }
+}
+
+// ── Sub-components for detail expansions ─────────────────────────
 
 @Composable
 private fun FreeTalkFrequencyRow(intervalMinutes: Int, onSelect: (Int) -> Unit) {
     val presets = listOf(
-        "少ない" to 60,
-        "普通"   to 30,
-        "多い"   to 15,
-        "とても多い" to 5,
+        "少ない"    to FREE_TALK_INTERVAL_MAX,
+        "普通"      to 60,
+        "多い"      to 30,
+        "とても多い" to FREE_TALK_INTERVAL_MIN,
     )
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Text("挿入頻度", color = DjTextMute, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
+    Column {
+        // 4ピル（ラベル＋分数の2行）
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             presets.forEach { (label, minutes) ->
                 val selected = intervalMinutes == minutes
-                Box(
+                Column(
                     Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(if (selected) DjBrand else Color(0x0FFFFFFF))
-                        .border(1.dp, if (selected) DjBrand else DjBorder, RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(9.dp))
+                        .then(
+                            if (selected) Modifier.background(Brush.linearGradient(listOf(DjBrand, DjBrand2)))
+                            else Modifier.background(Color(0x0FFFFFFF))
+                        )
+                        .border(1.dp, if (selected) Color.Transparent else DjBorder, RoundedCornerShape(9.dp))
                         .clickable { onSelect(minutes) }
-                        .padding(vertical = 7.dp),
-                    contentAlignment = Alignment.Center,
+                        .padding(horizontal = 4.dp, vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
                         label,
-                        color = if (selected) Color.White else DjTextDim,
+                        color = if (selected) Color(0xFF2A1206) else DjTextDim,
+                        fontSize = 12.5.sp,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        textAlign = TextAlign.Center,
+                    )
+                    Text(
+                        "${minutes}分",
+                        color = if (selected) Color(0xB32A1206) else DjTextMute,
                         fontSize = 11.sp,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center,
                     )
                 }
             }
         }
-        Spacer(Modifier.height(10.dp))
+
+        Spacer(Modifier.height(16.dp))
+
+        // 現在値の大きな表示
         Row(
             Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Slider(
-                value = (FREE_TALK_INTERVAL_MAX - intervalMinutes).toFloat(),
-                onValueChange = { onSelect(FREE_TALK_INTERVAL_MAX - it.toInt()) },
-                valueRange = 0f..(FREE_TALK_INTERVAL_MAX - FREE_TALK_INTERVAL_MIN).toFloat(),
-                steps = FREE_TALK_INTERVAL_MAX - FREE_TALK_INTERVAL_MIN - 1,
-                modifier = Modifier.weight(1f),
-                colors = SliderDefaults.colors(
-                    thumbColor = DjBrand,
-                    activeTrackColor = DjBrand,
-                    inactiveTrackColor = DjBorder,
-                ),
-            )
-            Spacer(Modifier.width(10.dp))
+            Text("挿入間隔", color = DjTextDim, fontSize = 13.sp)
+            Spacer(Modifier.weight(1f))
             Text(
-                "${intervalMinutes}分",
-                color = DjTextDim,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
+                "$intervalMinutes",
+                color = DjBrand2,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.ExtraBold,
+                lineHeight = 22.sp,
             )
+            Text("分ごと", color = DjBrand2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+
+        Spacer(Modifier.height(10.dp))
+
+        // スライダー（左端=最大分数＝少ない, 右端=最小分数＝多い）
+        Slider(
+            value = (FREE_TALK_INTERVAL_MAX - intervalMinutes).toFloat(),
+            onValueChange = { onSelect(FREE_TALK_INTERVAL_MAX - it.toInt()) },
+            valueRange = 0f..(FREE_TALK_INTERVAL_MAX - FREE_TALK_INTERVAL_MIN).toFloat(),
+            steps = FREE_TALK_INTERVAL_MAX - FREE_TALK_INTERVAL_MIN - 1,
+            modifier = Modifier.fillMaxWidth(),
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = DjBrand,
+                inactiveTrackColor = DjBorder,
+            ),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("${FREE_TALK_INTERVAL_MAX}分（少なめ）", color = DjTextMute, fontSize = 11.5.sp)
+            Text("${FREE_TALK_INTERVAL_MIN}分（多め）", color = DjTextMute, fontSize = 11.5.sp)
         }
     }
 }
 
 @Composable
-private fun WeatherLocationRow(locationKey: String, onSelect: (String) -> Unit) {
+private fun WeatherLocationRow(locationKey: String, enabled: Boolean, onSelect: (String) -> Unit) {
     val current = prefectureByKey(locationKey)
     var expanded by remember { mutableStateOf(false) }
 
-    Box(Modifier.fillMaxWidth()) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.55f)
+    ) {
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable { expanded = true }
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .then(if (enabled) Modifier.clickable { expanded = true } else Modifier)
+                .padding(horizontal = 16.dp, vertical = 15.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text("天気の取得地点", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Text("フリートーク天気素材に使用", color = DjTextMute, fontSize = 11.sp,
+                Text("天気の取得地点", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("天気予報・フリートークの天気素材に使用", color = DjTextDim, fontSize = 12.5.sp,
                     modifier = Modifier.padding(top = 3.dp))
             }
-            Text(current.name, color = DjBrand2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("▾", color = DjTextMute, fontSize = 12.sp)
+            Row(
+                Modifier
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color(0x0FFFFFFF))
+                    .border(1.dp, DjBorder, RoundedCornerShape(9.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(current.name, color = DjBrand2, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Canvas(Modifier.size(15.dp)) {
+                    // chevron down icon
+                    val s = size.minDimension / 24f
+                    val path = Path().apply {
+                        moveTo(6 * s, 9 * s)
+                        lineTo(12 * s, 15 * s)
+                        lineTo(18 * s, 9 * s)
+                    }
+                    drawPath(path, color = DjTextMute, style = Stroke(width = 2.2f * s, cap = StrokeCap.Round))
+                }
+            }
         }
         DropdownMenu(
             expanded = expanded,
@@ -568,29 +840,29 @@ private fun WeatherLocationRow(locationKey: String, onSelect: (String) -> Unit) 
 @Composable
 private fun TimeCallIntervalRow(intervalMinutes: Int, onSelect: (Int) -> Unit) {
     Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Text("間隔", color = DjTextMute, fontSize = 12.sp, modifier = Modifier.width(32.dp))
         listOf(15, 30, 60).forEach { minutes ->
             val selected = intervalMinutes == minutes
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) DjBrand else Color(0x0FFFFFFF))
-                    .border(1.dp, if (selected) DjBrand else DjBorder, RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(9.dp))
+                    .then(
+                        if (selected) Modifier.background(Brush.linearGradient(listOf(DjBrand, DjBrand2)))
+                        else Modifier.background(Color(0x0FFFFFFF))
+                    )
+                    .border(1.dp, if (selected) Color.Transparent else DjBorder, RoundedCornerShape(9.dp))
                     .clickable { onSelect(minutes) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 15.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
                     "${minutes}分",
-                    color = if (selected) Color.White else DjTextDim,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (selected) Color(0xFF2A1206) else DjTextDim,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 )
             }
         }
@@ -598,65 +870,29 @@ private fun TimeCallIntervalRow(intervalMinutes: Int, onSelect: (Int) -> Unit) {
 }
 
 @Composable
-private fun SongIntervalRow(label: String, presets: List<Int>, currentValue: Int, onSelect: (Int) -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(label, color = DjTextMute, fontSize = 12.sp, modifier = androidx.compose.ui.Modifier.width(32.dp))
+private fun SongIntervalPills(presets: List<Int>, currentValue: Int, onSelect: (Int) -> Unit, suffix: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
         presets.forEach { preset ->
             val selected = currentValue == preset
             Box(
                 Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (selected) DjBrand else Color(0x0FFFFFFF))
-                    .border(1.dp, if (selected) DjBrand else DjBorder, RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(9.dp))
+                    .then(
+                        if (selected) Modifier.background(Brush.linearGradient(listOf(DjBrand, DjBrand2)))
+                        else Modifier.background(Color(0x0FFFFFFF))
+                    )
+                    .border(1.dp, if (selected) Color.Transparent else DjBorder, RoundedCornerShape(9.dp))
                     .clickable { onSelect(preset) }
-                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                    .padding(horizontal = 15.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "${preset}曲",
-                    color = if (selected) Color.White else DjTextDim,
-                    fontSize = 12.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                    "$preset$suffix",
+                    color = if (selected) Color(0xFF2A1206) else DjTextDim,
+                    fontSize = 13.sp,
+                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                 )
             }
-        }
-        Spacer(Modifier.weight(1f))
-        // スピナー
-        Box(
-            Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color(0x0FFFFFFF))
-                .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
-                .clickable { if (currentValue > 1) onSelect(currentValue - 1) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("−", color = DjTextDim, fontSize = 14.sp)
-        }
-        Text(
-            "$currentValue",
-            color = DjText,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = androidx.compose.ui.Modifier.width(28.dp),
-            textAlign = TextAlign.Center,
-        )
-        Box(
-            Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color(0x0FFFFFFF))
-                .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
-                .clickable { if (currentValue < 99) onSelect(currentValue + 1) },
-            contentAlignment = Alignment.Center,
-        ) {
-            Text("＋", color = DjTextDim, fontSize = 14.sp)
         }
     }
 }
@@ -664,13 +900,12 @@ private fun SongIntervalRow(label: String, presets: List<Int>, currentValue: Int
 @Composable
 private fun StationIdTextsEditor(texts: List<String>, onChange: (List<String>) -> Unit) {
     val focusManager = LocalFocusManager.current
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
         texts.forEachIndexed { index, text ->
-            if (index > 0) Spacer(Modifier.height(6.dp))
             var draft by remember(text) { mutableStateOf(text) }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 OutlinedTextField(
                     value = draft,
@@ -682,9 +917,9 @@ private fun StationIdTextsEditor(texts: List<String>, onChange: (List<String>) -
                     },
                     modifier = Modifier.weight(1f),
                     singleLine = true,
-                    textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 13.sp),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 14.sp),
                     placeholder = {
-                        Text("ステーションID文言", color = DjTextMute, fontSize = 12.sp)
+                        Text("ステーションID文言", color = DjTextMute, fontSize = 13.sp)
                     },
                     suffix = {
                         Text(
@@ -717,18 +952,24 @@ private fun StationIdTextsEditor(texts: List<String>, onChange: (List<String>) -
             }
         }
         if (texts.size < STATION_ID_MAX_ITEMS) {
-            Spacer(Modifier.height(8.dp))
-            Box(
+            Row(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0x0FFFFFFF))
-                    .border(1.dp, DjBorder, RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color(0x0AFFFFFF))
+                    .border(1.dp, DjBorder, RoundedCornerShape(9.dp))
                     .clickable { onChange(texts + "") }
-                    .padding(vertical = 8.dp),
-                contentAlignment = Alignment.Center,
+                    .padding(vertical = 9.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("＋ 追加", color = DjTextDim, fontSize = 13.sp)
+                Canvas(Modifier.size(15.dp)) {
+                    val s = size.minDimension / 24f
+                    drawLine(Color(0xFF9B9BA7), Offset(12 * s, 5 * s), Offset(12 * s, 19 * s), strokeWidth = 2.2f * s, cap = StrokeCap.Round)
+                    drawLine(Color(0xFF9B9BA7), Offset(5 * s, 12 * s), Offset(19 * s, 12 * s), strokeWidth = 2.2f * s, cap = StrokeCap.Round)
+                }
+                Spacer(Modifier.width(6.dp))
+                Text("コールを追加", color = DjTextDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -748,242 +989,87 @@ private fun PeriodHourSettings(
         PeriodRow(TimePeriod.EVENING, "夕", radioSettings.eveningHour, radioSettings.eveningGreeting),
         PeriodRow(TimePeriod.NIGHT,   "夜", radioSettings.nightHour,   radioSettings.nightGreeting),
     )
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-        periods.forEachIndexed { idx, row ->
-            if (idx > 0) Spacer(Modifier.height(10.dp))
-
-            // 境界時刻 row
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(row.label, color = DjTextMute, fontSize = 12.sp, modifier = Modifier.width(24.dp))
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0x0FFFFFFF))
-                        .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
-                        .clickable { if (row.hour > 0) onHourChange(row.period, row.hour - 1) },
-                    contentAlignment = Alignment.Center,
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        periods.forEach { row ->
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    Text("−", color = DjTextDim, fontSize = 14.sp)
-                }
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    String.format("%02d時", row.hour),
-                    color = DjText,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.width(40.dp),
-                    textAlign = TextAlign.Center,
-                )
-                Spacer(Modifier.width(8.dp))
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0x0FFFFFFF))
-                        .border(1.dp, DjBorder, RoundedCornerShape(6.dp))
-                        .clickable { if (row.hour < 23) onHourChange(row.period, row.hour + 1) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text("＋", color = DjTextDim, fontSize = 14.sp)
-                }
-            }
-
-            // 挨拶文入力 row
-            Spacer(Modifier.height(4.dp))
-            var draft by remember(row.greeting) { mutableStateOf(row.greeting) }
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { new ->
-                    if (new.length <= GREETING_MAX_LENGTH) {
-                        draft = new
-                        onGreetingChange(row.period, new)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                textStyle = androidx.compose.ui.text.TextStyle(
-                    color = DjText,
-                    fontSize = 13.sp,
-                ),
-                placeholder = {
-                    Text("挨拶文（最大${GREETING_MAX_LENGTH}文字）", color = DjTextMute, fontSize = 12.sp)
-                },
-                suffix = {
-                    Text(
-                        "${draft.length}/${GREETING_MAX_LENGTH}",
-                        color = if (draft.length >= GREETING_MAX_LENGTH) DjBrand2 else DjTextMute,
-                        fontSize = 11.sp,
-                    )
-                },
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = DjBrand,
-                    unfocusedBorderColor = DjBorder,
-                    cursorColor = DjBrand2,
-                ),
-            )
-        }
-    }
-}
-
-// ── Free Talk Card ────────────────────────────────────────────────
-
-@Composable
-private fun FreeTalkCard(
-    detailMode: Boolean,
-    isLlmReady: Boolean,
-    viewModel: SettingsViewModel = hiltViewModel(),
-) {
-    val radioSettings by viewModel.radioSettings.collectAsState()
-    val featuresOn = radioSettings.radioFeaturesEnabled
-    val freeTalkEnabled = featuresOn && isLlmReady
-
-    SettingsCard {
-        SettingsToggleRow(
-            label = "フリートーク",
-            sub = when {
-                !featuresOn -> "ラジオ機能がオフです"
-                !isLlmReady -> "AI モデルの初期化が必要です"
-                else        -> "AIが自由なテーマで 3〜5 分のトークを挿入"
-            },
-            checked = radioSettings.freeTalkEnabled,
-            enabled = freeTalkEnabled,
-            onToggle = { viewModel.setFreeTalkEnabled(!radioSettings.freeTalkEnabled) },
-        )
-        if (detailMode && freeTalkEnabled && radioSettings.freeTalkEnabled) {
-            SettingsDivider()
-            FreeTalkFrequencyRow(
-                intervalMinutes = radioSettings.freeTalkIntervalMinutes,
-                onSelect = { viewModel.setFreeTalkIntervalMinutes(it) },
-            )
-            SettingsDivider()
-            WeatherLocationRow(
-                locationKey = radioSettings.weatherLocationKey,
-                onSelect = { viewModel.setWeatherLocation(it) },
-            )
-        }
-    }
-}
-
-// ── AI Generation Card ────────────────────────────────────────────
-
-@Composable
-private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
-    val modelState by viewModel.modelState.collectAsState()
-    val isReady = modelState is ModelState.Ready
-    val isDownloading = modelState is ModelState.Downloading || modelState is ModelState.Loading
-
-    SettingsCard {
-        // AI DJ Toggle row
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Brush.linearGradient(listOf(DjBrand, DjBrand2))),
-                contentAlignment = Alignment.Center,
-            ) { SparkleIconSettings(18.dp, Color.White) }
-            Column(Modifier.weight(1f)) {
-                Text("AI DJトーク", color = DjText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                Text("Gemma 4 E2B · 2.5 GB", color = DjTextMute, fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 2.dp))
-            }
-            SettingsToggle(on = isReady, disabled = isDownloading, onClick = {})
-        }
-        SettingsDivider()
-
-        // Body — varies by state
-        when (val s = modelState) {
-            is ModelState.Idle, is ModelState.Failed -> {
-                Column(Modifier.padding(16.dp)) {
-                    if (s is ModelState.Failed) {
-                        Text(
-                            "初期化に失敗しました",
-                            color = DjBrand2, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(bottom = 12.dp),
-                        )
-                    }
-                    BrandGradButton(
-                        label = if (s is ModelState.Failed) "再試行" else "モデルを初期化",
-                        onClick = { if (s is ModelState.Failed) viewModel.retryDownload() else viewModel.downloadModel() },
-                    )
-                    if (s is ModelState.Idle) {
-                        Text(
-                            "モデルは既にアプリに同梱されています",
-                            color = DjTextMute, fontSize = 11.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-                        )
-                    }
-                }
-            }
-            is ModelState.Downloading -> {
-                val progress = s.progress
-                val copiedGb = String.format("%.1f", progress * 2.5f)
-                Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("コピー中…", color = DjTextDim, fontSize = 12.sp)
-                        Text("$copiedGb GB / 2.5 GB", color = DjTextMute, fontSize = 12.sp)
-                    }
-                    Spacer(Modifier.height(10.dp))
+                    Text(row.label, color = DjBrand2, fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.width(22.dp))
+                    // − ボタン
                     Box(
                         Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(Color(0x14FFFFFF))
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color(0x12FFFFFF))
+                            .border(1.dp, DjBorder, RoundedCornerShape(7.dp))
+                            .clickable { if (row.hour > 0) onHourChange(row.period, row.hour - 1) },
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth(progress.coerceIn(0f, 1f))
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(Brush.horizontalGradient(listOf(DjBrand, DjBrand2)))
-                        )
+                        Canvas(Modifier.size(14.dp)) {
+                            val s = size.minDimension / 24f
+                            drawLine(Color(0xFFC4C4CE), Offset(5 * s, 12 * s), Offset(19 * s, 12 * s), 2.2f * s, cap = StrokeCap.Round)
+                        }
+                    }
+                    Text(
+                        String.format("%02d時", row.hour),
+                        color = DjText,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.width(42.dp),
+                        textAlign = TextAlign.Center,
+                    )
+                    // ＋ ボタン
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(Color(0x12FFFFFF))
+                            .border(1.dp, DjBorder, RoundedCornerShape(7.dp))
+                            .clickable { if (row.hour < 23) onHourChange(row.period, row.hour + 1) },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Canvas(Modifier.size(14.dp)) {
+                            val s = size.minDimension / 24f
+                            drawLine(Color(0xFFC4C4CE), Offset(12 * s, 5 * s), Offset(12 * s, 19 * s), 2.2f * s, cap = StrokeCap.Round)
+                            drawLine(Color(0xFFC4C4CE), Offset(5 * s, 12 * s), Offset(19 * s, 12 * s), 2.2f * s, cap = StrokeCap.Round)
+                        }
                     }
                 }
-            }
-            is ModelState.Loading -> {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text("初期化中…", color = DjTextDim, fontSize = 12.sp, modifier = Modifier.weight(1f))
-                }
-            }
-            is ModelState.Ready -> {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Check,
-                        contentDescription = null,
-                        tint = SpotifyGreen,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        "準備完了", color = SpotifyGreen, fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f),
-                    )
-                }
+
+                // 挨拶文入力
+                var draft by remember(row.greeting) { mutableStateOf(row.greeting) }
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { new ->
+                        if (new.length <= GREETING_MAX_LENGTH) {
+                            draft = new
+                            onGreetingChange(row.period, new)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 14.sp),
+                    placeholder = {
+                        Text("挨拶文（最大${GREETING_MAX_LENGTH}文字）", color = DjTextMute, fontSize = 13.sp)
+                    },
+                    suffix = {
+                        Text(
+                            "${draft.length}/${GREETING_MAX_LENGTH}",
+                            color = if (draft.length >= GREETING_MAX_LENGTH) DjBrand2 else DjTextMute,
+                            fontSize = 11.sp,
+                        )
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DjBrand,
+                        unfocusedBorderColor = DjBorder,
+                        cursorColor = DjBrand2,
+                    ),
+                )
             }
         }
     }
@@ -993,14 +1079,27 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
 
 @Composable
 private fun SettingsSectionLabel(text: String) {
-    Text(
-        text,
-        color = DjTextMute,
-        fontSize = 11.sp,
-        fontWeight = FontWeight.SemiBold,
-        letterSpacing = 0.8.sp,
-        modifier = Modifier.padding(start = 4.dp, top = 24.dp, bottom = 8.dp),
-    )
+    val brandGrad = Brush.linearGradient(listOf(DjBrand, DjBrand2))
+    Row(
+        Modifier.padding(start = 4.dp, top = 26.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(13.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(brandGrad)
+        )
+        Text(
+            text,
+            color = DjLabel,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp,
+        )
+    }
 }
 
 @Composable
@@ -1028,10 +1127,80 @@ private fun SettingsDivider() {
 }
 
 @Composable
+private fun SettingsSubPanel(content: @Composable () -> Unit) {
+    Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)) {
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(DjSubPanel)
+                .border(1.dp, DjBorderSoft, RoundedCornerShape(12.dp))
+                .padding(start = 16.dp, end = 14.dp, top = 13.dp, bottom = 14.dp),
+        ) {
+            content()
+        }
+        // 左アクセント縦線（top/bottom に 12dp の内側余白）
+        Box(
+            Modifier
+                .matchParentSize()
+                .padding(top = 12.dp, bottom = 12.dp),
+        ) {
+            Box(
+                Modifier
+                    .align(Alignment.CenterStart)
+                    .width(3.dp)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(DjAccentLine),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSliderRow(
+    label: String,
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    onValueChangeFinished: () -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    leftLabel: String,
+    rightLabel: String,
+    valueLabel: String,
+) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(label, color = DjText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f))
+            Text(valueLabel, color = DjBrand2, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(12.dp))
+        Slider(
+            value = value,
+            onValueChange = onValueChange,
+            onValueChangeFinished = onValueChangeFinished,
+            valueRange = valueRange,
+            modifier = Modifier.fillMaxWidth(),
+            colors = SliderDefaults.colors(
+                thumbColor = Color.White,
+                activeTrackColor = DjBrand,
+                inactiveTrackColor = Color(0x24FFFFFF),
+            ),
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(leftLabel, color = DjTextMute, fontSize = 12.sp)
+            Text(rightLabel, color = DjTextMute, fontSize = 12.sp)
+        }
+    }
+}
+
+@Composable
 private fun SettingsToggleRow(
     label: String,
     sub: String? = null,
-    comingSoon: Boolean = false,
     checked: Boolean,
     enabled: Boolean = true,
     onToggle: () -> Unit,
@@ -1039,25 +1208,19 @@ private fun SettingsToggleRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .then(if (!enabled) Modifier.then(Modifier) else Modifier)
-            .padding(horizontal = 16.dp, vertical = 14.dp),
+            .alpha(if (enabled) 1f else 0.55f)
+            .padding(horizontal = 16.dp, vertical = 15.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    label, color = if (enabled) DjText else DjTextDim,
-                    fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                )
-                if (comingSoon) ComingSoonBadge()
-            }
+            Text(
+                label, color = DjText,
+                fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+            )
             if (sub != null) {
-                Text(sub, color = DjTextMute, fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 3.dp))
+                Text(sub, color = DjTextDim, fontSize = 12.5.sp, lineHeight = 18.75.sp,
+                    modifier = Modifier.padding(top = 4.dp))
             }
         }
         SettingsToggle(on = checked, disabled = !enabled, onClick = onToggle)
@@ -1066,40 +1229,22 @@ private fun SettingsToggleRow(
 
 @Composable
 private fun SettingsToggle(on: Boolean, disabled: Boolean = false, onClick: () -> Unit) {
-    val alpha = if (disabled) 0.5f else 1f
     Box(
         Modifier
-            .size(width = 42.dp, height = 24.dp)
+            .size(width = 46.dp, height = 26.dp)
             .clip(RoundedCornerShape(999.dp))
-            .background(if (on) DjBrand else Color(0x1FFFFFFF))
-            .then(if (!disabled) Modifier.clickable(onClick = onClick) else Modifier)
-            .then(Modifier.then(Modifier)), // opacity via parent if needed
+            .background(if (on) DjBrand else Color(0x2EFFFFFF))
+            .then(if (!disabled) Modifier.clickable(onClick = onClick) else Modifier),
     ) {
         Box(
             Modifier
-                .padding(2.dp)
+                .padding(3.dp)
                 .size(20.dp)
                 .align(if (on) Alignment.CenterEnd else Alignment.CenterStart)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = alpha)),
+                .background(Color.White),
         )
     }
-}
-
-@Composable
-private fun ComingSoonBadge() {
-    Text(
-        "Coming Soon",
-        color = DjBrand2,
-        fontSize = 9.sp,
-        fontWeight = FontWeight.Bold,
-        letterSpacing = 0.6.sp,
-        modifier = Modifier
-            .clip(RoundedCornerShape(4.dp))
-            .background(DjBrandSoft)
-            .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(4.dp))
-            .padding(horizontal = 6.dp, vertical = 2.5.dp),
-    )
 }
 
 @Composable
@@ -1119,33 +1264,18 @@ private fun BrandGradButton(label: String, onClick: () -> Unit) {
 
 @Composable
 private fun SparkleIconSettings(size: androidx.compose.ui.unit.Dp, tint: Color) {
-    androidx.compose.foundation.Canvas(Modifier.size(size)) {
-        val path = androidx.compose.ui.graphics.Path()
+    Canvas(Modifier.size(size)) {
         val s = this.size.minDimension / 24f
-        // outer star
-        val outerD = "M12 2l1.8 5.2L19 9l-5.2 1.8L12 16l-1.8-5.2L5 9l5.2-1.8L12 2z"
-        // mini star
-        path.moveTo(19 * s, 14 * s)
-        path.lineTo(19.8f * s, 16.2f * s)
-        path.lineTo(22 * s, 17 * s)
-        path.lineTo(19.8f * s, 17.8f * s)
-        path.lineTo(19 * s, 20 * s)
-        path.lineTo(18.2f * s, 17.8f * s)
-        path.lineTo(16 * s, 17 * s)
-        path.lineTo(18.2f * s, 16.2f * s)
-        path.close()
-        drawPath(path, tint)
-        // outer star
-        val starPath = androidx.compose.ui.graphics.Path().apply {
-            moveTo(12 * s, 2 * s)
-            lineTo(13.8f * s, 7.2f * s)
-            lineTo(19 * s, 9 * s)
-            lineTo(13.8f * s, 10.8f * s)
-            lineTo(12 * s, 16 * s)
-            lineTo(10.2f * s, 10.8f * s)
-            lineTo(5 * s, 9 * s)
-            lineTo(10.2f * s, 7.2f * s)
-            close()
+        val miniPath = Path().apply {
+            moveTo(19 * s, 14 * s); lineTo(19.8f * s, 16.2f * s); lineTo(22 * s, 17 * s)
+            lineTo(19.8f * s, 17.8f * s); lineTo(19 * s, 20 * s); lineTo(18.2f * s, 17.8f * s)
+            lineTo(16 * s, 17 * s); lineTo(18.2f * s, 16.2f * s); close()
+        }
+        drawPath(miniPath, tint)
+        val starPath = Path().apply {
+            moveTo(12 * s, 2 * s); lineTo(13.8f * s, 7.2f * s); lineTo(19 * s, 9 * s)
+            lineTo(13.8f * s, 10.8f * s); lineTo(12 * s, 16 * s); lineTo(10.2f * s, 10.8f * s)
+            lineTo(5 * s, 9 * s); lineTo(10.2f * s, 7.2f * s); close()
         }
         drawPath(starPath, tint)
     }
