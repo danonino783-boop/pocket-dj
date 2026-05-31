@@ -315,7 +315,7 @@ private fun RadioFeaturesToggleCard(viewModel: SettingsViewModel = hiltViewModel
             SparkleIconSettings(20.dp, if (on) Color.White else DjTextMute)
         }
         Column(Modifier.weight(1f)) {
-            Text("ラジオ機能", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("ラジオ演出", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(
                 "オフにすると曲紹介以外の演出（下記すべて）を一括で停止します",
                 color = DjTextDim,
@@ -669,9 +669,9 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
 @Composable
 private fun FreeTalkFrequencyRow(intervalMinutes: Int, onSelect: (Int) -> Unit) {
     val presets = listOf(
-        "少ない"    to FREE_TALK_INTERVAL_MAX,
-        "普通"      to 60,
-        "多い"      to 30,
+        "少ない"    to 60,
+        "普通"      to 30,
+        "多い"      to 15,
         "とても多い" to FREE_TALK_INTERVAL_MIN,
     )
     Column {
