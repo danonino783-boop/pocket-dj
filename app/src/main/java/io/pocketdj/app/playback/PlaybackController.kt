@@ -1,5 +1,8 @@
 package io.pocketdj.app.playback
 
+import android.content.Context
+import android.content.IntentFilter
+import android.media.AudioManager
 import android.util.Log
 import io.pocketdj.app.llm.PersistentTalkCache
 import io.pocketdj.app.llm.TalkCache
@@ -99,6 +102,7 @@ private const val FREE_TALK_CLOSING =
     "このコーナーはAIが考えたお話でお届けしています。フィクションを含みますので、あくまでもお楽しみとしてお聞きください。"
 
 class PlaybackController(
+    private val context: Context,
     private val spotifyService: SpotifyService,
     private val talkGeneratorService: TalkGeneratorService,
     private val ttsService: TtsService,
@@ -122,6 +126,12 @@ class PlaybackController(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
+    @Volatile private var stoppedByNoisy = false
+    private val noisyReceiver = NoisyAudioReceiver {
+        stoppedByNoisy = true
+        ttsService.stopSpeaking()
+    }
+
     init {
         scope.launch {
             radioSettingsStore.settingsFlow.collect { settings ->
@@ -130,6 +140,8 @@ class PlaybackController(
                 ttsService.setVolume(settings.ttsVolume)
             }
         }
+        @Suppress("UnspecifiedRegisterReceiverFlag")
+        context.registerReceiver(noisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
     }
 
     private val talkCache = TalkCache()
@@ -796,6 +808,7 @@ class PlaybackController(
         val djTalkBgmEnabled = fullText.length >= DJ_TALK_BGM_MIN_CHARS
         if (djTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
         _ttsStateFlow.value = TtsPlaybackState(text = fullText, nextTrack = startingTrack)
+        stoppedByNoisy = false
         try {
             spotifyService.seekTo(0)
             Log.d(TAG, "TTS再生: $fullText")
@@ -804,7 +817,7 @@ class PlaybackController(
         } finally {
             _ttsStateFlow.value = null
             if (djTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
-            spotifyService.resume()
+            if (!stoppedByNoisy) spotifyService.resume()
         }
     }
 
@@ -887,6 +900,7 @@ class PlaybackController(
         newsJob?.cancel()
         weatherJob?.cancel()
         freeTalkBgmPlayer.release()
+        context.unregisterReceiver(noisyReceiver)
     }
 
     private fun keyOf(track: TrackInfo) =

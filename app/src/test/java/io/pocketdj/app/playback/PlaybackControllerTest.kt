@@ -1,5 +1,6 @@
 package io.pocketdj.app.playback
 
+import android.content.Context
 import io.mockk.*
 import io.pocketdj.app.playback.DJ_TALK_BGM_MIN_CHARS
 import io.pocketdj.app.llm.PersistentTalkCache
@@ -62,6 +63,7 @@ class PlaybackControllerTest {
     private lateinit var weatherScheduler: WeatherScheduler
     private lateinit var wikipediaTrackCache: WikipediaTrackCache
     private lateinit var wikipediaDayCache: WikipediaDayCache
+    private lateinit var context: Context
     private lateinit var controller: PlaybackController
 
     private val currentTrack = TrackInfo(
@@ -115,7 +117,8 @@ class PlaybackControllerTest {
         every { radioSettingsStore.settings } returns RadioSettings()
         coEvery { spotifyService.getCurrentPlaylistName() } returns null
         coEvery { ttsService.speak(any(), any()) } returns true
-        controller = PlaybackController(spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, musicYearRepository, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler, wikipediaTrackCache, wikipediaDayCache)
+        context = mockk(relaxed = true)
+        controller = PlaybackController(context, spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, musicYearRepository, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler, wikipediaTrackCache, wikipediaDayCache)
     }
 
     @After

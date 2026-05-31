@@ -211,6 +211,7 @@ object AppModule {
     @Provides
     @Singleton
     fun providePlaybackController(
+        @ApplicationContext context: Context,
         spotifyService: SpotifyService,
         talkGeneratorService: TalkGeneratorService,
         ttsService: TtsService,
@@ -232,7 +233,7 @@ object AppModule {
         wikipediaTrackCache: WikipediaTrackCache,
         wikipediaDayCache: WikipediaDayCache,
     ): PlaybackController = PlaybackController(
-        spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient,
+        context, spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient,
         persistentTalkCache, radioPerformanceService, radioSettingsStore, musicYearRepository,
         freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository,
         itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler,
