@@ -57,7 +57,9 @@ open class RadioPerformanceService(
             val currentPeriod = settings.periodOf(hour)
             if (currentPeriod != lastAnnouncedPeriod) {
                 lastAnnouncedPeriod = currentPeriod
-                parts.add(greetingText(currentPeriod, settings))
+                if (isWithinGreetingWindow(hour, currentPeriod, settings)) {
+                    parts.add(greetingText(currentPeriod, settings))
+                }
             }
         }
 
@@ -144,6 +146,18 @@ open class RadioPerformanceService(
         TimePeriod.NOON    -> settings.noonGreeting
         TimePeriod.EVENING -> settings.eveningGreeting
         TimePeriod.NIGHT   -> settings.nightGreeting
+    }
+
+    private fun isWithinGreetingWindow(hour: Int, period: TimePeriod, settings: RadioSettings): Boolean {
+        val startHour = when (period) {
+            TimePeriod.MORNING -> settings.morningHour
+            TimePeriod.NOON    -> settings.noonHour
+            TimePeriod.EVENING -> settings.eveningHour
+            TimePeriod.NIGHT   -> settings.nightHour
+        }
+        // NIGHT は深夜0時以降（折り返し後）は開始から大きく外れているのでスキップ
+        if (period == TimePeriod.NIGHT && hour < settings.morningHour) return false
+        return hour < startHour + 1
     }
 }
 
