@@ -407,9 +407,10 @@ class PlaybackController(
                 weatherJob = launch { generateNextWeatherScript() }
             }
 
-            // フリートーク背景生成
+            // フリートーク背景生成（インターバルが来てから生成することで時間帯コンテンツのずれを防ぐ）
             val ftSettings = radioSettingsStore.settings
-            if (ftSettings.radioFeaturesEnabled && ftSettings.freeTalkEnabled && talkGeneratorService.isReady && nextFreeTalk == null) {
+            if (ftSettings.radioFeaturesEnabled && ftSettings.freeTalkEnabled && talkGeneratorService.isReady
+                && nextFreeTalk == null && freeTalkScheduler.shouldInsert(ftSettings)) {
                 freeTalkJob?.cancel()
                 freeTalkJob = launch { generateNextFreeTalk() }
             }

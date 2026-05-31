@@ -288,6 +288,7 @@ class PlaybackControllerTest {
         // GENREが選ばれ DAILY_LIFE 固定ループに陥らないことを確認する。
         val ctxSlot = slot<TalkGeneratorService.FreeTalkContext>()
         every { radioSettingsStore.settings } returns RadioSettings(freeTalkEnabled = true)
+        every { freeTalkScheduler.shouldInsert(any()) } returns true
         every { freeTalkThemeHistory.getAvailableThemes() } returns listOf(FreeTalkTheme.GENRE)
         // GENRE は getAvailableAngles で emptyList（定義上 MUSIC_RADIO/DAILY_LIFE 以外は空）
         coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
@@ -318,6 +319,7 @@ class PlaybackControllerTest {
 
             val ctxSlot = slot<TalkGeneratorService.FreeTalkContext>()
             every { radioSettingsStore.settings } returns RadioSettings(freeTalkEnabled = true)
+            every { freeTalkScheduler.shouldInsert(any()) } returns true
             every { freeTalkThemeHistory.getAvailableThemes() } returns listOf(FreeTalkTheme.DAILY_LIFE)
             // 午後には「朝のルーティン」が除外され「休日の過ごし方」が選ばれる
             val morningSeed = DAILY_LIFE_MORNING_ONLY_SEEDS.first()
@@ -344,6 +346,7 @@ class PlaybackControllerTest {
     fun `ARTISTテーマでキャッシュに別アーティストの記事がある場合はARTISTテーマが維持される`() = runTest {
         val ctxSlot = slot<TalkGeneratorService.FreeTalkContext>()
         every { radioSettingsStore.settings } returns RadioSettings(freeTalkEnabled = true)
+        every { freeTalkScheduler.shouldInsert(any()) } returns true
         every { freeTalkThemeHistory.getAvailableThemes() } returns listOf(FreeTalkTheme.ARTIST)
         // 最新アーティストのキャッシュはなし、1つ前のアーティストにキャッシュあり
         coEvery { wikipediaArtistCache.get("Current Artist") } returns null
@@ -375,6 +378,7 @@ class PlaybackControllerTest {
     fun `ARTISTテーマでキャッシュなしフェッチ失敗時はARTISTを使用済みに記録してフォールバック`() = runTest {
         val ctxSlot = slot<TalkGeneratorService.FreeTalkContext>()
         every { radioSettingsStore.settings } returns RadioSettings(freeTalkEnabled = true)
+        every { freeTalkScheduler.shouldInsert(any()) } returns true
         // ARTIST のみにすることで selectedTheme = ARTIST が確定的になる
         every { freeTalkThemeHistory.getAvailableThemes() } returns listOf(FreeTalkTheme.ARTIST)
         coEvery { wikipediaArtistCache.get(any()) } returns null
