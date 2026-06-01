@@ -1254,15 +1254,43 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
             )
 
             // Footer: next track + skip button
+            val nextTrack = overlay.nextTrack
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                val nextTrack = overlay.nextTrack
-                TrackThumbnail(32.dp, nextTrack, 5.dp)
+                // アルバムアート（グロー付き）
+                Box(contentAlignment = Alignment.Center) {
+                    val inf = rememberInfiniteTransition(label = "overlayAlbumGlow")
+                    val glowAlpha by inf.animateFloat(
+                        0.15f, 0.6f,
+                        infiniteRepeatable(tween(3000, easing = FastOutSlowInEasing), AnimRepeatMode.Reverse),
+                        "overlayGlowAlpha",
+                    )
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .blur(16.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
+                            .background(Color(0xFFFF7A59).copy(alpha = glowAlpha), RoundedCornerShape(10.dp))
+                    )
+                    Box(
+                        Modifier
+                            .size(56.dp)
+                            .shadow(8.dp, RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(10.dp))
+                    ) {
+                        TrackThumbnail(56.dp, nextTrack, 10.dp)
+                    }
+                }
                 Column(Modifier.weight(1f)) {
                     if (nextTrack.title.isNotEmpty()) {
+                        Text(
+                            "次の曲",
+                            color = DjBrand2, fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
+                            modifier = Modifier.padding(bottom = 2.dp),
+                        )
                         Text(
                             nextTrack.title,
                             color = DjText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,

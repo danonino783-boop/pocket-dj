@@ -264,21 +264,46 @@ class PocketDjViewModel @Inject constructor(
             launch {
                 playbackController.ttsStateFlow.collect { ttsState ->
                     _ttsOverlay.value = ttsState?.let { ts ->
+                        // trackFlow (App Remote) 由来の TrackInfo には albumImageUrl がないため、
+                        // state.current / state.next から URI が一致するトラックの albumImageUrl を補完する
+                        // ※ nextTrack は曲B（今から再生）= TTS開始時点で state.current に遷移済みのため
+                        //   current を優先して探す
+                        val s = _state.value
+                        val stateCurrent = when (s) {
+                            is ScreenState.Connected -> s.current
+                            is ScreenState.Generating -> s.current
+                            else -> null
+                        }
+                        val stateNext = when (s) {
+                            is ScreenState.Connected -> s.next
+                            is ScreenState.Generating -> s.next
+                            else -> emptyList()
+                        }
+                        val nextUiModel = ts.nextTrack?.let { nt ->
+                            fun matches(q: TrackUiModel) =
+                                (q.uri.isNotBlank() && q.uri == nt.uri) ||
+                                    (q.title == nt.title && q.artist == nt.artist)
+                            val queued = stateCurrent?.takeIf { matches(it) }
+                                ?: stateNext.firstOrNull { matches(it) }
+                            nt.toUiModel().copy(
+                                albumImageUrl = queued?.albumImageUrl ?: nt.albumImageUrl,
+                                albumArt = queued?.albumArt,
+                            )
+                        } ?: TrackUiModel(
+                            id = "tts-next",
+                            title = "",
+                            artist = "",
+                            coverColors = listOf(DjSurface, DjBrand, DjBrand2),
+                            coverMotif = CoverMotif.Wave,
+                        )
                         TTSOverlay(
                             spokenSoFar = ts.text,
-                            nextTrack = ts.nextTrack?.toUiModel()
-                                ?: TrackUiModel(
-                                    id = "tts-next",
-                                    title = "",
-                                    artist = "",
-                                    coverColors = listOf(DjSurface, DjBrand, DjBrand2),
-                                    coverMotif = CoverMotif.Wave,
-                                ),
+                            nextTrack = nextUiModel,
                         )
                     }
-                    // TTS再生開始時: 実際に読み上げるテキストで DJ カードを更新する
-                    // Generating 状態でも Connected に遷移して A の紹介文を即表示する（フェーズ3対応）
-                    if (ttsState != null) {
+                    // TTS再生開始時: 曲紹介（nextTrack != null）のみ DJ カードを更新する
+                    // フリートーク・ニュース・天気予報（nextTrack == null）はカードに表示しない
+                    if (ttsState != null && ttsState.nextTrack != null) {
                         lastSpokenTalkText = ttsState.text
                         _state.update { s ->
                             when (s) {
