@@ -79,7 +79,7 @@ class FreeTalkThemeHistory(context: Context) {
             FreeTalkTheme.SOCIAL_OBSERVATION -> SOCIAL_OBSERVATION_ANGLES to KEY_USED_SOCIAL_OBS_ANGLES
             FreeTalkTheme.PLAYLIST_CURATION  -> PLAYLIST_CURATION_ANGLES  to KEY_USED_PLAYLIST_CURATION_ANGLES
             FreeTalkTheme.MUSIC_MEMORY       -> MUSIC_MEMORY_ANGLES       to KEY_USED_MUSIC_MEMORY_ANGLES
-            FreeTalkTheme.SOLAR_TERMS        -> SOLAR_TERMS_ANGLES        to KEY_USED_SOLAR_TERMS_ANGLES
+            FreeTalkTheme.SOLAR_TERMS        -> solarTermsAngles(month)   to KEY_USED_SOLAR_TERMS_ANGLES
             FreeTalkTheme.WEATHER_MOOD       -> WEATHER_MOOD_ANGLES       to KEY_USED_WEATHER_MOOD_ANGLES
             else -> return emptyList()
         }

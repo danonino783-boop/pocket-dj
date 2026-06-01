@@ -34,15 +34,16 @@ data class WeatherInfo(
     val pressureHpa: Float? = null,
 )
 
-/** 気圧を「低め／普通／高め」の3段階ラベルに変換 */
-private fun Float.pressureLabel(): String = when {
-    this < 1005 -> "低め（${this.roundToInt()}hPa）"
-    this > 1020 -> "高め（${this.roundToInt()}hPa）"
-    else        -> "普通（${this.roundToInt()}hPa）"
+/** 気圧を体感語に変換（DJトークで自然に使える表現・数値は出さない） */
+private fun Float.pressureBodyFeeling(): String? = when {
+    this < 1000 -> "気圧がかなり低く、体が重く感じやすい"
+    this < 1005 -> "気圧が低めで、体への影響が出やすい"
+    this > 1025 -> "気圧が高めで、体が軽く感じやすい"
+    else        -> null  // 安定域は言及しない
 }
 
 fun WeatherInfo.toMaterialText(): String {
-    val pressurePart = pressureHpa?.let { "、気圧${it.pressureLabel()}" } ?: ""
+    val pressurePart = pressureHpa?.pressureBodyFeeling()?.let { "、$it" } ?: ""
     return "${cityName}は${conditionLabel}で、気温${tempCelsius.roundToInt()}度ほどです${pressurePart}。"
 }
 
