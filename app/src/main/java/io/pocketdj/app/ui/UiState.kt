@@ -15,10 +15,10 @@ data class TrackUiModel(
     val albumImageUrl: String? = null,
 )
 
-/** キューアイテムをクリックして確認中のDJ先読みテキスト */
-data class DjPreviewState(
+/** DJ カードのフォーカス状態: text=null は生成中 */
+data class DjFocusState(
     val track: TrackUiModel,
-    val text: String,
+    val text: String?,
 )
 
 /** TTS読み上げ中オーバーレイ（G）: 読み上げ進行テキストと直後に再生される曲 */
@@ -28,8 +28,6 @@ data class TTSOverlay(
 )
 
 enum class CoverMotif { Circle, Stripe, Square, Dot, Wave }
-
-enum class LengthPref { Short, Long }
 
 enum class RepeatMode { Off, Context, Track }
 
@@ -41,12 +39,6 @@ data class PlaybackState(
     val repeat: RepeatMode = RepeatMode.Off,
 )
 
-data class DjIntroState(
-    val shortText: String,
-    val longText: String,
-    val shortDurationSec: Int = 15,
-    val longDurationSec: Int = 30,
-)
 
 sealed interface ScreenState {
     /** isReAuth=false: 初回連携、isReAuth=true: トークン期限切れによる再連携 */
@@ -57,9 +49,7 @@ sealed interface ScreenState {
         val previous: List<TrackUiModel>,
         val next: List<TrackUiModel>,
         val playlistName: String,
-        val djIntro: DjIntroState?,
-        val djPreview: DjPreviewState? = null,
-        val lengthPref: LengthPref,
+        val djFocus: DjFocusState?,
         val playback: PlaybackState,
         val djEnabled: Boolean = true,
     ) : ScreenState
@@ -70,5 +60,6 @@ sealed interface ScreenState {
         val next: List<TrackUiModel>,
         val playlistName: String,
         val playback: PlaybackState,
+        val djFocus: DjFocusState? = null,
     ) : ScreenState
 }

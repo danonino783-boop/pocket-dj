@@ -196,21 +196,21 @@ private fun ConnectedScreen(
             MainHeader(onOpenSpotify, onOpenSettings)
             NowPlayingSection(state.current, state.playback, onSeekTo)
             if (state.djEnabled) {
-                if (state.djIntro != null || state.djPreview != null) {
-                    DjIntroCard(
-                        djIntro = state.djIntro,
-                        // 現在再生中の曲の紹介なのでフッターは djPreview 時のみ表示（nextTrack = null）
-                        nextTrack = null,
-                        djPreview = state.djPreview,
-                        onDjToggle = onDjToggle,
-                    )
+                val focus = state.djFocus
+                if (focus?.text != null) {
+                    DjIntroCard(focus = focus, onDjToggle = onDjToggle)
                 } else {
-                    GeneratingDjCard(nextTrack = null)
+                    GeneratingDjCard(track = focus?.track ?: state.current)
                 }
             } else {
                 DjIntroCardOff(onDjToggle = onDjToggle)
             }
-            QueueSection(state.next, onEditPlaylist, onQueueItemClick)
+            QueueSection(
+                current = state.current.copy(hasDjBadge = state.djFocus?.text != null),
+                next = state.next,
+                onEditPlaylist = onEditPlaylist,
+                onQueueItemClick = onQueueItemClick,
+            )
         }
         PlaybackBar(state.playback, onPlayPause, onSkipNext, onSkipPrevious)
         Spacer(Modifier.height(24.dp))
@@ -339,8 +339,17 @@ private fun GeneratingScreen(
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             MainHeader(onOpenSpotify, onOpenSettings)
             NowPlayingSection(state.current, state.playback, onSeekTo)
-            GeneratingDjCard(state.next.firstOrNull())
-            QueueSection(state.next, onEditPlaylist, generatingFirst = true)
+            val focus = state.djFocus
+            if (focus?.text != null) {
+                DjIntroCard(focus = focus, onDjToggle = {})
+            } else {
+                GeneratingDjCard(track = state.current)
+            }
+            QueueSection(
+                current = state.current,
+                next = state.next,
+                onEditPlaylist = onEditPlaylist,
+            )
         }
         PlaybackBar(state.playback, onPlayPause, onSkipNext, onSkipPrevious)
         Spacer(Modifier.height(24.dp))
@@ -541,14 +550,11 @@ private fun NowPlayingSection(
 /** DJ紹介ON状態カード (A): バッジ行 + トグル + 紹介文 + フッター */
 @Composable
 private fun DjIntroCard(
-    djIntro: DjIntroState?,
-    nextTrack: TrackUiModel?,
-    djPreview: DjPreviewState?,
+    focus: DjFocusState,
     onDjToggle: () -> Unit,
 ) {
-    val isPreview = djPreview != null
-    val text = djPreview?.text ?: djIntro?.longText ?: ""
-    val displayTrack = djPreview?.track ?: nextTrack
+    val text = focus.text ?: ""
+    val displayTrack = focus.track
 
     val edgeSweepInf = rememberInfiniteTransition(label = "edgeSweep")
     val sweepAlpha by edgeSweepInf.animateFloat(
@@ -629,7 +635,7 @@ private fun DjIntroCard(
                 color = DjText, fontSize = 14.sp, lineHeight = (14 * 1.7).sp,
                 letterSpacing = 0.1.sp,
             )
-            if (displayTrack != null) CardFooter(displayTrack, generating = false, isPreview = isPreview)
+            CardFooter(displayTrack, generating = false)
         }
 
         // Edge sweep: pdjEdgeSweep 4s opacity 0.55 ↔ 1.0
@@ -709,7 +715,7 @@ private fun DjToggle(on: Boolean, onClick: () -> Unit) {
 // ── Generating DJ Card ────────────────────────────────────────────
 
 @Composable
-private fun GeneratingDjCard(nextTrack: TrackUiModel?) {
+private fun GeneratingDjCard(track: TrackUiModel) {
     val inf = rememberInfiniteTransition(label = "pulse")
     val pulseScale by inf.animateFloat(1f, 1.12f,
         infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), AnimRepeatMode.Reverse), "scale")
@@ -743,12 +749,12 @@ private fun GeneratingDjCard(nextTrack: TrackUiModel?) {
         Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(bottom = 6.dp)) {
             ShimmerLine(0.92f); ShimmerLine(1.0f); ShimmerLine(0.74f)
         }
-        if (nextTrack != null) CardFooter(nextTrack, generating = true)
+        CardFooter(track, generating = true)
     }
 }
 
 @Composable
-private fun CardFooter(track: TrackUiModel, generating: Boolean, isPreview: Boolean = false) {
+private fun CardFooter(track: TrackUiModel, generating: Boolean) {
     Row(
         Modifier
             .fillMaxWidth()
@@ -766,10 +772,10 @@ private fun CardFooter(track: TrackUiModel, generating: Boolean, isPreview: Bool
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            when {
-                generating -> { AnimatedWaveBars(); Text("聴き取り中…", color = DjBrand2, fontSize = 11.sp) }
-                isPreview -> { MiniWaveBars(); Text("曲前に再生", color = DjBrand2, fontSize = 11.sp) }
-                else -> { MiniWaveBars(); Text("曲前に再生", color = DjBrand2, fontSize = 11.sp) }
+            if (generating) {
+                AnimatedWaveBars(); Text("聴き取り中…", color = DjBrand2, fontSize = 11.sp)
+            } else {
+                MiniWaveBars(); Text("曲前に再生", color = DjBrand2, fontSize = 11.sp)
             }
         }
     }
@@ -779,10 +785,10 @@ private fun CardFooter(track: TrackUiModel, generating: Boolean, isPreview: Bool
 
 @Composable
 private fun QueueSection(
+    current: TrackUiModel,
     next: List<TrackUiModel>,
     onEditPlaylist: () -> Unit,
     onQueueItemClick: ((TrackUiModel) -> Unit)? = null,
-    generatingFirst: Boolean = false,
 ) {
     Column(Modifier.padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 12.dp)) {
         QueueHeader(
@@ -799,12 +805,19 @@ private fun QueueSection(
                 }
             }
         )
+        // 現在再生中をキュー先頭に表示（Spotify UI と同様）
+        QueueRow(
+            track = current,
+            highlight = true,
+            hasDjBadge = current.hasDjBadge,
+            onClick = onQueueItemClick?.let { { it(current) } },
+        )
         next.forEachIndexed { index, track ->
             QueueRow(
                 track = track,
-                highlight = index == 0,
+                highlight = false,
                 hasDjBadge = track.hasDjBadge,
-                isGenerating = generatingFirst && index == 0,
+                isGenerating = index < 3 && !track.hasDjBadge,
                 onClick = if (track.hasDjBadge && onQueueItemClick != null) {
                     { onQueueItemClick(track) }
                 } else null,

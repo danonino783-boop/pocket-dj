@@ -40,7 +40,7 @@ class PocketDjViewModel @Inject constructor(
     private var lastApiQueueUris: List<String> = emptyList()
 
     // TTS が Generating 状態中に再生される（onTrackEnded は suspend のため talkFlow より先に完了する）ため、
-    // 読み上げテキストを保持して talkFlow → Connected 遷移時に djIntro へ反映する
+    // 読み上げテキストを保持して talkFlow → Connected 遷移時に djFocus へ反映する
     private var lastSpokenTalkText: String? = null
 
     init {
@@ -104,12 +104,15 @@ class PocketDjViewModel @Inject constructor(
                         }
                         // マッチした場合はその曲までを消費、外れた場合は即クリア
                         val updatedNext = if (matchIndex >= 0) prevNext.drop(matchIndex + 1) else emptyList()
+                        // 前の Connected 状態の djFocus を引き継ぐ（曲変わり直後もシマーにしない）
+                        val prevDjFocus = (_state.value as? ScreenState.Connected)?.djFocus
                         _state.value = ScreenState.Generating(
                             current = track.toUiModel(),
                             previous = listOfNotNull(prev?.copy(hasDjBadge = false)),
                             next = updatedNext,
                             playlistName = "Now Playing",
                             playback = PlaybackState(isPlaying = true),
+                            djFocus = prevDjFocus,
                         )
                         // キュー取得・プレイリスト名取得は DJ紹介生成と並行して実行
                         // Spotify Web API はスキップ直後に更新が遅延するため、
@@ -142,8 +145,9 @@ class PocketDjViewModel @Inject constructor(
                                         playbackController.updateStaleMode(false)
                                     }
                                     // ステールモード中は古い予測リストを再表示しない（空のまま維持）
+                                    val cachedKeys = playbackController.cachedTrackKeysFlow.value
                                     val nextList = if (isStaleModeActive) emptyList()
-                                    else filtered.take(20).map { it.toUiModel() }
+                                    else filtered.take(20).map { it.toUiModel() }.withDjBadges(cachedKeys)
                                     // currentlyPlayingTitle が null でキューも空の場合はネットワーク失敗の可能性があるため
                                     // 既存キューを空で上書きしない
                                     val shouldUpdate = raw.currentlyPlayingTitle != null || nextList.isNotEmpty()
@@ -174,7 +178,7 @@ class PocketDjViewModel @Inject constructor(
                 }
             }
 
-            // DJ紹介生成完了 → Connected 状態へ遷移（djIntro は TTS 再生時に更新）
+            // DJ紹介生成完了 → Connected 状態へ遷移（djFocus.text は TTS 再生時に更新）
             launch {
                 playbackController.talkFlow.collect { _ ->
                     val s = _state.value as? ScreenState.Generating ?: return@collect
@@ -183,8 +187,7 @@ class PocketDjViewModel @Inject constructor(
                         previous = s.previous,
                         next = s.next,
                         playlistName = s.playlistName,
-                        djIntro = lastSpokenTalkText?.let { DjIntroState(shortText = it, longText = it) },
-                        lengthPref = LengthPref.Short,
+                        djFocus = DjFocusState(track = s.current, text = lastSpokenTalkText),
                         playback = s.playback,
                     )
                 }
@@ -273,13 +276,25 @@ class PocketDjViewModel @Inject constructor(
                                 ),
                         )
                     }
-                    // TTS再生開始時: Web API キューの予測テキストではなく実際に読み上げるテキストで DJ カードを更新する
+                    // TTS再生開始時: 実際に読み上げるテキストで DJ カードを更新する
+                    // Generating 状態でも Connected に遷移して A の紹介文を即表示する（フェーズ3対応）
                     if (ttsState != null) {
-                        lastSpokenTalkText = ttsState.text  // Generating中に読み上げたテキストを保持
+                        lastSpokenTalkText = ttsState.text
                         _state.update { s ->
-                            if (s is ScreenState.Connected)
-                                s.copy(djIntro = DjIntroState(shortText = ttsState.text, longText = ttsState.text))
-                            else s
+                            when (s) {
+                                is ScreenState.Connected ->
+                                    s.copy(djFocus = DjFocusState(track = s.current, text = ttsState.text))
+                                is ScreenState.Generating ->
+                                    ScreenState.Connected(
+                                        current = s.current,
+                                        previous = s.previous,
+                                        next = s.next,
+                                        playlistName = s.playlistName,
+                                        djFocus = DjFocusState(track = s.current, text = ttsState.text),
+                                        playback = s.playback,
+                                    )
+                                else -> s
+                            }
                         }
                     }
                 }
@@ -306,10 +321,6 @@ class PocketDjViewModel @Inject constructor(
 
     // ── User actions ──────────────────────────────────────────────
 
-    fun setLengthPref(pref: LengthPref) {
-        _state.update { if (it is ScreenState.Connected) it.copy(lengthPref = pref) else it }
-    }
-
     fun onDjToggle() {
         _state.update { s ->
             if (s is ScreenState.Connected) s.copy(djEnabled = !s.djEnabled) else s
@@ -319,13 +330,10 @@ class PocketDjViewModel @Inject constructor(
     fun onQueueItemClick(track: TrackUiModel) {
         viewModelScope.launch {
             val text = playbackController.peekCachedTalk(track.uri, track.title, track.artist)
-                ?: return@launch
             _state.update { s ->
-                if (s is ScreenState.Connected) {
-                    val preview = if (s.djPreview?.track?.id == track.id) null
-                    else DjPreviewState(track, text)
-                    s.copy(djPreview = preview)
-                } else s
+                if (s is ScreenState.Connected)
+                    s.copy(djFocus = DjFocusState(track = track, text = text))
+                else s
             }
         }
     }
