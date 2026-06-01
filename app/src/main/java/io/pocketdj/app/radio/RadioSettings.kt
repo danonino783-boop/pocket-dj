@@ -10,11 +10,11 @@ const val STATION_ID_MAX_LENGTH = 50
 const val STATION_ID_MAX_ITEMS = 10
 
 val DEFAULT_STATION_ID_TEXTS = listOf(
-    "ここは Pocket DJ、あなただけの音楽ステーションです。",
-    "Pocket DJ をお聴きいただき、ありがとうございます。",
-    "この音楽はあなたのためにお届けしています。Pocket DJ でした。",
-    "Pocket DJ、あなたの毎日に音楽を。",
-    "引き続き Pocket DJ でお楽しみください。",
+    "ここは無限ラジオ、あなただけの音楽ステーションです。",
+    "無限ラジオをお聴きいただき、ありがとうございます。",
+    "この音楽はあなたのためにお届けしています。無限ラジオでした。",
+    "無限ラジオ、あなたの毎日に音楽を。",
+    "引き続き無限ラジオでお楽しみください。",
 )
 
 data class RadioSettings(

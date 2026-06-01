@@ -364,7 +364,7 @@ private fun MainHeader(onOpenSpotify: () -> Unit, onOpenSettings: () -> Unit) {
         PocketDjBadge(size = 28.dp)
         Spacer(Modifier.width(8.dp))
         Text(
-            "Pocket DJ",
+            "無限ラジオ",
             color = DjText,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
@@ -393,7 +393,7 @@ private fun DisconnectedHeader() {
         horizontalArrangement = Arrangement.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Pocket DJ", color = DjTextDim, fontSize = 11.sp, letterSpacing = 0.4.sp)
+            Text("無限ラジオ", color = DjTextDim, fontSize = 11.sp, letterSpacing = 0.4.sp)
             Text("未接続", color = DjTextMute, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
@@ -612,7 +612,7 @@ private fun DjIntroCard(
                 ) { SparkleIcon(16.dp, Color.White) }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "Pocket DJ・曲の紹介",
+                    "無限ラジオ・曲の紹介",
                     color = DjBrand2, fontSize = 12.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
                 )
@@ -735,7 +735,7 @@ private fun GeneratingDjCard(nextTrack: TrackUiModel?) {
                 contentAlignment = Alignment.Center,
             ) { SparkleIcon(14.dp, Color.White) }
             Spacer(Modifier.width(8.dp))
-            Text("Pocket DJ・曲の紹介", color = DjBrand2, fontSize = 12.sp,
+            Text("無限ラジオ・曲の紹介", color = DjBrand2, fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
             Spacer(Modifier.width(6.dp))
             ThinkingDots()

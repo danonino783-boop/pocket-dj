@@ -10,7 +10,7 @@
         android:id="@+id/tvStatus"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Pocket DJ"
+        android:text="無限ラジオ"
         android:textSize="24sp" />
 
     <TextView

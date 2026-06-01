@@ -92,6 +92,7 @@ class RadioSettingsStore(context: Context) {
         val stationIdTexts = stationIdTextsRaw
             ?.split("\n")
             ?.filter { it.isNotBlank() }
+            ?.map { it.replace("Pocket DJ", "無限ラジオ") }
             ?.takeIf { it.isNotEmpty() }
             ?: defaults.stationIdTexts
         return RadioSettings(

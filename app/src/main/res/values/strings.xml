@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Pocket DJ</string>
-    <string name="notification_channel_dj">DJ Playback</string>
-    <string name="notification_dj_running">DJ is active</string>
+    <string name="app_name">無限ラジオ</string>
+    <string name="notification_channel_dj">無限ラジオ再生</string>
+    <string name="notification_dj_running">無限ラジオ再生中</string>
 </resources>

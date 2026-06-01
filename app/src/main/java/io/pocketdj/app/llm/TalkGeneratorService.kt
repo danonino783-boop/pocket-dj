@@ -21,7 +21,7 @@ import java.util.Locale
 private const val TAG = "TalkGeneratorService"
 private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
 private const val COPY_BUFFER_SIZE = 256 * 1024  // 256 KB
-private const val STATION_NAME = "Pocket DJ"
+private const val STATION_NAME = "無限ラジオ"
 
 sealed interface ModelState {
     data object Idle : ModelState
