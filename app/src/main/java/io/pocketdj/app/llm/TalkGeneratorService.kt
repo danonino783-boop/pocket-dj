@@ -510,11 +510,11 @@ ${ctx.material}
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && ctx.artistContext != null) {
                 append("\n\n【アーティスト参考情報】\n${ctx.artistContext}")
                 val nameRule = if (ctx.artistName != null) "アーティスト名「${ctx.artistName}」をトーク内で必ず1回以上明記すること。" else ""
-                append("\nルール（アーティストテーマ）：${nameRule}参考情報の客観的な事実（デビュー年・出身・代表作等）を1〜2点盛り込む。参考情報にない内容は書かない。")
+                append("\nルール（アーティストテーマ）：${nameRule}参考情報の客観的な事実（デビュー年・出身・代表作等）を1〜2点盛り込む。アーティストに関する客観的な事実は参考情報の範囲内のみ使うこと。ただし「自分がいつ聴いた」「その時どう感じた」等のDJ自身の体験・感情はフィクションで構わない。")
             }
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty()) {
                 append("\n\n【最近かかった曲のジャンル・タグ】\n${ctx.recentGenres.joinToString("、")}")
-                append("\nルール（ジャンルテーマ）：上記タグに含まれるジャンルを具体的に取り上げる。ジャンルの特徴や歴史など客観的な情報を盛り込む。")
+                append("\nルール（ジャンルテーマ）：上記タグに含まれるジャンルを具体的に取り上げる。ジャンルの特徴や歴史など客観的な情報を盛り込む。DJ自身がそのジャンルを聴き始めたきっかけ・体験・感情はフィクションで構わない。")
             }
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.PLAYLIST_CURATION) {
                 if (ctx.recentArtists.isNotEmpty()) {
@@ -528,7 +528,7 @@ ${ctx.material}
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY && ctx.artistContext != null) {
                 append("\n\n【アーティスト参考情報】\n${ctx.artistContext}")
                 val nameRule = if (ctx.artistName != null) "アーティスト名「${ctx.artistName}」をトーク内で必ず1回以上明記すること。" else ""
-                append("\nルール（音楽と記憶テーマ）：${nameRule}デビュー年・代表作など参考情報の客観的な事実を1点だけ使い、それを「自分の記憶・当時の感情・時間の流れ」との接点として語る。アーティスト紹介にならず、聴いていた頃の自分の体験や感情を中心に展開する。")
+                append("\nルール（音楽と記憶テーマ）：${nameRule}デビュー年・代表作など参考情報の客観的な事実を1点だけ使い、それを「自分の記憶・当時の感情・時間の流れ」との接点として語る。アーティスト紹介にならず、聴いていた頃の自分の体験や感情を中心に展開する。アーティストに関する客観的な事実は参考情報の範囲内のみ使うこと。DJ自身の体験・記憶・感情はフィクションで構わない。")
             }
         }
 
