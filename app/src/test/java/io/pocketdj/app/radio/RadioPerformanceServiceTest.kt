@@ -381,6 +381,37 @@ class RadioPerformanceServiceTest {
     }
 
     @Test
+    fun `buildAnniversaryText RANDOM3 includes artist name with song title`() {
+        val settings = baseSettings.copy(anniversaryTalkEnabled = true)
+        val service = makeServiceAt(hour = 9, minute = 0, intervalMinutes = 30,
+            lastSlot = computeSlot(9, 0, 30), lastPeriod = TimePeriod.MORNING, year = 2026)
+        val info = io.pocketdj.app.radio.MusicYearInfo(
+            events = emptyList(),
+            singleRanking = listOf(
+                io.pocketdj.app.radio.RankedTrack(1, "SPEED", "Body & Soul"),
+                io.pocketdj.app.radio.RankedTrack(2, "Globe", "Departures"),
+                io.pocketdj.app.radio.RankedTrack(3, "安室奈美恵", "Can You Celebrate?"),
+                io.pocketdj.app.radio.RankedTrack(4, "SMAP", "夜空ノムコウ"),
+                io.pocketdj.app.radio.RankedTrack(5, "モーニング娘。", "LOVEマシーン"),
+            ),
+        )
+        // RANDOM3 パターンが選ばれるまで繰り返す（ヒット曲には〜という文言で判定）
+        val results = (1..50).mapNotNull {
+            service.buildAnniversaryText(settings, releaseYear = 2016, elapsed = 10, musicYearInfo = info)
+        }
+        val random3Results = results.filter { it.contains("ヒット曲には") }
+        if (random3Results.isNotEmpty()) {
+            // RANDOM3 が選ばれた場合、アーティスト名が含まれていること
+            random3Results.forEach { result ->
+                assertTrue(
+                    "RANDOM3テキストにアーティスト名が含まれていない: $result",
+                    listOf("SPEED", "Globe", "安室奈美恵", "SMAP", "モーニング娘。").any { artist -> result.contains(artist) }
+                )
+            }
+        }
+    }
+
+    @Test
     fun `buildAnnouncement does not include anniversary text`() {
         // buildAnnouncement はアニバーサリーを含まない
         val settings = baseSettings.copy(anniversaryTalkEnabled = true)

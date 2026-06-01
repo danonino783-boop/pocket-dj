@@ -136,7 +136,7 @@ open class RadioPerformanceService(
                 val songs = available.shuffled().take(3)
                 if (songs.isEmpty()) return ""
                 dayCache.markSongsUsed(year, songs.map { it.title })
-                "この年のヒット曲には${songs.joinToString("や") { "「${it.title}」" }}などがありました。"
+                "この年のヒット曲には${songs.joinToString("や") { "${it.artist}「${it.title}」" }}などがありました。"
             }
         }
     }
