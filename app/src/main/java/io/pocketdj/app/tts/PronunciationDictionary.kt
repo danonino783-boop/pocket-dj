@@ -250,6 +250,87 @@ object PronunciationDictionary {
         // ── Jazz / Fusion ─────────────────────────────────────────────────────
         "DIMENSION"                     to "ディメンション",
         "SOIL&\"PIMP\"SESSIONS"         to "ソイルアンドピンプセッションズ",
+
+        // ── Song Titles ───────────────────────────────────────────────────────
+        "R.Y.U.S.E.I."                  to "リュウセイ",
+        "C.O.S.M.O.S."                  to "コスモス",
+        "O.R.I.O.N."                    to "オリオン",
+        "W/X/Y"                         to "ダブルエックスワイ",
+        "LA・LA・LA LOVE SONG"           to "ラ・ラ・ラ ラブソング",
+        "A・RA・SHI"                     to "アラシ",
+        "DA.YO.NE"                      to "ダヨネ",
+        "CHE.R.RY"                      to "チェリー",
+        "#好きなんだ"                    to "好きなんだ",
+        "∞SAKAおばちゃんROCK"            to "ムゲンダイサカオバチャンロック",
+
+        // ── Anime / Works ─────────────────────────────────────────────────────
+        "機動戦士Gundam"                 to "きどうせんしガンダム",
+        "GQuuuuuuX"                     to "ジークアクス",
+
+        // ── Rock / Pop (music_year_data 補完) ─────────────────────────────────
+        "B'z"                           to "ビーズ",
+        "GLAY"                          to "グレイ",
+        "ZARD"                          to "ザード",
+        "WANDS"                         to "ワンズ",
+        "T-BOLAN"                       to "ティーボラン",
+        "T‐BOLAN"                       to "ティーボラン",
+        "FIELD OF VIEW"                 to "フィールドオブビュー",
+        "T.M.Revolution"                to "ティーエムレボリューション",
+        "T.M.REVOLUTION"                to "ティーエムレボリューション",
+        "SHAZNA"                        to "シャズナ",
+        "Hysteric Blue"                 to "ヒステリックブルー",
+        "I WiSH"                        to "アイウィッシュ",
+        "day after tomorrow"            to "デイアフタートゥモロー",
+        "Suchmos"                       to "サチモス",
+        "WANIMA"                        to "ワニマ",
+        "DISH//"                        to "ディッシュ",
+        "Awesome City Club"             to "オーサムシティクラブ",
+        "Linked Horizon"                to "リンクトホライゾン",
+        "Foorin"                        to "フーリン",
+        "Mrs. GREEN APPLE"              to "ミセスグリーンアップル",
+        "Mrs.GREEN APPLE"               to "ミセスグリーンアップル",
+        "X JAPAN"                       to "エックスジャパン",
+        "Every Little Thing"            to "エブリリトルシング",
+        "175R"                          to "イナゴライダー",
+        "MONGOL800"                     to "モンゴルハッピャク",
+        "ORANGE RANGE"                  to "オレンジレンジ",
+        "MAN WITH A MISSION"            to "マンウィズアミッション",
+        "nobodyknows+"                  to "ノーバディノウズ",
+        "BENNIE K"                      to "ベニーケイ",
+        "Bank Band"                     to "バンクバンド",
+        "Kiroro"                        to "キロロ",
+        "Le Couple"                     to "ルクープル",
+        "YEN TOWN BAND"                 to "イェンタウンバンド",
+        "Saucy Dog"                     to "サウシードッグ",
+        "CHAGE&ASKA"                    to "チャゲアンドアスカ",
+        "CHAGE & ASKA"                  to "チャゲアンドアスカ",
+        "EXILE TRIBE"                   to "エグザイルトライブ",
+        "μ's"                           to "ミューズ",
+
+        // ── Solo (music_year_data 補完) ────────────────────────────────────────
+        "YUI"                           to "ユイ",
+        "aiko"                          to "アイコ",
+        "LiSA"                          to "リサ",
+        "milet"                         to "ミレイ",
+        "Vaundy"                        to "バウンディ",
+        "Omoinotake"                    to "オモイノタケ",
+        "tuki."                         to "ツキ",
+        "Crystal Kay"                   to "クリスタルケイ",
+        "MINMI"                         to "ミンミ",
+
+        // ── Groups / New Gen (music_year_data 補完) ───────────────────────────
+        "SixTONES"                      to "ストーンズ",
+        "NiziU"                         to "ニジュー",
+        "Number_i"                      to "ナンバーアイ",
+
+        // ── K-Pop / International ─────────────────────────────────────────────
+        "BTS"                           to "ビーティーエス",
+        "KARA"                          to "カラ",
+        "SUPER JUNIOR"                  to "スーパージュニア",
+        "EXO"                           to "エクソ",
+        "2PM"                           to "トゥーピーエム",
+        "SEVENTEEN"                     to "セブンティーン",
+        "ILLIT"                         to "イリット",
     )
 
     /**
