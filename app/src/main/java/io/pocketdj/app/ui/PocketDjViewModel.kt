@@ -32,6 +32,9 @@ class PocketDjViewModel @Inject constructor(
     private val _ttsOverlay = MutableStateFlow<TTSOverlay?>(null)
     val ttsOverlay: StateFlow<TTSOverlay?> = _ttsOverlay.asStateFlow()
 
+    private val _djEnabled = MutableStateFlow(true)
+    val djEnabled: StateFlow<Boolean> = _djEnabled.asStateFlow()
+
     private var isObservingTracks = false
 
     // プレイリスト外判定: 再生曲が next リストに一致しない場合にステールモードへ移行し、
@@ -189,6 +192,7 @@ class PocketDjViewModel @Inject constructor(
                         playlistName = s.playlistName,
                         djFocus = DjFocusState(track = s.current, text = lastSpokenTalkText),
                         playback = s.playback,
+                        djEnabled = _djEnabled.value,
                     )
                 }
             }
@@ -263,6 +267,12 @@ class PocketDjViewModel @Inject constructor(
             // TTS再生状態 → オーバーレイ表示/非表示 + DJ カードを実際の読み上げ内容で更新
             launch {
                 playbackController.ttsStateFlow.collect { ttsState ->
+                    // DJがオフの場合はTTSを即時停止してオーバーレイを表示しない
+                    if (ttsState != null && !_djEnabled.value) {
+                        playbackController.skipCurrentTts()
+                        _ttsOverlay.value = null
+                        return@collect
+                    }
                     _ttsOverlay.value = ttsState?.let { ts ->
                         // trackFlow (App Remote) 由来の TrackInfo には albumImageUrl がないため、
                         // state.current / state.next から URI が一致するトラックの albumImageUrl を補完する
@@ -317,6 +327,7 @@ class PocketDjViewModel @Inject constructor(
                                         playlistName = s.playlistName,
                                         djFocus = DjFocusState(track = s.current, text = ttsState.text),
                                         playback = s.playback,
+                                        djEnabled = _djEnabled.value,
                                     )
                                 else -> s
                             }
@@ -347,8 +358,11 @@ class PocketDjViewModel @Inject constructor(
     // ── User actions ──────────────────────────────────────────────
 
     fun onDjToggle() {
+        val newEnabled = !_djEnabled.value
+        _djEnabled.value = newEnabled
+        playbackController.setDjEnabled(newEnabled)
         _state.update { s ->
-            if (s is ScreenState.Connected) s.copy(djEnabled = !s.djEnabled) else s
+            if (s is ScreenState.Connected) s.copy(djEnabled = newEnabled) else s
         }
     }
 

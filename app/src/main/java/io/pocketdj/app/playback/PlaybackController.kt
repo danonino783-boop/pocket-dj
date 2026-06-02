@@ -127,6 +127,10 @@ class PlaybackController(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     @Volatile private var stoppedByNoisy = false
+    @Volatile private var isFirstConnection = false
+    @Volatile private var stoppedByUser = false
+    @Volatile private var latestSeenTrackUri: String? = null
+
     private val noisyReceiver = NoisyAudioReceiver {
         stoppedByNoisy = true
         ttsService.stopSpeaking()
@@ -172,11 +176,29 @@ class PlaybackController(
     private var nextWeatherScript: String? = null
     private var weatherJob: Job? = null
 
+    private var djEnabled = true
+
+    fun setDjEnabled(enabled: Boolean) {
+        djEnabled = enabled
+        if (!enabled) {
+            freeTalkJob?.cancel()
+            newsJob?.cancel()
+            weatherJob?.cancel()
+            skipCurrentTts()
+        }
+    }
+
     /** テスト用: nextNewsScript を直接セットする */
     internal fun setNextNewsScriptForTest(items: List<String>) { nextNewsScript = items }
 
     /** テスト用: nextWeatherScript を直接セットする */
     internal fun setNextWeatherScriptForTest(script: String) { nextWeatherScript = script }
+
+    /** テスト用: isFirstConnection を直接セットする */
+    internal fun setFirstConnectionForTest(value: Boolean) { isFirstConnection = value }
+
+    /** テスト用: latestSeenTrackUri を直接セットする */
+    internal fun setLatestSeenTrackUriForTest(uri: String?) { latestSeenTrackUri = uri }
 
     /** 周年対象かどうかを判定し、該当すれば MusicYearInfo を返す。それ以外は null。 */
     private fun anniversaryInfoFor(releaseYear: Int?): io.pocketdj.app.radio.MusicYearInfo? {
@@ -225,6 +247,7 @@ class PlaybackController(
                     Log.d(TAG, "Spotify接続開始")
                     spotifyService.connect()
                     Log.d(TAG, "Spotify接続完了")
+                    isFirstConnection = true
                     coroutineScope {
                         val trackingScope = this
                         // 切断を検知したらスコープをキャンセルして再接続ループへ
@@ -232,6 +255,12 @@ class PlaybackController(
                             spotifyService.connectionLostFlow.first()
                             Log.w(TAG, "Spotify App Remote 切断を検知: 再接続します")
                             trackingScope.cancel()
+                        }
+                        // trackFlow を並行購読して最新 URI を追跡（スキップ済み検知用）
+                        launch {
+                            spotifyService.trackFlow.collect { track ->
+                                latestSeenTrackUri = track.uri
+                            }
                         }
                         spotifyService.trackFlow.collect { currentTrack ->
                             Log.d(TAG, "トラック変更: ${currentTrack.title}")
@@ -407,24 +436,26 @@ class PlaybackController(
 
             }
 
-            // ニュース事前生成
-            if (newsScheduler.shouldInsert(radioSettingsStore.settings) != null && nextNewsScript == null) {
-                newsJob?.cancel()
-                newsJob = launch { generateNextNews() }
-            }
+            if (djEnabled) {
+                // ニュース事前生成
+                if (newsScheduler.shouldInsert(radioSettingsStore.settings) != null && nextNewsScript == null) {
+                    newsJob?.cancel()
+                    newsJob = launch { generateNextNews() }
+                }
 
-            // 天気予報事前生成
-            if (weatherScheduler.shouldInsert(radioSettingsStore.settings) != null && nextWeatherScript == null) {
-                weatherJob?.cancel()
-                weatherJob = launch { generateNextWeatherScript() }
-            }
+                // 天気予報事前生成
+                if (weatherScheduler.shouldInsert(radioSettingsStore.settings) != null && nextWeatherScript == null) {
+                    weatherJob?.cancel()
+                    weatherJob = launch { generateNextWeatherScript() }
+                }
 
-            // フリートーク背景生成（インターバルが来てから生成することで時間帯コンテンツのずれを防ぐ）
-            val ftSettings = radioSettingsStore.settings
-            if (ftSettings.radioFeaturesEnabled && ftSettings.freeTalkEnabled && talkGeneratorService.isReady
-                && nextFreeTalk == null && freeTalkScheduler.shouldInsert(ftSettings)) {
-                freeTalkJob?.cancel()
-                freeTalkJob = launch { generateNextFreeTalk() }
+                // フリートーク背景生成（インターバルが来てから生成することで時間帯コンテンツのずれを防ぐ）
+                val ftSettings = radioSettingsStore.settings
+                if (ftSettings.radioFeaturesEnabled && ftSettings.freeTalkEnabled && talkGeneratorService.isReady
+                    && nextFreeTalk == null && freeTalkScheduler.shouldInsert(ftSettings)) {
+                    freeTalkJob?.cancel()
+                    freeTalkJob = launch { generateNextFreeTalk() }
+                }
             }
 
             // キュー・最近再生アーティストの Wikipedia をバックグラウンドでキャッシュ
@@ -656,11 +687,25 @@ class PlaybackController(
             return
         }
 
+        if (isFirstConnection) {
+            isFirstConnection = false
+            Log.d(TAG, "初回接続: TTS スキップ (${startingTrack.title})")
+            return
+        }
+
+        val latest = latestSeenTrackUri
+        if (latest != null && startingTrack.uri.isNotBlank() && startingTrack.uri != latest) {
+            Log.d(TAG, "スキップ済み: TTS スキップ (${startingTrack.title})")
+            return
+        }
+
         val ftSettings = radioSettingsStore.settings
         val ft = nextFreeTalk
         var paused = false
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         val period = ftSettings.periodOf(hour)
+
+        if (!djEnabled) return
 
         // ニュース挿入チェック（フリートークより優先）
         val newsSlot = newsScheduler.shouldInsert(ftSettings)
@@ -672,6 +717,13 @@ class PlaybackController(
             spotifyService.pause()
             delay(PAUSE_SETTLE_MS)
             freeTalkBgmPlayer.fadeIn(period)
+            stoppedByUser = false
+            val newsUserJob = scope.launch {
+                spotifyService.playerStateFlow.filter { it.isPlaying }.first()
+                Log.d(TAG, "ユーザーが再生再開 (ニュース中): TTS中断")
+                stoppedByUser = true
+                ttsService.stopSpeaking()
+            }
             _ttsStateFlow.value = TtsPlaybackState(text = newsItems.joinToString("\n"), nextTrack = null)
             try {
                 ttsService.speak(newsSlot.intro, timeoutMs = 15_000L)
@@ -680,10 +732,12 @@ class PlaybackController(
                 }
                 ttsService.speak(NEWS_OUTRO, timeoutMs = 15_000L)
             } finally {
+                newsUserJob.cancel()
                 _ttsStateFlow.value = null
                 freeTalkBgmPlayer.fadeOut()
             }
             paused = true
+            if (stoppedByUser) return
         }
 
         // 天気予報挿入チェック（ニュース済みの曲間は次回に持ち越す）
@@ -697,14 +751,23 @@ class PlaybackController(
                 spotifyService.pause()
                 delay(PAUSE_SETTLE_MS)
                 freeTalkBgmPlayer.fadeIn(period)
+                stoppedByUser = false
+                val weatherUserJob = scope.launch {
+                    spotifyService.playerStateFlow.filter { it.isPlaying }.first()
+                    Log.d(TAG, "ユーザーが再生再開 (天気予報中): TTS中断")
+                    stoppedByUser = true
+                    ttsService.stopSpeaking()
+                }
                 _ttsStateFlow.value = TtsPlaybackState(text = weatherScript, nextTrack = null)
                 try {
                     ttsService.speak(weatherScript, timeoutMs = 30_000L)
                 } finally {
+                    weatherUserJob.cancel()
                     _ttsStateFlow.value = null
                     freeTalkBgmPlayer.fadeOut()
                 }
                 paused = true
+                if (stoppedByUser) return
             }
         }
 
@@ -715,6 +778,13 @@ class PlaybackController(
             spotifyService.pause()
             delay(PAUSE_SETTLE_MS)
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
+            stoppedByUser = false
+            val ftUserJob = scope.launch {
+                spotifyService.playerStateFlow.filter { it.isPlaying }.first()
+                Log.d(TAG, "ユーザーが再生再開 (フリートーク中): TTS中断")
+                stoppedByUser = true
+                ttsService.stopSpeaking()
+            }
             val opening = FREE_TALK_OPENINGS.random()
             val fullFreeTalkText = "$opening\n${ft.text}\n$FREE_TALK_CLOSING"
             _ttsStateFlow.value = TtsPlaybackState(text = fullFreeTalkText, nextTrack = null)
@@ -728,6 +798,7 @@ class PlaybackController(
                     }
                 }
             } finally {
+                ftUserJob.cancel()
                 _ttsStateFlow.value = null
             }
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
@@ -736,6 +807,7 @@ class PlaybackController(
             if (ft.mentionedDate) freeTalkScheduler.recordDateMention()
             // resume() は呼ばない: 続く曲紹介TTS処理が一時停止状態のまま引き継ぐ
             paused = true
+            if (stoppedByUser) return
         }
         var talk = talkCache.get(startingTrack)
             ?: persistentTalkCache.get(keyOf(startingTrack))?.also {
@@ -809,15 +881,23 @@ class PlaybackController(
         if (djTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
         _ttsStateFlow.value = TtsPlaybackState(text = fullText, nextTrack = startingTrack)
         stoppedByNoisy = false
+        stoppedByUser = false
+        val userResumedJob = scope.launch {
+            spotifyService.playerStateFlow.filter { it.isPlaying }.first()
+            Log.d(TAG, "ユーザーが再生再開 (曲紹介中): TTS中断")
+            stoppedByUser = true
+            ttsService.stopSpeaking()
+        }
         try {
             spotifyService.seekTo(0)
             Log.d(TAG, "TTS再生: $fullText")
             ttsService.speak(fullText)
             Log.d(TAG, "TTS完了")
         } finally {
+            userResumedJob.cancel()
             _ttsStateFlow.value = null
             if (djTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
-            if (!stoppedByNoisy) spotifyService.resume()
+            if (!stoppedByNoisy && !stoppedByUser) spotifyService.resume()
         }
     }
 

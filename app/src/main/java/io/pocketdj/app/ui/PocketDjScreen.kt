@@ -114,6 +114,7 @@ fun PocketDjScreen(
     var showSettings by remember { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ttsOverlay by viewModel.ttsOverlay.collectAsStateWithLifecycle()
+    val djEnabled by viewModel.djEnabled.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
         if (showSettings) {
@@ -138,12 +139,14 @@ fun PocketDjScreen(
                 )
                 is ScreenState.Generating -> GeneratingScreen(
                     state = s,
+                    djEnabled = djEnabled,
                     onOpenSpotify = onOpenSpotify,
                     onEditPlaylist = onEditPlaylist,
                     onPlayPause = viewModel::onPlayPause,
                     onSkipNext = viewModel::onSkipNext,
                     onSkipPrevious = viewModel::onSkipPrevious,
                     onSeekTo = viewModel::onSeekTo,
+                    onDjToggle = viewModel::onDjToggle,
                     onOpenSettings = { showSettings = true },
                 )
             }
@@ -327,23 +330,29 @@ private fun DisconnectedScreen(
 @Composable
 private fun GeneratingScreen(
     state: ScreenState.Generating,
+    djEnabled: Boolean,
     onOpenSpotify: () -> Unit,
     onEditPlaylist: () -> Unit,
     onPlayPause: () -> Unit,
     onSkipNext: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSeekTo: (Long) -> Unit,
+    onDjToggle: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().glowBackground()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             MainHeader(onOpenSpotify, onOpenSettings)
             NowPlayingSection(state.current, state.playback, onSeekTo)
-            val focus = state.djFocus
-            if (focus?.text != null) {
-                DjIntroCard(focus = focus, onDjToggle = {})
+            if (djEnabled) {
+                val focus = state.djFocus
+                if (focus?.text != null) {
+                    DjIntroCard(focus = focus, onDjToggle = onDjToggle)
+                } else {
+                    GeneratingDjCard(track = state.current, onDjToggle = onDjToggle)
+                }
             } else {
-                GeneratingDjCard(track = state.current)
+                DjIntroCardOff(onDjToggle = onDjToggle)
             }
             QueueSection(
                 current = state.current,
@@ -715,7 +724,7 @@ private fun DjToggle(on: Boolean, onClick: () -> Unit) {
 // ── Generating DJ Card ────────────────────────────────────────────
 
 @Composable
-private fun GeneratingDjCard(track: TrackUiModel) {
+private fun GeneratingDjCard(track: TrackUiModel, onDjToggle: () -> Unit = {}) {
     val inf = rememberInfiniteTransition(label = "pulse")
     val pulseScale by inf.animateFloat(1f, 1.12f,
         infiniteRepeatable(tween(1600, easing = FastOutSlowInEasing), AnimRepeatMode.Reverse), "scale")
@@ -745,6 +754,8 @@ private fun GeneratingDjCard(track: TrackUiModel) {
                 fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
             Spacer(Modifier.width(6.dp))
             ThinkingDots()
+            Spacer(Modifier.weight(1f))
+            DjToggle(on = true, onClick = onDjToggle)
         }
         Column(verticalArrangement = Arrangement.spacedBy(9.dp), modifier = Modifier.padding(bottom = 6.dp)) {
             ShimmerLine(0.92f); ShimmerLine(1.0f); ShimmerLine(0.74f)

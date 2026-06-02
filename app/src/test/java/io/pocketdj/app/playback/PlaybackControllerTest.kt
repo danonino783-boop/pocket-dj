@@ -26,8 +26,10 @@ import io.pocketdj.app.radio.WeatherRepository
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
+import io.pocketdj.app.spotify.SpotifyPlayerState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -107,6 +109,7 @@ class PlaybackControllerTest {
         every { radioSettingsStore.settingsFlow } returns MutableStateFlow(RadioSettings())
         every { talkGeneratorService.isReadyFlow } returns MutableStateFlow(true)
         every { spotifyService.isPlaying } returns true
+        every { spotifyService.playerStateFlow } returns MutableSharedFlow()
         every { talkGeneratorService.isReady } returns true
         coEvery { musicMetaClient.fetch(any(), any(), any()) } returns null
         coEvery { wikipediaClient.fetchTrackContext(any(), any(), any(), any()) } returns null
@@ -556,6 +559,63 @@ class PlaybackControllerTest {
 
         coVerify(exactly = 0) { freeTalkBgmPlayer.fadeIn(any()) }
         coVerify(exactly = 0) { freeTalkBgmPlayer.fadeOut() }
+    }
+
+    // ── 初回接続・スキップ済み・ユーザー再開 ─────────────────────────────────────
+
+    @Test
+    fun `初回接続フラグがtrueのときonTrackEndedはTTSをスキップする`() = runTest {
+        val expectedTalk = "次はNext Artistの「Next Track」です。"
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(nextTrack, any(), any()) } returns expectedTalk
+
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+
+        controller.setFirstConnectionForTest(true)
+        controller.onTrackEnded(nextTrack)
+
+        coVerify(exactly = 0) { spotifyService.pause() }
+        coVerify(exactly = 0) { ttsService.speak(any()) }
+    }
+
+    @Test
+    fun `スキップ済み曲のonTrackEndedはTTSをスキップする`() = runTest {
+        val skippedTrack = TrackInfo("Skipped", "Artist", "Album", uri = "spotify:track:skipped")
+        val latestTrack = TrackInfo("Latest", "Artist", "Album", uri = "spotify:track:latest")
+        coEvery { talkGeneratorService.generateTalk(skippedTrack, any(), any()) } returns "スキップ曲トーク"
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+
+        controller.setLatestSeenTrackUriForTest(latestTrack.uri)
+        controller.onTrackEnded(skippedTrack)
+
+        coVerify(exactly = 0) { spotifyService.pause() }
+        coVerify(exactly = 0) { ttsService.speak(any()) }
+    }
+
+    @Test
+    fun `TTS中にユーザーがSpotifyを再開したらresumeを呼ばない`() = runTest {
+        val playerStateFlow = MutableSharedFlow<SpotifyPlayerState>(replay = 1)
+        every { spotifyService.playerStateFlow } returns playerStateFlow
+
+        val expectedTalk = "次はNext Artistの「Next Track」です。"
+        coEvery { spotifyService.getQueue() } returns listOf(nextTrack)
+        coEvery { talkGeneratorService.generateTalk(nextTrack, any(), any()) } returns expectedTalk
+
+        // TTS再生中にユーザーがSpotifyを再開 → speak() が false を返す（stopSpeaking経由）
+        coEvery { ttsService.speak(any()) } coAnswers {
+            playerStateFlow.emit(SpotifyPlayerState(isPlaying = true, positionMs = 0, durationMs = 0, isShuffling = false, repeatMode = 0))
+            advanceUntilIdle()
+            false
+        }
+
+        controller.onTrackStarted(currentTrack)
+        advanceUntilIdle()
+        controller.onTrackEnded(nextTrack)
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { spotifyService.resume() }
     }
 
     @Test
