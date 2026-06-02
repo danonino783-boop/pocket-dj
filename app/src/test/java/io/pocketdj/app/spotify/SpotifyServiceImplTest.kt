@@ -18,6 +18,8 @@ import io.mockk.slot
 import io.mockk.unmockkAll
 import io.pocketdj.app.spotify.web.SpotifyWebApiClient
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -37,7 +39,6 @@ class SpotifyServiceImplTest {
     fun setUp() {
         mockkStatic(SpotifyAppRemote::class)
         every { appRemote.playerApi } returns playerApi
-        service = SpotifyServiceImpl(context, webApiClient)
     }
 
     @After
@@ -47,11 +48,13 @@ class SpotifyServiceImplTest {
 
     @Test
     fun `接続前は getCurrentTrack が null を返す`() = runTest {
+        service = SpotifyServiceImpl(context, webApiClient)
         assertNull(service.getCurrentTrack())
     }
 
     @Test
     fun `getNextTrack は WebApiClient のキュー先頭を返す`() = runTest {
+        service = SpotifyServiceImpl(context, webApiClient)
         val nextTrack = TrackInfo(title = "Next", artist = "A", album = "B")
         coEvery { webApiClient.getQueue() } returns listOf(nextTrack)
 
@@ -60,6 +63,7 @@ class SpotifyServiceImplTest {
 
     @Test
     fun `接続成功時に trackFlow が PlayerState の初回トラックを emit する`() = runTest {
+        service = SpotifyServiceImpl(context, webApiClient)
         val (_, triggerEvent) = setupConnect()
 
         val playerState = buildPlayerState("spotify:track:abc", "Test Track", "Test Artist", "Test Album")
@@ -73,6 +77,7 @@ class SpotifyServiceImplTest {
 
     @Test
     fun `同じ URI の PlayerState は trackFlow に重複 emit しない`() = runTest {
+        service = SpotifyServiceImpl(context, webApiClient)
         val (_, triggerEvent) = setupConnect()
 
         val state = buildPlayerState("spotify:track:abc", "Track A", "Artist A", "Album A")
@@ -85,17 +90,23 @@ class SpotifyServiceImplTest {
 
     @Test
     fun `異なる URI の PlayerState は trackFlow に emit される`() = runTest {
+        service = SpotifyServiceImpl(context, webApiClient)
         val (_, triggerEvent) = setupConnect()
 
+        val collected = mutableListOf<String>()
+        val job = launch { service.trackFlow.collect { collected.add(it.title) } }
+        advanceUntilIdle()  // コレクターを起動
         triggerEvent(buildPlayerState("spotify:track:aaa", "Track A", "Artist A", "Album A"))
         triggerEvent(buildPlayerState("spotify:track:bbb", "Track B", "Artist B", "Album B"))
+        advanceUntilIdle()
+        job.cancel()
 
-        val emitted = service.trackFlow.first()
-        assertEquals("Track B", emitted.title)
+        assertEquals("Track B", collected.last())
     }
 
     @Test
     fun `disconnect 後は getCurrentTrack が null を返す`() = runTest {
+        service = SpotifyServiceImpl(context, webApiClient)
         val (_, triggerEvent) = setupConnect()
         every { SpotifyAppRemote.disconnect(any()) } returns Unit
 

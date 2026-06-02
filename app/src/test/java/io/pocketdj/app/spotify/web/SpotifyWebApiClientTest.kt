@@ -7,6 +7,7 @@ import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -41,6 +42,7 @@ class SpotifyWebApiClientTest {
             httpClient = httpClient,
             tokenProvider = fakeTokenProvider,
             queueUrl = mockWebServer.url("/v1/me/player/queue").toString(),
+            playerUrl = mockWebServer.url("/v1/me/player").toString(),
         )
     }
 
@@ -132,6 +134,54 @@ class SpotifyWebApiClientTest {
 
         assertTrue(result.queue.isEmpty())
         assertEquals(2, mockWebServer.requestCount)
+    }
+
+    // isActiveDevice テスト
+
+    @Test
+    fun `isActiveDevice - type=Smartphone のとき true を返す`() = runBlocking {
+        fakeTokenProvider.accessToken = "test_token"
+        val playerJson = """{"device":{"id":"abc","type":"Smartphone","is_active":true},"is_playing":true}"""
+        mockWebServer.enqueue(MockResponse().setBody(playerJson).setResponseCode(200))
+
+        assertTrue(client.isActiveDevice())
+    }
+
+    @Test
+    fun `isActiveDevice - type=CastAudio（別デバイス）のとき false を返す`() = runBlocking {
+        fakeTokenProvider.accessToken = "test_token"
+        val playerJson = """{"device":{"id":"abc","type":"CastAudio","is_active":true},"is_playing":true}"""
+        mockWebServer.enqueue(MockResponse().setBody(playerJson).setResponseCode(200))
+
+        assertFalse(client.isActiveDevice())
+    }
+
+    @Test
+    fun `isActiveDevice - 204レスポンス（再生なし）のとき false を返す`() = runBlocking {
+        fakeTokenProvider.accessToken = "test_token"
+        mockWebServer.enqueue(MockResponse().setResponseCode(204))
+
+        assertFalse(client.isActiveDevice())
+    }
+
+    @Test
+    fun `isActiveDevice - 401後にリフレッシュしてリトライする`() = runBlocking {
+        fakeTokenProvider.accessToken = "test_token"
+        fakeTokenProvider.refreshResult = true
+        val playerJson = """{"device":{"id":"abc","type":"Smartphone","is_active":true},"is_playing":true}"""
+        mockWebServer.enqueue(MockResponse().setResponseCode(401))
+        mockWebServer.enqueue(MockResponse().setBody(playerJson).setResponseCode(200))
+
+        assertTrue(client.isActiveDevice())
+        assertEquals(1, fakeTokenProvider.refreshCallCount)
+    }
+
+    @Test
+    fun `isActiveDevice - API例外のとき true を返す（フェイルオープン）`() = runBlocking {
+        fakeTokenProvider.accessToken = "test_token"
+        mockWebServer.enqueue(MockResponse().setResponseCode(500))
+
+        assertTrue(client.isActiveDevice())
     }
 }
 

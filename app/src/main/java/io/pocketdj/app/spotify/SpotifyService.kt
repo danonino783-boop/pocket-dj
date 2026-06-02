@@ -56,6 +56,8 @@ interface SpotifyService {
     suspend fun getQueue(): List<TrackInfo>
     suspend fun getQueueData(): QueueData
     suspend fun getCurrentPlaylistName(): String?
+    /** このデバイスで Spotify が再生中なら true。API 失敗時は true（フェイルオープン）。 */
+    suspend fun isActiveDevice(): Boolean
 }
 
 class SpotifyServiceStub : SpotifyService {
@@ -78,4 +80,5 @@ class SpotifyServiceStub : SpotifyService {
     override suspend fun getQueue(): List<TrackInfo> = emptyList()
     override suspend fun getQueueData(): QueueData = QueueData(null, null, emptyList())
     override suspend fun getCurrentPlaylistName(): String? = null
+    override suspend fun isActiveDevice(): Boolean = true
 }

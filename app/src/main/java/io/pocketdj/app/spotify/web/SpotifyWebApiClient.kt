@@ -13,20 +13,67 @@ import org.json.JSONObject
 
 private const val TAG = "SpotifyWebApiClient"
 private const val DEFAULT_QUEUE_URL = "https://api.spotify.com/v1/me/player/queue"
-private const val PLAYER_URL = "https://api.spotify.com/v1/me/player"
+private const val DEFAULT_PLAYER_URL = "https://api.spotify.com/v1/me/player"
 
 class SpotifyWebApiClient(
     private val httpClient: OkHttpClient,
     private val tokenProvider: TokenProvider,
     private val queueUrl: String = DEFAULT_QUEUE_URL,
+    private val playerUrl: String = DEFAULT_PLAYER_URL,
 ) {
+
+    /**
+     * このデバイスで Spotify が再生中かどうかを返す。
+     * API 失敗時は true（フェイルオープン: 誤抑制より誤通過を選ぶ）。
+     */
+    suspend fun isActiveDevice(): Boolean = withContext(Dispatchers.IO) {
+        val token = tokenProvider.getValidAccessToken() ?: return@withContext true
+        fetchIsActiveDevice(token) ?: run {
+            val refreshed = tokenProvider.refreshAccessToken()
+            if (!refreshed) return@withContext true
+            val newToken = tokenProvider.getValidAccessToken() ?: return@withContext true
+            fetchIsActiveDevice(newToken) ?: true
+        }
+    }
+
+    private fun fetchIsActiveDevice(token: String): Boolean? {
+        return try {
+            val request = Request.Builder()
+                .url(playerUrl)
+                .header("Authorization", "Bearer $token")
+                .build()
+            val response = httpClient.newCall(request).execute()
+            when {
+                response.code == 204 -> false  // 再生なし
+                response.code == 401 -> null   // リトライが必要
+                !response.isSuccessful -> {
+                    Log.w(TAG, "isActiveDevice: HTTP ${response.code}")
+                    true  // フェイルオープン
+                }
+                else -> {
+                    val body = response.body?.string() ?: return true
+                    val root = JSONObject(body)
+                    val deviceObj = root.optJSONObject("device")
+                    val deviceType = deviceObj?.optString("type", "") ?: ""
+                    val deviceName = deviceObj?.optString("name", "?") ?: "?"
+                    // type=Smartphone のときのみこのデバイスで再生中と判定する
+                    val isThisDevice = deviceType.equals("Smartphone", ignoreCase = true)
+                    Log.d(TAG, "isActiveDevice: name=$deviceName type=$deviceType → isThisDevice=$isThisDevice")
+                    isThisDevice
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "isActiveDevice 例外", e)
+            null
+        }
+    }
 
     /** 現在再生中コンテキストのプレイリスト名を取得する。取得不可の場合は null を返す。 */
     suspend fun getCurrentPlaylistName(): String? = withContext(Dispatchers.IO) {
         val token = tokenProvider.getValidAccessToken() ?: return@withContext null
         try {
             val request = Request.Builder()
-                .url(PLAYER_URL)
+                .url(playerUrl)
                 .header("Authorization", "Bearer $token")
                 .build()
             val response = httpClient.newCall(request).execute()

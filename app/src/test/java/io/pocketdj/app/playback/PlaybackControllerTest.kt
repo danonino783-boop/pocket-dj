@@ -109,6 +109,7 @@ class PlaybackControllerTest {
         every { radioSettingsStore.settingsFlow } returns MutableStateFlow(RadioSettings())
         every { talkGeneratorService.isReadyFlow } returns MutableStateFlow(true)
         every { spotifyService.isPlaying } returns true
+        coEvery { spotifyService.isActiveDevice() } returns true
         every { spotifyService.playerStateFlow } returns MutableSharedFlow()
         every { talkGeneratorService.isReady } returns true
         coEvery { musicMetaClient.fetch(any(), any(), any()) } returns null

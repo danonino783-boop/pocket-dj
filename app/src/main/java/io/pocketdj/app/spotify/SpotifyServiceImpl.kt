@@ -184,6 +184,8 @@ class SpotifyServiceImpl @Inject constructor(
 
     override suspend fun getCurrentPlaylistName(): String? = webApiClient.getCurrentPlaylistName()
 
+    override suspend fun isActiveDevice(): Boolean = webApiClient.isActiveDevice()
+
     private suspend fun <T> CallResult<T>.await(): T = suspendCancellableCoroutine { cont ->
         setResultCallback { if (cont.isActive) cont.resume(it) }
         setErrorCallback { if (cont.isActive) cont.resumeWithException(it) }

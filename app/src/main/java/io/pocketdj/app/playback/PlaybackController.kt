@@ -687,6 +687,11 @@ class PlaybackController(
             return
         }
 
+        if (!spotifyService.isActiveDevice()) {
+            Log.d(TAG, "別デバイスで再生中: 紹介スキップ (${startingTrack.title})")
+            return
+        }
+
         if (isFirstConnection) {
             isFirstConnection = false
             Log.d(TAG, "初回接続: TTS スキップ (${startingTrack.title})")
