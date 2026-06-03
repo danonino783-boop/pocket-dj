@@ -87,7 +87,7 @@ import io.pocketdj.app.ui.theme.DjTextMute
 import io.pocketdj.app.ui.theme.SpotifyGreen
 
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
     BackHandler(onBack = onBack)
     val viewModel: SettingsViewModel = hiltViewModel()
     val radioSettings by viewModel.radioSettings.collectAsState()
@@ -233,6 +233,24 @@ fun SettingsScreen(onBack: () -> Unit) {
                     .fillMaxWidth()
                     .padding(horizontal = 6.dp, vertical = 18.dp),
             )
+
+            Spacer(Modifier.height(8.dp))
+
+            // ── このアプリについて ────────────────────────────────────
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onAbout() }
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    "このアプリについて",
+                    color = DjTextDim,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
 
             Spacer(Modifier.height(8.dp))
         }

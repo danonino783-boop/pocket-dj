@@ -112,13 +112,16 @@ fun PocketDjScreen(
     viewModel: PocketDjViewModel = hiltViewModel(),
 ) {
     var showSettings by remember { mutableStateOf(false) }
+    var showAbout by remember { mutableStateOf(false) }
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ttsOverlay by viewModel.ttsOverlay.collectAsStateWithLifecycle()
     val djEnabled by viewModel.djEnabled.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
-        if (showSettings) {
-            SettingsScreen(onBack = { showSettings = false })
+        if (showAbout) {
+            AboutScreen(onBack = { showAbout = false })
+        } else if (showSettings) {
+            SettingsScreen(onBack = { showSettings = false }, onAbout = { showAbout = true })
         } else {
             when (val s = state) {
                 is ScreenState.Disconnected -> DisconnectedScreen(
