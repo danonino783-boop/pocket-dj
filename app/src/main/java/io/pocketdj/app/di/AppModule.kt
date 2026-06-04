@@ -17,6 +17,7 @@ import io.pocketdj.app.radio.MusicYearRepository
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.playback.AudioFocusHelper
 import io.pocketdj.app.playback.PlaybackController
+import io.pocketdj.app.playback.TalkOrchestrator
 import io.pocketdj.app.playback.FreeTalkBgmPlayer
 import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.FreeTalkThemeHistory
@@ -210,33 +211,45 @@ object AppModule {
 
     @Provides
     @Singleton
-    fun providePlaybackController(
-        @ApplicationContext context: Context,
+    fun provideTalkOrchestrator(
         spotifyService: SpotifyService,
         talkGeneratorService: TalkGeneratorService,
-        ttsService: TtsService,
         musicMetaClient: MusicMetaClient,
         wikipediaClient: WikipediaClient,
         persistentTalkCache: PersistentTalkCache,
-        radioPerformanceService: RadioPerformanceService,
         radioSettingsStore: RadioSettingsStore,
         musicYearRepository: MusicYearRepository,
+        wikipediaTrackCache: WikipediaTrackCache,
+        wikipediaArtistCache: WikipediaArtistCache,
+        wikipediaDayCache: WikipediaDayCache,
+    ): TalkOrchestrator = TalkOrchestrator(
+        spotifyService, talkGeneratorService, musicMetaClient, wikipediaClient,
+        persistentTalkCache, radioSettingsStore, musicYearRepository,
+        wikipediaTrackCache, wikipediaArtistCache, wikipediaDayCache,
+    )
+
+    @Provides
+    @Singleton
+    fun providePlaybackController(
+        @ApplicationContext context: Context,
+        spotifyService: SpotifyService,
+        talkOrchestrator: TalkOrchestrator,
+        talkGeneratorService: TalkGeneratorService,
+        ttsService: TtsService,
+        radioPerformanceService: RadioPerformanceService,
+        radioSettingsStore: RadioSettingsStore,
         freeTalkThemeHistory: FreeTalkThemeHistory,
         freeTalkScheduler: FreeTalkScheduler,
         freeTalkBgmPlayer: FreeTalkBgmPlayer,
         weatherRepository: WeatherRepository,
         itunesChartRepository: ItunesChartRepository,
         nhkNewsRepository: NhkNewsRepository,
-        wikipediaArtistCache: WikipediaArtistCache,
         newsScheduler: NewsScheduler,
         weatherScheduler: WeatherScheduler,
-        wikipediaTrackCache: WikipediaTrackCache,
-        wikipediaDayCache: WikipediaDayCache,
     ): PlaybackController = PlaybackController(
-        context, spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient,
-        persistentTalkCache, radioPerformanceService, radioSettingsStore, musicYearRepository,
-        freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository,
-        itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler,
-        wikipediaTrackCache, wikipediaDayCache,
+        context, spotifyService, talkOrchestrator, talkGeneratorService, ttsService,
+        radioPerformanceService, radioSettingsStore, freeTalkThemeHistory, freeTalkScheduler,
+        freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository,
+        newsScheduler, weatherScheduler,
     )
 }
