@@ -7,6 +7,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -87,20 +88,19 @@ private fun DemoRoot() {
                     .padding(horizontal = 12.dp, vertical = 6.dp),
             )
         } else {
-            // 非表示時も復帰できるよう、画面右上に極小の透明ヒットエリアを残す
+            // 非表示中は画面全体を透明なジェスチャー層にする（小さなヒットエリアだと当たらず
+            // 復帰できないため）。タップで次のパターン、長押しでピルを再表示。
+            // indication=null でリップルを出さないのでスクショには一切写らない。
             Box(
                 Modifier
-                    .align(Alignment.TopEnd)
-                    .statusBarsPadding()
-                    .padding(8.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0x22FFFFFF))
+                    .fillMaxSize()
                     .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
                         onClick = { index = (index + 1) % patterns.size },
                         onLongClick = { chromeVisible = true },
                     )
-                    .padding(10.dp),
-            ) {}
+            )
         }
     }
 }
