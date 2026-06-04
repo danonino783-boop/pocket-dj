@@ -390,12 +390,12 @@ open class TalkGeneratorService(private val context: Context) {
                     parseFreeTalkResult(raw, ctx).also {
                         Log.d(TAG, "FreeTalk生成完了: theme=${it.theme}, angle=${it.angle}")
                         Log.d(TAG, "FreeTalk本文: ${it.text}")
-                        if (BuildConfig.DEBUG) saveFreeTalkLog(prompt, it.text, it.theme, it.angle)
+                        // if (BuildConfig.DEBUG) saveFreeTalkLog(prompt, it.text, it.theme, it.angle)
                     }
                 } else {
                     Log.w(TAG, "FreeTalk: LLM出力なし → フォールバック")
                     buildFreeTalkFallback(ctx).also {
-                        if (BuildConfig.DEBUG) saveFreeTalkLog(prompt, "[FALLBACK] ${it.text}", it.theme, it.angle)
+                        // if (BuildConfig.DEBUG) saveFreeTalkLog(prompt, "[FALLBACK] ${it.text}", it.theme, it.angle)
                     }
                 }
             }
@@ -641,28 +641,29 @@ $themeSection$flowGuide$materialSection
         return result
     }
 
-    private fun saveFreeTalkLog(prompt: String, generatedText: String, theme: String? = null, angle: String? = null) {
-        try {
-            val dir = File(context.getExternalFilesDir(null), "freetalk_logs")
-            dir.mkdirs()
-            val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
-            File(dir, "freetalk_$ts.txt").writeText(buildString {
-                appendLine("=== META ===")
-                appendLine("version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) @${BuildConfig.GIT_HASH}")
-                if (theme != null) appendLine("theme: $theme")
-                if (angle != null) appendLine("angle: $angle")
-                appendLine()
-                appendLine("=== PROMPT ===")
-                appendLine(prompt)
-                appendLine()
-                appendLine("=== GENERATED ===")
-                appendLine(generatedText)
-            })
-            Log.d(TAG, "FreeTalkログ保存: ${dir.absolutePath}/freetalk_$ts.txt")
-        } catch (e: Exception) {
-            Log.w(TAG, "FreeTalkログ保存失敗: ${e.message}")
-        }
-    }
+    // フリートークログ出力は一時的に無効化（呼び出し元も合わせてコメントアウト）
+    // private fun saveFreeTalkLog(prompt: String, generatedText: String, theme: String? = null, angle: String? = null) {
+    //     try {
+    //         val dir = File(context.getExternalFilesDir(null), "freetalk_logs")
+    //         dir.mkdirs()
+    //         val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
+    //         File(dir, "freetalk_$ts.txt").writeText(buildString {
+    //             appendLine("=== META ===")
+    //             appendLine("version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) @${BuildConfig.GIT_HASH}")
+    //             if (theme != null) appendLine("theme: $theme")
+    //             if (angle != null) appendLine("angle: $angle")
+    //             appendLine()
+    //             appendLine("=== PROMPT ===")
+    //             appendLine(prompt)
+    //             appendLine()
+    //             appendLine("=== GENERATED ===")
+    //             appendLine(generatedText)
+    //         })
+    //         Log.d(TAG, "FreeTalkログ保存: ${dir.absolutePath}/freetalk_$ts.txt")
+    //     } catch (e: Exception) {
+    //         Log.w(TAG, "FreeTalkログ保存失敗: ${e.message}")
+    //     }
+    // }
 
     private fun buildFreeTalkFallback(ctx: FreeTalkContext): FreeTalkResult {
         val theme = ctx.selectedTheme.name
