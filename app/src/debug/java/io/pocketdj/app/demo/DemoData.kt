@@ -25,7 +25,12 @@ data class DemoPattern(
  *
  * 方針:
  * - アーティスト名・曲名はすべて架空。実在の楽曲・人物とは無関係。
- * - DJ 会話文はすべて創作（事実引用なし）。
+ * - DJ 会話文は「実機が実際に出力する内容」に合わせる（高級 LLM 風の創作にしない）:
+ *   - 曲紹介: 架空アーティストは Wikipedia 記事が無いため、実機では LLM ではなく
+ *     TalkGeneratorService.buildFallbackTalk の定型文（短い 1 文）が選ばれる。それを再現。
+ *   - あいさつ/タイムコール: RadioPerformanceService の greeting + time-call 定型文の連結を再現。
+ *   - フリートーク: 端末から回収した実ログ（小型 Gemma の実出力）のうち、実在アーティスト・
+ *     固有名詞を含まない著作権セーフなテーマ（SOCIAL_OBSERVATION）の生成テキストをそのまま使用。
  * - albumArt / albumImageUrl は一切設定しない → procedural cover art のみが描画され、
  *   実在のアルバムジャケットが映り込む余地が構造的に存在しない（DemoDataTest で保証）。
  *
@@ -83,19 +88,24 @@ object DemoData {
         coverMotif = CoverMotif.Wave,
     )
 
-    // ── 創作 DJ 会話文 ──────────────────────────────────────────────────
+    // ── DJ 会話文（実機の実出力に準拠） ──────────────────────────────────
 
+    // 曲紹介: buildFallbackTalk の basic 定型文 "$op、${artist} の、${title} をお届けします。"
+    // （架空アーティストは Wikipedia 記事が無く LLM 生成にならないため、これが実出力）
     private const val TALK_INTRO =
-        "続いてお届けするのは、ネオン・キャラバンで『真夜中のシグナル』。" +
-            "夜のドライブにそっと寄り添う、少し切なくて、でも前を向きたくなる一曲です。それでは、どうぞ。"
+        "続いては、ネオン・キャラバン の、真夜中のシグナル をお届けします。"
 
+    // あいさつ + タイムコール: RadioSettings.nightGreeting + TIME_CALL_TEMPLATES の連結（joinToString("")）
     private const val TALK_GREETING =
-        "時刻は午後11時をまわりました。今夜もお付き合いいただき、ありがとうございます。" +
-            "夜更かしのお供に、いい音楽を少しずつお届けしていきます。"
+        "夜も深まってきましたね。この後も音楽をお楽しみください。ただいまの時刻は23時ちょうどです。"
 
+    // フリートーク: 回収ログ freetalk_20260604_*（@95bdd24, theme=SOCIAL_OBSERVATION）の
+    // === GENERATED === をそのまま引用。実在アーティスト・固有名詞を含まない小型 LLM の実出力。
     private const val TALK_FREETALK =
-        "ところで、雨の日に聴きたくなる曲って、人それぞれで面白いですよね。" +
-            "わたしは決まって、少しテンポを落とした曲を選んでしまいます。"
+        "写真撮る前に何か食べてしまうことと、撮ってから食べるかで、その体験が全然違うんですよね。" +
+            "先日、友達と旅行に行ったとき、とても綺麗な風景を撮ろうととても集中して立っていたんです。" +
+            "その時、つい持っていたお菓子を口にしてしまったんですよ。" +
+            "撮った後の写真と、そのお菓子を口にした時の感覚が、全然違うのが分かったんです。"
 
     private val nowPlaying = PlaybackState(
         isPlaying = true,
