@@ -7,8 +7,8 @@
 | 言語 | Kotlin |
 | DI | Hilt |
 | 非同期処理 | Kotlin Coroutines |
-| LLM 推論 | MediaPipe LLM Inference API |
-| LLM モデル | Gemma 4 E2B |
+| LLM 推論 | LiteRT-LM (`com.google.ai.edge.litertlm` 0.10.2) |
+| LLM モデル | Google Gemma 4 E2B（`.litertlm`） |
 | TTS | Android TextToSpeech API（MVP） |
 | Spotify 連携 | Spotify Android SDK（App Remote）+ Spotify Web API |
 | HTTP クライアント | OkHttp 4.12.0 |
@@ -74,7 +74,7 @@ MusicBrainz API から楽曲の追加情報を取得する。
 
 ### TalkGeneratorService
 
-MediaPipe LLM Inference API のラッパー。
+LiteRT-LM のラッパー。
 
 - `initialize()` — モデルロード（`Application#onCreate` で呼び出す想定）
 - `generateTalk(nextTrack: TrackInfo, meta: MusicMeta? = null): String` — プロンプト構築 → テキスト生成
@@ -173,7 +173,7 @@ PlaybackController.onTrackEnded()
 ```
 [アプリ起動]
     ↓
-[Gemma 4 E2B モデルロード（バックグラウンド）]
+[Gemma 4 E2B モデルロード（LiteRT-LM・バックグラウンド）]
 [TTS 初期化]
     ↓
 [MainActivity.onResume]
