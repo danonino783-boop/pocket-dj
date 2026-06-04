@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
@@ -316,7 +317,7 @@ private fun DisconnectedScreen(
                 ) {
                     SpotifyGlyphIcon(20.dp)
                     Text(buttonLabel, color = SpotifyFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                    Icon(Icons.Default.OpenInNew, null, tint = SpotifyFg, modifier = Modifier.size(14.dp))
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = SpotifyFg, modifier = Modifier.size(14.dp))
                 }
             }
         }
@@ -449,7 +450,7 @@ private fun SpotifyPill(onClick: () -> Unit) {
     ) {
         SpotifyGlyphIcon(16.dp)
         Text("Spotify", color = DjText, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Icon(Icons.Default.OpenInNew, null, tint = DjTextDim, modifier = Modifier.size(12.dp))
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = DjTextDim, modifier = Modifier.size(12.dp))
     }
 }
 
@@ -815,7 +816,7 @@ private fun QueueSection(
                 ) {
                     SpotifyGlyphIcon(12.dp)
                     Text("Spotifyで編集", color = DjTextDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Icon(Icons.Default.OpenInNew, null, tint = DjTextDim, modifier = Modifier.size(10.dp))
+                    Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = DjTextDim, modifier = Modifier.size(10.dp))
                 }
             }
         )

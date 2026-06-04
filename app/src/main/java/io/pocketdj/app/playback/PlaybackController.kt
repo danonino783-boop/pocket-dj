@@ -5,8 +5,14 @@ import android.content.IntentFilter
 import android.media.AudioManager
 import android.util.Log
 import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.radio.DAILY_LIFE_MORNING_ONLY_SEEDS
+import io.pocketdj.app.radio.DAILY_LIFE_NIGHT_ONLY_SEEDS
+import io.pocketdj.app.radio.DAILY_LIFE_WEEKDAY_SEEDS
 import io.pocketdj.app.radio.FreeTalkScheduler
+import io.pocketdj.app.radio.FreeTalkTheme
 import io.pocketdj.app.radio.FreeTalkThemeHistory
+import io.pocketdj.app.radio.HABIT_WEEKDAY_SEEDS
+import io.pocketdj.app.radio.MUSIC_RADIO_WEEKDAY_SEEDS
 import io.pocketdj.app.radio.NEWS_OUTRO
 import io.pocketdj.app.radio.NewsScheduler
 import io.pocketdj.app.radio.PREFECTURE_REGION
@@ -17,14 +23,17 @@ import io.pocketdj.app.radio.NhkNewsRepository
 import io.pocketdj.app.radio.WeatherRepository
 import io.pocketdj.app.radio.WeatherScheduler
 import io.pocketdj.app.radio.WeatherSlot
+import io.pocketdj.app.radio.getTodaySolarTerm
 import io.pocketdj.app.radio.prefectureByKey
 import io.pocketdj.app.radio.REGION_CITIES
+import io.pocketdj.app.radio.timeOfDayAngles
 import io.pocketdj.app.radio.toChartMaterialText
 import io.pocketdj.app.radio.toMaterialText
 import io.pocketdj.app.radio.toRegionScriptText
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
 import io.pocketdj.app.tts.TtsService
+import java.util.Calendar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,11 +55,19 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-private const val PAUSE_SETTLE_MS = 400L
-
 private const val TAG = "PlaybackController"
 
-private const val WIKI_FETCH_TIMEOUT_MS = 5_000L
+private const val PAUSE_SETTLE_MS = 400L
+private const val SPOTIFY_RETRY_DELAY_MS = 5_000L
+
+/** TTS タイムアウト: 短い読み上げ（挨拶・クロージング等） */
+private const val TTS_SHORT_TIMEOUT_MS = 15_000L
+
+/** TTS タイムアウト: 中程度の読み上げ（ニュース1件・天気予報等） */
+private const val TTS_MEDIUM_TIMEOUT_MS = 30_000L
+
+/** TTS タイムアウト: 長い読み上げ（フリートーク本文等） */
+private const val TTS_LONG_TIMEOUT_MS = 300_000L
 
 /** 曲紹介テキストがこの文字数以上のときBGMを流す */
 const val DJ_TALK_BGM_MIN_CHARS = 100
@@ -222,16 +239,16 @@ class PlaybackController(
                 } catch (e: TimeoutCancellationException) {
                     Log.w(TAG, "Spotify接続タイムアウト: 5秒後にリトライ")
                     spotifyService.disconnect()
-                    delay(5_000)
+                    delay(SPOTIFY_RETRY_DELAY_MS)
                 } catch (e: CancellationException) {
                     if (!isActive) throw e
                     Log.w(TAG, "Spotify切断による再接続: 5秒後にリトライ")
                     spotifyService.disconnect()
-                    delay(5_000)
+                    delay(SPOTIFY_RETRY_DELAY_MS)
                 } catch (e: Exception) {
                     Log.e(TAG, "パイプラインエラー: 5秒後にリトライ", e)
                     spotifyService.disconnect()
-                    delay(5_000)
+                    delay(SPOTIFY_RETRY_DELAY_MS)
                 }
             }
         }
@@ -289,7 +306,7 @@ class PlaybackController(
         val ftSettings = radioSettingsStore.settings
         val ft = nextFreeTalk
         var paused = false
-        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val period = ftSettings.periodOf(hour)
 
         if (!djEnabled) return
@@ -313,11 +330,11 @@ class PlaybackController(
             }
             _ttsStateFlow.value = TtsPlaybackState(text = newsItems.joinToString("\n"), nextTrack = null)
             try {
-                ttsService.speak(newsSlot.intro, timeoutMs = 15_000L)
+                ttsService.speak(newsSlot.intro, timeoutMs = TTS_SHORT_TIMEOUT_MS)
                 newsItems.forEach { item ->
-                    ttsService.speak(item, timeoutMs = 30_000L)
+                    ttsService.speak(item, timeoutMs = TTS_MEDIUM_TIMEOUT_MS)
                 }
-                ttsService.speak(NEWS_OUTRO, timeoutMs = 15_000L)
+                ttsService.speak(NEWS_OUTRO, timeoutMs = TTS_SHORT_TIMEOUT_MS)
             } finally {
                 newsUserJob.cancel()
                 _ttsStateFlow.value = null
@@ -347,7 +364,7 @@ class PlaybackController(
                 }
                 _ttsStateFlow.value = TtsPlaybackState(text = weatherScript, nextTrack = null)
                 try {
-                    ttsService.speak(weatherScript, timeoutMs = 30_000L)
+                    ttsService.speak(weatherScript, timeoutMs = TTS_MEDIUM_TIMEOUT_MS)
                 } finally {
                     weatherUserJob.cancel()
                     _ttsStateFlow.value = null
@@ -376,12 +393,12 @@ class PlaybackController(
             val fullFreeTalkText = "$opening\n${ft.text}\n$FREE_TALK_CLOSING"
             _ttsStateFlow.value = TtsPlaybackState(text = fullFreeTalkText, nextTrack = null)
             try {
-                val openingCompleted = ttsService.speak(opening, timeoutMs = 15_000L)
+                val openingCompleted = ttsService.speak(opening, timeoutMs = TTS_SHORT_TIMEOUT_MS)
                 if (openingCompleted) {
-                    val mainCompleted = ttsService.speak(ft.text, timeoutMs = 300_000L)
+                    val mainCompleted = ttsService.speak(ft.text, timeoutMs = TTS_LONG_TIMEOUT_MS)
                     Log.d(TAG, "フリートークTTS完了")
                     if (mainCompleted) {
-                        ttsService.speak(FREE_TALK_CLOSING, timeoutMs = 15_000L)
+                        ttsService.speak(FREE_TALK_CLOSING, timeoutMs = TTS_SHORT_TIMEOUT_MS)
                     }
                 }
             } finally {
@@ -424,7 +441,7 @@ class PlaybackController(
         )
 
         val elapsed = releaseYear?.let {
-            java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - it
+            Calendar.getInstance().get(Calendar.YEAR) - it
         } ?: 0
         val anniversaryText = if (musicYearInfo != null && releaseYear != null) {
             radioPerformanceService.buildAnniversaryText(
@@ -433,12 +450,12 @@ class PlaybackController(
         } else null
 
         val fullText = if (anniversaryText != null) {
-            val talkWithoutTail = talk?.trimEnd()?.let { t ->
+            val talkWithoutTail = talk.trimEnd().let { t ->
                 listOf("それではお聞きください。", "どうぞお聞きください。", "どうぞ。")
                     .fold(t) { acc, suffix -> if (acc.endsWith(suffix)) acc.dropLast(suffix.length).trimEnd() else acc }
             }
             val tail = talkGeneratorService.randomDjTail()
-            listOf(radioText, talkWithoutTail.takeIf { !it.isNullOrBlank() }, anniversaryText + tail)
+            listOf(radioText, talkWithoutTail.takeIf { it.isNotBlank() }, anniversaryText + tail)
                 .filterNotNull().joinToString("　")
         } else {
             listOf(radioText, talk.takeIf { it.isNotBlank() })
@@ -489,12 +506,12 @@ class PlaybackController(
     // ── フリートーク生成 ───────────────────────────────────────────────────────
 
     private suspend fun generateNextFreeTalk() {
-        val cal = java.util.Calendar.getInstance()
+        val cal = Calendar.getInstance()
         val weekdays = listOf("日", "月", "火", "水", "木", "金", "土")
-        val weekday = weekdays[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1]
-        val month = cal.get(java.util.Calendar.MONTH) + 1
-        val day = cal.get(java.util.Calendar.DAY_OF_MONTH)
-        val hour = cal.get(java.util.Calendar.HOUR_OF_DAY)
+        val weekday = weekdays[cal.get(Calendar.DAY_OF_WEEK) - 1]
+        val month = cal.get(Calendar.MONTH) + 1
+        val day = cal.get(Calendar.DAY_OF_MONTH)
+        val hour = cal.get(Calendar.HOUR_OF_DAY)
         val season = when (month) {
             in 3..5  -> "春"
             in 6..8  -> "夏"
@@ -504,33 +521,33 @@ class PlaybackController(
         val historyThemes = freeTalkThemeHistory.getAvailableThemes()
         val preferredThemes = historyThemes.filter { theme ->
             when (theme) {
-                io.pocketdj.app.radio.FreeTalkTheme.ARTIST -> talkOrchestrator.recentArtists.isNotEmpty()
-                io.pocketdj.app.radio.FreeTalkTheme.GENRE  -> talkOrchestrator.recentTags.isNotEmpty()
+                FreeTalkTheme.ARTIST -> talkOrchestrator.recentArtists.isNotEmpty()
+                FreeTalkTheme.GENRE  -> talkOrchestrator.recentTags.isNotEmpty()
                 else -> true
             }
         }
         val availableThemes = preferredThemes.ifEmpty { historyThemes }
         Log.d(TAG, "FreeTalk historyThemes=${historyThemes.map{it.name}}, availableThemes=${availableThemes.map{it.name}}")
-        val selectedTheme = availableThemes.randomOrNull() ?: io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE
+        val selectedTheme = availableThemes.randomOrNull() ?: FreeTalkTheme.DAILY_LIFE
 
         fun angleFor(theme: io.pocketdj.app.radio.FreeTalkTheme): String? =
-            if (theme == io.pocketdj.app.radio.FreeTalkTheme.TIME_OF_DAY) {
-                io.pocketdj.app.radio.timeOfDayAngles(hour, weekday).randomOrNull()
+            if (theme == FreeTalkTheme.TIME_OF_DAY) {
+                timeOfDayAngles(hour, weekday).randomOrNull()
             } else {
                 val raw = freeTalkThemeHistory.getAvailableAngles(theme)
                 val weekdaySeedsMap = when (theme) {
-                    io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE  -> io.pocketdj.app.radio.DAILY_LIFE_WEEKDAY_SEEDS
-                    io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO -> io.pocketdj.app.radio.MUSIC_RADIO_WEEKDAY_SEEDS
-                    io.pocketdj.app.radio.FreeTalkTheme.HABIT       -> io.pocketdj.app.radio.HABIT_WEEKDAY_SEEDS
+                    FreeTalkTheme.DAILY_LIFE  -> DAILY_LIFE_WEEKDAY_SEEDS
+                    FreeTalkTheme.MUSIC_RADIO -> MUSIC_RADIO_WEEKDAY_SEEDS
+                    FreeTalkTheme.HABIT       -> HABIT_WEEKDAY_SEEDS
                     else -> null
                 }
                 val filtered = if (weekdaySeedsMap != null) {
                     raw.filter { seed ->
                         when {
-                            theme == io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE &&
-                                seed in io.pocketdj.app.radio.DAILY_LIFE_MORNING_ONLY_SEEDS -> hour in 5..10
-                            theme == io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE &&
-                                seed in io.pocketdj.app.radio.DAILY_LIFE_NIGHT_ONLY_SEEDS   -> hour >= 19
+                            theme == FreeTalkTheme.DAILY_LIFE &&
+                                seed in DAILY_LIFE_MORNING_ONLY_SEEDS -> hour in 5..10
+                            theme == FreeTalkTheme.DAILY_LIFE &&
+                                seed in DAILY_LIFE_NIGHT_ONLY_SEEDS   -> hour >= 19
                             weekdaySeedsMap.any { (_, seeds) -> seed in seeds } ->
                                 weekdaySeedsMap[weekday]?.contains(seed) == true
                             else -> true
@@ -544,8 +561,8 @@ class PlaybackController(
         Log.d(TAG, "FreeTalk selected: theme=${selectedTheme.name}, angle=$selectedAngle")
 
         var resolvedArtistName: String? = null
-        val artistContext = if (selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST ||
-                                selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY) {
+        val artistContext = if (selectedTheme == FreeTalkTheme.ARTIST ||
+                                selectedTheme == FreeTalkTheme.MUSIC_MEMORY) {
             val allCached = talkOrchestrator.getAllCachedArtistNames()
             val recentList = talkOrchestrator.recentArtists
             val recentSet = recentList.toSet()
@@ -580,14 +597,14 @@ class PlaybackController(
 
         val effectiveTheme: io.pocketdj.app.radio.FreeTalkTheme
         val effectiveAngle: String?
-        val artistBasedTheme = selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST ||
-                               selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY
+        val artistBasedTheme = selectedTheme == FreeTalkTheme.ARTIST ||
+                               selectedTheme == FreeTalkTheme.MUSIC_MEMORY
         if (artistBasedTheme && artistContext == null) {
             freeTalkThemeHistory.recordTheme(selectedTheme.name, null)
             val fallback = availableThemes
-                .filter { it != io.pocketdj.app.radio.FreeTalkTheme.ARTIST &&
-                          it != io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY }
-                .randomOrNull() ?: io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE
+                .filter { it != FreeTalkTheme.ARTIST &&
+                          it != FreeTalkTheme.MUSIC_MEMORY }
+                .randomOrNull() ?: FreeTalkTheme.DAILY_LIFE
             effectiveTheme = fallback
             effectiveAngle = angleFor(fallback)
             Log.d(TAG, "${selectedTheme.name}テーマ参考情報なし → フォールバック: ${fallback.name}")
@@ -597,11 +614,11 @@ class PlaybackController(
         }
 
         val weatherMaterial = when (effectiveTheme) {
-            io.pocketdj.app.radio.FreeTalkTheme.SEASON,
-            io.pocketdj.app.radio.FreeTalkTheme.FOOD,
-            io.pocketdj.app.radio.FreeTalkTheme.DAILY_LIFE,
-            io.pocketdj.app.radio.FreeTalkTheme.TIME_OF_DAY,
-            io.pocketdj.app.radio.FreeTalkTheme.WEATHER_MOOD -> {
+            FreeTalkTheme.SEASON,
+            FreeTalkTheme.FOOD,
+            FreeTalkTheme.DAILY_LIFE,
+            FreeTalkTheme.TIME_OF_DAY,
+            FreeTalkTheme.WEATHER_MOOD -> {
                 val loc = io.pocketdj.app.radio.prefectureByKey(
                     radioSettingsStore.settings.weatherLocationKey
                 )
@@ -612,18 +629,18 @@ class PlaybackController(
             else -> null
         }
 
-        val solarTermMaterial = if (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.SOLAR_TERMS) {
-            io.pocketdj.app.radio.getTodaySolarTerm(month, day)
+        val solarTermMaterial = if (effectiveTheme == FreeTalkTheme.SOLAR_TERMS) {
+            getTodaySolarTerm(month, day)
                 ?.let { term -> "二十四節気「${term.name}」（${term.description}）" }
         } else null
 
-        val anniversaryMaterial = if (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY) {
+        val anniversaryMaterial = if (effectiveTheme == FreeTalkTheme.ANNIVERSARY) {
             talkOrchestrator.getDayArticle(month, day)
                 ?: talkOrchestrator.fetchDayArticleFromWiki(month, day)
                     ?.also { talkOrchestrator.putDayArticle(month, day, it) }
         } else null
 
-        val chartMaterial = if (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO) {
+        val chartMaterial = if (effectiveTheme == FreeTalkTheme.MUSIC_RADIO) {
             withTimeoutOrNull(5_000L) { itunesChartRepository.fetchTopSongs() }
                 ?.toChartMaterialText()
         } else null
@@ -631,8 +648,8 @@ class PlaybackController(
         val material = anniversaryMaterial ?: chartMaterial ?: solarTermMaterial ?: weatherMaterial
         Log.d(TAG, "FreeTalk material: weather=${weatherMaterial != null}, anniversary=${anniversaryMaterial != null}, chart=${chartMaterial != null}")
 
-        val forceDate = (effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.ANNIVERSARY ||
-            effectiveTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO) && material != null
+        val forceDate = (effectiveTheme == FreeTalkTheme.ANNIVERSARY ||
+            effectiveTheme == FreeTalkTheme.MUSIC_RADIO) && material != null
         val ctx = TalkGeneratorService.FreeTalkContext(
             weekday = weekday,
             month = month,
@@ -657,7 +674,7 @@ class PlaybackController(
     // ── ニュース・天気予報生成 ─────────────────────────────────────────────────
 
     private suspend fun generateNextNews() {
-        val headlines = kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+        val headlines = withTimeoutOrNull(10_000L) {
             nhkNewsRepository.fetchHeadlines()
         } ?: return
         if (headlines.isEmpty()) return

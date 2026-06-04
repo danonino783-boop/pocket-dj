@@ -13,6 +13,7 @@ import io.pocketdj.app.radio.MusicYearRepository
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.spotify.SpotifyService
 import io.pocketdj.app.spotify.TrackInfo
+import java.util.Calendar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -31,6 +32,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val TAG = "TalkOrchestrator"
 private const val META_FETCH_TIMEOUT_MS = 8_000L
 private const val WIKI_FETCH_TIMEOUT_MS = 5_000L
+private const val MAX_RECENT_ARTISTS = 5
+private const val PREFETCH_BACKGROUND_COUNT = 2
 
 /**
  * 曲紹介トークの先読み生成・キャッシュ管理を担う。
@@ -97,7 +100,7 @@ class TalkOrchestrator(
         if (releaseYear == null) return null
         if (!radioSettingsStore.settings.radioFeaturesEnabled) return null
         if (!radioSettingsStore.settings.anniversaryTalkEnabled) return null
-        val elapsed = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - releaseYear
+        val elapsed = Calendar.getInstance().get(Calendar.YEAR) - releaseYear
         if (elapsed <= 0 || elapsed % 5 != 0) return null
         return musicYearRepository.get(releaseYear)
     }
@@ -198,7 +201,7 @@ class TalkOrchestrator(
      */
     fun onTrackStarted(currentTrack: TrackInfo) {
         if (currentTrack.artist.isNotBlank()) {
-            if (_recentArtists.size >= 5) _recentArtists.removeFirst()
+            if (_recentArtists.size >= MAX_RECENT_ARTISTS) _recentArtists.removeFirst()
             _recentArtists.addLast(currentTrack.artist)
         }
 
@@ -249,7 +252,7 @@ class TalkOrchestrator(
             _talkFlow.emit(nextTrack to talk)
 
             // 2〜3曲目（バックグラウンド）
-            for (upcoming in queue.drop(1).take(2)) {
+            for (upcoming in queue.drop(1).take(PREFETCH_BACKGROUND_COUNT)) {
                 if (!isActive) break
                 if (talkCache.get(upcoming) != null) {
                     Log.d(TAG, "バックグラウンドスキップ (キャッシュ済み): ${upcoming.title}")

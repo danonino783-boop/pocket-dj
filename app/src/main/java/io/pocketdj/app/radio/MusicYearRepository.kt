@@ -12,7 +12,7 @@ private const val ASSET_FILE = "music_year_data.json"
 
 @Singleton
 class MusicYearRepository @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
 ) {
     private val data: Map<Int, MusicYearInfo> by lazy { load() }
 

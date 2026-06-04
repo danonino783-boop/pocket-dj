@@ -29,7 +29,7 @@ private const val TAG = "SpotifyServiceImpl"
 
 @Singleton
 class SpotifyServiceImpl @Inject constructor(
-    @ApplicationContext private val context: Context,
+    @param:ApplicationContext private val context: Context,
     private val webApiClient: SpotifyWebApiClient,
 ) : SpotifyService {
 
