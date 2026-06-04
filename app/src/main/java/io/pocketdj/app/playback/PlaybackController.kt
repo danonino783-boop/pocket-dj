@@ -54,6 +54,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import dagger.hilt.android.qualifiers.ApplicationContext
+import javax.inject.Inject
+import javax.inject.Singleton
 
 private const val TAG = "PlaybackController"
 
@@ -102,8 +105,9 @@ private val FREE_TALK_OPENINGS = listOf(
 private const val FREE_TALK_CLOSING =
     "このコーナーはAIが考えたお話でお届けしています。フィクションを含みますので、あくまでもお楽しみとしてお聞きください。"
 
-class PlaybackController(
-    private val context: Context,
+@Singleton
+class PlaybackController @Inject constructor(
+    @param:ApplicationContext private val context: Context,
     private val spotifyService: SpotifyService,
     private val talkOrchestrator: TalkOrchestrator,
     private val talkGeneratorService: TalkGeneratorService,

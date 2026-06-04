@@ -28,6 +28,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import javax.inject.Inject
+import javax.inject.Singleton
 
 private const val TAG = "TalkOrchestrator"
 private const val META_FETCH_TIMEOUT_MS = 8_000L
@@ -45,7 +47,8 @@ private const val PREFETCH_BACKGROUND_COUNT = 2
  * - WikipediaArtistCache のバックグラウンド先読み
  * - FreeTalk 生成に必要なコンテキスト (recentArtists / recentTags / Wikipedia) の提供
  */
-class TalkOrchestrator(
+@Singleton
+class TalkOrchestrator @Inject constructor(
     private val spotifyService: SpotifyService,
     private val talkGeneratorService: TalkGeneratorService,
     private val musicMetaClient: MusicMetaClient,

@@ -207,8 +207,12 @@ AppModule
 ├── TalkGeneratorService → Context を受け取り LiteRT-LM を初期化
 ├── TtsService           → AndroidTtsService（将来 Kokoro 等へ差し替え）
 ├── AudioFocusHelper     → Context を受け取り AudioFocus を管理
-├── MusicMetaClient      → OkHttpClient（既存シングルトン再利用）
-└── PlaybackController   → SpotifyService + TalkGeneratorService + TtsService + MusicMetaClient
+└── MusicMetaClient      → OkHttpClient（既存シングルトン再利用）
+
+# 以下は AppModule の @Provides ではなく @Inject constructor で配線される
+# （依存はすべて AppModule の @Provides で解決可能）
+TalkOrchestrator     → @Singleton @Inject — SpotifyService + TalkGeneratorService + 各種 Cache 等
+PlaybackController   → @Singleton @Inject — SpotifyService + TalkOrchestrator + TtsService + 各種 Repository/Scheduler 等
 ```
 
 ## テスト方針

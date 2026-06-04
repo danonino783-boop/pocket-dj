@@ -16,8 +16,6 @@ import io.pocketdj.app.llm.WikipediaTrackCache
 import io.pocketdj.app.radio.MusicYearRepository
 import io.pocketdj.app.music.MusicMetaClient
 import io.pocketdj.app.playback.AudioFocusHelper
-import io.pocketdj.app.playback.PlaybackController
-import io.pocketdj.app.playback.TalkOrchestrator
 import io.pocketdj.app.playback.FreeTalkBgmPlayer
 import io.pocketdj.app.radio.FreeTalkScheduler
 import io.pocketdj.app.radio.FreeTalkThemeHistory
@@ -209,47 +207,6 @@ object AppModule {
         @ApplicationContext context: Context,
     ): FreeTalkBgmPlayer = FreeTalkBgmPlayer(context)
 
-    @Provides
-    @Singleton
-    fun provideTalkOrchestrator(
-        spotifyService: SpotifyService,
-        talkGeneratorService: TalkGeneratorService,
-        musicMetaClient: MusicMetaClient,
-        wikipediaClient: WikipediaClient,
-        persistentTalkCache: PersistentTalkCache,
-        radioSettingsStore: RadioSettingsStore,
-        musicYearRepository: MusicYearRepository,
-        wikipediaTrackCache: WikipediaTrackCache,
-        wikipediaArtistCache: WikipediaArtistCache,
-        wikipediaDayCache: WikipediaDayCache,
-    ): TalkOrchestrator = TalkOrchestrator(
-        spotifyService, talkGeneratorService, musicMetaClient, wikipediaClient,
-        persistentTalkCache, radioSettingsStore, musicYearRepository,
-        wikipediaTrackCache, wikipediaArtistCache, wikipediaDayCache,
-    )
-
-    @Provides
-    @Singleton
-    fun providePlaybackController(
-        @ApplicationContext context: Context,
-        spotifyService: SpotifyService,
-        talkOrchestrator: TalkOrchestrator,
-        talkGeneratorService: TalkGeneratorService,
-        ttsService: TtsService,
-        radioPerformanceService: RadioPerformanceService,
-        radioSettingsStore: RadioSettingsStore,
-        freeTalkThemeHistory: FreeTalkThemeHistory,
-        freeTalkScheduler: FreeTalkScheduler,
-        freeTalkBgmPlayer: FreeTalkBgmPlayer,
-        weatherRepository: WeatherRepository,
-        itunesChartRepository: ItunesChartRepository,
-        nhkNewsRepository: NhkNewsRepository,
-        newsScheduler: NewsScheduler,
-        weatherScheduler: WeatherScheduler,
-    ): PlaybackController = PlaybackController(
-        context, spotifyService, talkOrchestrator, talkGeneratorService, ttsService,
-        radioPerformanceService, radioSettingsStore, freeTalkThemeHistory, freeTalkScheduler,
-        freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository,
-        newsScheduler, weatherScheduler,
-    )
+    // TalkOrchestrator・PlaybackController は @Inject constructor で配線される
+    // （依存はすべて当 Module の @Provides で解決可能）
 }
