@@ -1,0 +1,14 @@
+# local.properties のテンプレート
+# このファイルを `local.properties` にコピーし、各自の環境に合わせて値を設定してください。
+# `local.properties` は .gitignore 済みのため git にはコミットされません。
+
+# Android SDK のパス（環境に合わせて変更）
+# 例（Windows）: sdk.dir=C\:\\Users\\<user>\\AppData\\Local\\Android\\Sdk
+# 例（macOS）  : sdk.dir=/Users/<user>/Library/Android/sdk
+# 例（Linux）  : sdk.dir=/home/<user>/Android/Sdk
+sdk.dir=
+
+# Spotify Developer Dashboard で取得した Client ID
+# https://developer.spotify.com/dashboard でアプリを登録し、
+# Redirect URI に `pocketdj://callback` を追加してください。
+spotify.client_id=YOUR_CLIENT_ID_HERE
