@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 単色背景にしたい場合の代替。グラデ背景を使うなら adaptive/ic_launcher_background.png を drawable に置く -->
+<color xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#0E1C3A"/>

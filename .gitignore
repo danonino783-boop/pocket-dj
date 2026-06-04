@@ -19,5 +19,30 @@ local.properties
 app/src/main/assets/*.task
 app/src/main/assets/*.litertlm
 
+# Temporary model staging (build 前のモデル退避先・大容量バイナリ)
+tmp-model/
+
+# Local binary dependencies (Spotify App Remote AAR 等・手動コピー運用)
+app/libs/
+
+# JVM/Kotlin crash & replay logs
+hs_err_pid*.log
+replay_pid*.log
+app/hs_err_pid*.log
+app/replay_pid*.log
+*.stackdump
+.kotlin/
+
+# Tooling / agent working dirs
+.claude/
+.serena/
+.playwright-mcp/
+
+# Project working artifacts (handoff・ログ・一時ファイル)
+claude_design/
+freetalk_logs/
+spotify_auth_log.txt
+tmp-screenshot.png
+
 # Secrets / credentials
 spotify_credentials.properties
