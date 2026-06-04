@@ -67,17 +67,13 @@ private const val WIKI_FETCH_TIMEOUT_MS = 5_000L
 /** 曲紹介テキストがこの文字数以上のときBGMを流す */
 const val DJ_TALK_BGM_MIN_CHARS = 100
 
-private val WEATHER_INTROS_TODAY = listOf(
+private val WEATHER_INTROS_COMMON = listOf(
     "続いて、お天気情報をお届けします。",
     "ここで天気予報のコーナーです。",
-    "今日のお天気をお伝えします。",
 )
 
-private val WEATHER_INTROS_TOMORROW = listOf(
-    "続いて、お天気情報をお届けします。",
-    "ここで天気予報のコーナーです。",
-    "明日のお天気をお伝えします。",
-)
+private val WEATHER_INTROS_TODAY = WEATHER_INTROS_COMMON + listOf("今日のお天気をお伝えします。")
+private val WEATHER_INTROS_TOMORROW = WEATHER_INTROS_COMMON + listOf("明日のお天気をお伝えします。")
 
 private val WEATHER_OUTROS_TODAY = listOf(
     "以上、天気予報でした。お出かけの際はご参考ください。",

@@ -258,7 +258,7 @@ class PocketDjViewModel @Inject constructor(
                         when (s) {
                             is ScreenState.Connected -> s.copy(playback = pb.copy(positionMs = newPos))
                             is ScreenState.Generating -> s.copy(playback = pb.copy(positionMs = newPos))
-                            else -> s
+                            is ScreenState.Disconnected -> s
                         }
                     }
                 }
