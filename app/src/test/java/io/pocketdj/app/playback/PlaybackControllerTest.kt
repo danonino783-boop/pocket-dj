@@ -121,6 +121,15 @@ class PlaybackControllerTest {
         every { radioSettingsStore.settings } returns RadioSettings()
         coEvery { spotifyService.getCurrentPlaylistName() } returns null
         coEvery { ttsService.speak(any(), any()) } returns true
+        // generateTalkDeduped はデフォルトで generateTalk に委譲する（各テストで generateTalk をスタブ可能）
+        coEvery { talkGeneratorService.generateTalkDeduped(any(), any(), any(), any(), any()) } coAnswers {
+            talkGeneratorService.generateTalk(
+                args[1] as TrackInfo,
+                args[2] as? io.pocketdj.app.music.MusicMeta,
+                args[3] as? String,
+                args[4] as? io.pocketdj.app.radio.MusicYearInfo,
+            )
+        }
         context = mockk(relaxed = true)
         controller = PlaybackController(context, spotifyService, talkGeneratorService, ttsService, musicMetaClient, wikipediaClient, persistentTalkCache, radioPerformanceService, radioSettingsStore, musicYearRepository, freeTalkThemeHistory, freeTalkScheduler, freeTalkBgmPlayer, weatherRepository, itunesChartRepository, nhkNewsRepository, wikipediaArtistCache, newsScheduler, weatherScheduler, wikipediaTrackCache, wikipediaDayCache)
     }

@@ -4,11 +4,16 @@ import io.mockk.mockk
 import io.pocketdj.app.spotify.TrackInfo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -136,5 +141,55 @@ class TalkGeneratorServiceTest {
         val year = oldDate.year
         val month = oldDate.monthValue
         assertFalse("7ヶ月以上前のリリースは年月入りバリアントが生成されない", results.any { it.contains("${year}年${month}月") })
+    }
+
+    // ─── 重複生成防止 ────────────────────────────────────────────────
+
+    @Test
+    fun `同一キーへの並行呼び出しはgenerateTalkを1回のみ実行する`() = runTest(UnconfinedTestDispatcher()) {
+        val context = mockk<android.content.Context>(relaxed = true)
+        var callCount = 0
+        val service = object : TalkGeneratorService(context) {
+            override suspend fun generateTalk(
+                nextTrack: TrackInfo,
+                meta: io.pocketdj.app.music.MusicMeta?,
+                richContext: String?,
+                musicYearInfo: io.pocketdj.app.radio.MusicYearInfo?,
+            ): String {
+                delay(10) // 他のコルーチンが pendingGenerations を確認できるよう一時停止
+                callCount++
+                return "generated: ${nextTrack.title}"
+            }
+        }
+
+        val key = "spotify:track:test123"
+        val results = (1..3).map {
+            async { service.generateTalkDeduped(key, sampleTrack) }
+        }.awaitAll()
+
+        assertEquals("生成は1回のみ", 1, callCount)
+        assertTrue("全ての呼び出しが同じ結果を受け取る", results.all { it == "generated: Bohemian Rhapsody" })
+    }
+
+    @Test
+    fun `異なるキーは独立して生成される`() = runTest {
+        val context = mockk<android.content.Context>(relaxed = true)
+        var callCount = 0
+        val service = object : TalkGeneratorService(context) {
+            override suspend fun generateTalk(
+                nextTrack: TrackInfo,
+                meta: io.pocketdj.app.music.MusicMeta?,
+                richContext: String?,
+                musicYearInfo: io.pocketdj.app.radio.MusicYearInfo?,
+            ): String {
+                callCount++
+                return "generated: ${nextTrack.title}"
+            }
+        }
+
+        service.generateTalkDeduped("key1", sampleTrack)
+        service.generateTalkDeduped("key2", sampleTrack.copy(title = "Another Song"))
+
+        assertEquals("キーが異なれば各々1回生成", 2, callCount)
     }
 }

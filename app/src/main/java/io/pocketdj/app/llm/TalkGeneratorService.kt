@@ -6,6 +6,7 @@ import io.pocketdj.app.BuildConfig
 import io.pocketdj.app.music.MusicMeta
 import io.pocketdj.app.radio.FreeTalkTheme
 import io.pocketdj.app.spotify.TrackInfo
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -31,10 +33,11 @@ sealed interface ModelState {
     data object Failed : ModelState
 }
 
-class TalkGeneratorService(private val context: Context) {
+open class TalkGeneratorService(private val context: Context) {
 
     private val generationMutex = Mutex()
     private val initMutex = Mutex()
+    private val pendingGenerations = ConcurrentHashMap<String, CompletableDeferred<String>>()
 
     private val _isReadyFlow = MutableStateFlow(false)
     val isReadyFlow: StateFlow<Boolean> = _isReadyFlow.asStateFlow()
@@ -150,7 +153,36 @@ class TalkGeneratorService(private val context: Context) {
      *   - LLM成功: 本文 + appendDjTail()（従来通り）
      *   - フォールバック: 既存テンプレート（締め込み済み・変更なし）
      */
-    suspend fun generateTalk(
+    /**
+     * 同一キーへの並行呼び出しを1回の生成にまとめるシングルフライトラッパー。
+     * スキップ連打時に同一曲を複数回LLM生成するバグ（Issue #46）を防ぐ。
+     */
+    suspend fun generateTalkDeduped(
+        key: String,
+        nextTrack: TrackInfo,
+        meta: MusicMeta? = null,
+        richContext: String? = null,
+        musicYearInfo: io.pocketdj.app.radio.MusicYearInfo? = null,
+    ): String {
+        pendingGenerations[key]?.let { return it.await() }
+
+        val deferred = CompletableDeferred<String>()
+        val existing = pendingGenerations.putIfAbsent(key, deferred)
+        if (existing != null) return existing.await()
+
+        return try {
+            val result = generateTalk(nextTrack, meta, richContext, musicYearInfo)
+            deferred.complete(result)
+            result
+        } catch (e: Exception) {
+            deferred.completeExceptionally(e)
+            throw e
+        } finally {
+            pendingGenerations.remove(key, deferred)
+        }
+    }
+
+    open suspend fun generateTalk(
         nextTrack: TrackInfo,
         meta: MusicMeta? = null,
         richContext: String? = null,

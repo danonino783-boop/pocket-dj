@@ -327,7 +327,7 @@ class PlaybackController(
                             country = meta?.artistCountry,
                         )
                 }?.also { wikipediaTrackCache.put(track.title, track.artist, it) }
-            val talk = talkGeneratorService.generateTalk(track, meta, richContext)
+            val talk = talkGeneratorService.generateTalkDeduped(key, track, meta, richContext)
             if (currentCoroutineContext().isActive) {
                 talkCache.put(track, talk)
                 persistentTalkCache.put(keyOf(track), talk)
@@ -388,7 +388,7 @@ class PlaybackController(
                 meta?.tags?.let { recentTags.addAll(it) }
                 Log.d(TAG, "先読み生成開始: ${trackForTalk.title} (meta=${meta != null}, jaName=${meta?.artistJaName}, richContext=${richContext?.length}文字)")
                 val trackYear = trackForTalk.releaseYear ?: trackYearMap[trackForTalk.uri]
-                talkGeneratorService.generateTalk(trackForTalk, meta, richContext, anniversaryInfoFor(trackYear)).also {
+                talkGeneratorService.generateTalkDeduped(keyOf(trackForTalk), trackForTalk, meta, richContext, anniversaryInfoFor(trackYear)).also {
                     talkCache.put(trackForTalk, it)
                     persistentTalkCache.put(keyOf(trackForTalk), it)
                 }
@@ -427,7 +427,7 @@ class PlaybackController(
                     }?.also { wikipediaTrackCache.put(upcoming.title, upcoming.artist, it) }
                 bgMeta?.tags?.let { recentTags.addAll(it) }
                 val upcomingYear = upcoming.releaseYear ?: trackYearMap[upcoming.uri]
-                val bgTalk = talkGeneratorService.generateTalk(upcoming, bgMeta, bgRichContext, anniversaryInfoFor(upcomingYear))
+                val bgTalk = talkGeneratorService.generateTalkDeduped(keyOf(upcoming), upcoming, bgMeta, bgRichContext, anniversaryInfoFor(upcomingYear))
                 if (isActive) {
                     talkCache.put(upcoming, bgTalk)
                     persistentTalkCache.put(keyOf(upcoming), bgTalk)
@@ -825,7 +825,7 @@ class PlaybackController(
         if (talk == null) {
             if (isStaleModeActive) {
                 Log.d(TAG, "ステールモード+キャッシュミス: ${startingTrack.title} - フォールバック即再生")
-                talk = talkGeneratorService.generateTalk(startingTrack, musicYearInfo = musicYearInfo)
+                talk = talkGeneratorService.generateTalkDeduped(keyOf(startingTrack), startingTrack, musicYearInfo = musicYearInfo)
                 backgroundLlmAndPersist(startingTrack)
             } else if (!talkGeneratorService.isReady) {
                 Log.d(TAG, "キャッシュミス+LLM未準備: ${startingTrack.title} - 紹介スキップ")
@@ -833,7 +833,7 @@ class PlaybackController(
                 return
             } else {
                 Log.d(TAG, "キャッシュミス: ${startingTrack.title} - フォールバック即再生")
-                talk = talkGeneratorService.generateTalk(startingTrack, musicYearInfo = musicYearInfo)
+                talk = talkGeneratorService.generateTalkDeduped(keyOf(startingTrack), startingTrack, musicYearInfo = musicYearInfo)
                 backgroundLlmAndPersist(startingTrack)
             }
         }
