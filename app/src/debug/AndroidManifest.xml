@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!--
+      debug ビルド専用のデモ画面。OSS 公開用スクショ撮影に使う。
+      release APK には含まれない。
+    -->
+    <application>
+        <activity
+            android:name=".demo.DemoActivity"
+            android:exported="true"
+            android:label="Pocket DJ Demo">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>

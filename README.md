@@ -33,6 +33,18 @@ Spotify の Developer Terms では、Spotify SDK / API を利用したアプリ�
 
 ---
 
+## スクリーンショット
+
+> 架空のアーティスト・楽曲によるデモ表示です（実在の楽曲・アルバムアートは含みません）。詳しくは [デモ画面のスクリーンショット](#デモ画面のスクリーンショット) を参照。
+
+| 再生中・曲紹介 | DJトーク生成中 | 曲紹介の読み上げ |
+|:---:|:---:|:---:|
+| <img src="assets/demo-images/02-now-playing.png" width="220" alt="再生中・曲紹介"> | <img src="assets/demo-images/03-generating.png" width="220" alt="DJトーク生成中"> | <img src="assets/demo-images/04-intro-reading.png" width="220" alt="曲紹介の読み上げ"> |
+| **フリートーク** | **あいさつ・時報** | **Spotify 連携** |
+| <img src="assets/demo-images/06-freetalk.png" width="220" alt="フリートーク"> | <img src="assets/demo-images/05-greeting-timecall.png" width="220" alt="あいさつ・時報"> | <img src="assets/demo-images/01-connect.png" width="220" alt="Spotify 連携"> |
+
+---
+
 ## 動作要件
 
 | 項目 | 要件 |
@@ -96,6 +108,28 @@ spotify.client_id=<取得した Client ID>
 # ユニットテスト
 ./gradlew testDebugUnitTest
 ```
+
+---
+
+## デモ画面のスクリーンショット
+
+このリポジトリで公開しているスクリーンショットは、**実在の楽曲・アルバムアートを一切含まないデモモード**で撮影しています。
+
+- アーティスト名・曲名はすべて**架空**です。
+- DJ トーク文は**実機が実際に出力する内容**に合わせています（曲紹介・あいさつは定型文、フリートークは端末から回収した実ログのうち実在の楽曲・人物に触れない著作権セーフな生成テキストを引用）。
+- アルバムアートは実画像を読み込まず、アプリ内蔵の幾何プレースホルダー（procedural cover art）のみを描画します。
+- この不変条件（デモデータが実アルバムアートを持たないこと）は `DemoDataTest` で自動検証しています。
+
+デモモードは **debug ビルド専用**で、release APK には含まれません。
+
+### 撮影手順
+
+1. debug ビルドを端末にインストールする（`./gradlew installDebug`）。
+2. ランチャーに追加される **「Pocket DJ Demo」** アイコンを起動する。
+3. 画面上部のピルを**タップ**すると次のパターンへ切り替わる（曲紹介 / 生成中 / 読み上げ中 / あいさつ / フリートーク / 未接続）。
+4. ピルを**長押し**すると操作 UI が消え、クリーンな状態でスクリーンショットを撮れる。
+
+> blur によるグローやアニメーションは実機レンダリングでのみ正しく表示されるため、Android Studio の @Preview ではなく実機での撮影を推奨します。
 
 ---
 

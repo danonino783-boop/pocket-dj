@@ -124,53 +124,97 @@ fun PocketDjScreen(
         } else if (showSettings) {
             SettingsScreen(onBack = { showSettings = false }, onAbout = { showAbout = true })
         } else {
-            when (val s = state) {
-                is ScreenState.Disconnected -> DisconnectedScreen(
-                    isReAuth = s.isReAuth,
-                    onConnectSpotify = onConnectSpotify,
-                )
-                is ScreenState.Connected -> ConnectedScreen(
-                    state = s,
-                    onOpenSpotify = onOpenSpotify,
-                    onEditPlaylist = onEditPlaylist,
-                    onPlayPause = viewModel::onPlayPause,
-                    onSkipNext = viewModel::onSkipNext,
-                    onSkipPrevious = viewModel::onSkipPrevious,
-                    onSeekTo = viewModel::onSeekTo,
-                    onQueueItemClick = viewModel::onQueueItemClick,
-                    onDjToggle = viewModel::onDjToggle,
-                    onOpenSettings = { showSettings = true },
-                )
-                is ScreenState.Generating -> GeneratingScreen(
-                    state = s,
-                    djEnabled = djEnabled,
-                    onOpenSpotify = onOpenSpotify,
-                    onEditPlaylist = onEditPlaylist,
-                    onPlayPause = viewModel::onPlayPause,
-                    onSkipNext = viewModel::onSkipNext,
-                    onSkipPrevious = viewModel::onSkipPrevious,
-                    onSeekTo = viewModel::onSeekTo,
-                    onDjToggle = viewModel::onDjToggle,
-                    onOpenSettings = { showSettings = true },
-                )
-            }
+            PocketDjScreenContent(
+                state = state,
+                djEnabled = djEnabled,
+                onConnectSpotify = onConnectSpotify,
+                onOpenSpotify = onOpenSpotify,
+                onEditPlaylist = onEditPlaylist,
+                onPlayPause = viewModel::onPlayPause,
+                onSkipNext = viewModel::onSkipNext,
+                onSkipPrevious = viewModel::onSkipPrevious,
+                onSeekTo = viewModel::onSeekTo,
+                onQueueItemClick = viewModel::onQueueItemClick,
+                onDjToggle = viewModel::onDjToggle,
+                onOpenSettings = { showSettings = true },
+            )
         }
 
         // TTS再生中オーバーレイ (G): 画面全体の上にスライドイン
-        AnimatedVisibility(
-            visible = ttsOverlay != null,
-            enter = slideInVertically(
-                initialOffsetY = { it },
-                animationSpec = tween(280, easing = FastOutSlowInEasing),
-            ),
-            exit = slideOutVertically(
-                targetOffsetY = { it },
-                animationSpec = tween(200, easing = FastOutSlowInEasing),
-            ),
-        ) {
-            ttsOverlay?.let { overlay ->
-                TTSOverlaySheet(overlay = overlay, onSkip = viewModel::onSkipTts)
-            }
+        TTSOverlayLayer(ttsOverlay = ttsOverlay, onSkip = viewModel::onSkipTts)
+    }
+}
+
+/**
+ * メインラジオ画面の本体（ステートレス）。
+ * [PocketDjScreen] からの通常利用に加え、debug ソースセットのデモモードからも同じ描画を再利用する。
+ */
+@Composable
+internal fun PocketDjScreenContent(
+    state: ScreenState,
+    djEnabled: Boolean,
+    onConnectSpotify: () -> Unit = {},
+    onOpenSpotify: () -> Unit = {},
+    onEditPlaylist: () -> Unit = {},
+    onPlayPause: () -> Unit = {},
+    onSkipNext: () -> Unit = {},
+    onSkipPrevious: () -> Unit = {},
+    onSeekTo: (Long) -> Unit = {},
+    onQueueItemClick: (TrackUiModel) -> Unit = {},
+    onDjToggle: () -> Unit = {},
+    onOpenSettings: () -> Unit = {},
+) {
+    when (val s = state) {
+        is ScreenState.Disconnected -> DisconnectedScreen(
+            isReAuth = s.isReAuth,
+            onConnectSpotify = onConnectSpotify,
+        )
+        is ScreenState.Connected -> ConnectedScreen(
+            state = s,
+            onOpenSpotify = onOpenSpotify,
+            onEditPlaylist = onEditPlaylist,
+            onPlayPause = onPlayPause,
+            onSkipNext = onSkipNext,
+            onSkipPrevious = onSkipPrevious,
+            onSeekTo = onSeekTo,
+            onQueueItemClick = onQueueItemClick,
+            onDjToggle = onDjToggle,
+            onOpenSettings = onOpenSettings,
+        )
+        is ScreenState.Generating -> GeneratingScreen(
+            state = s,
+            djEnabled = djEnabled,
+            onOpenSpotify = onOpenSpotify,
+            onEditPlaylist = onEditPlaylist,
+            onPlayPause = onPlayPause,
+            onSkipNext = onSkipNext,
+            onSkipPrevious = onSkipPrevious,
+            onSeekTo = onSeekTo,
+            onDjToggle = onDjToggle,
+            onOpenSettings = onOpenSettings,
+        )
+    }
+}
+
+/**
+ * TTS 読み上げ中オーバーレイのレイヤー（ステートレス）。
+ * 画面全体の上にボトムシートをスライドイン/アウトする。
+ */
+@Composable
+internal fun TTSOverlayLayer(ttsOverlay: TTSOverlay?, onSkip: () -> Unit) {
+    AnimatedVisibility(
+        visible = ttsOverlay != null,
+        enter = slideInVertically(
+            initialOffsetY = { it },
+            animationSpec = tween(280, easing = FastOutSlowInEasing),
+        ),
+        exit = slideOutVertically(
+            targetOffsetY = { it },
+            animationSpec = tween(200, easing = FastOutSlowInEasing),
+        ),
+    ) {
+        ttsOverlay?.let { overlay ->
+            TTSOverlaySheet(overlay = overlay, onSkip = onSkip)
         }
     }
 }

@@ -137,6 +137,14 @@ TTS 再生前後の AudioFocus 管理。
 - `abandonFocus()` — TTS 完了後（finally ブロック）に必ず呼ぶ
 - minSdk=31 のため `AudioFocusRequest` API を直接使用
 
+### DemoActivity / DemoData（debug 専用）
+
+OSS 公開用スクリーンショットを実機レンダリングで撮影するためのデモ画面。`src/debug` ソースセットにのみ存在し、release APK には含まれない。
+
+- `PocketDjScreen` は描画本体を `PocketDjScreenContent` / `TTSOverlayLayer`（ともに `internal`・ステートレス）に分離しており、`DemoActivity` はこれらを ViewModel なしで再利用する。
+- `DemoData` は架空のアーティスト・曲名・創作 DJ トークのみを持ち、`albumArt` / `albumImageUrl` を一切設定しない（procedural cover art のみ描画）。
+- 「実アルバムアートを映さない」不変条件は `DemoDataTest`（`src/test`）で検証する。debug 変種でコンパイルされるため `src/debug` の `DemoData` を参照できる。
+
 ## データフロー
 
 ```
