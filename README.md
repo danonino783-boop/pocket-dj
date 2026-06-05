@@ -29,6 +29,8 @@ Spotify の Developer Terms では、Spotify SDK / API を利用したアプリ�
 - **フリートーク / アニバーサリー / 時報・あいさつ / ニュース読み上げ** などのラジオ演出
 - **フォアグラウンドサービス対応**: 画面消灯・バックグラウンドでも DJ トークを生成・再生
 
+DJ がどんな喋りをするのかは [DJ トーク例文集](docs/dj-talk-examples.md) にまとめています（実機を動かさなくても雰囲気がつかめます）。
+
 詳細な設計は [docs/architecture.md](docs/architecture.md) を参照してください。
 
 ---
