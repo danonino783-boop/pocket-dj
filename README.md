@@ -33,6 +33,18 @@ Spotify の Developer Terms では、Spotify SDK / API を利用したアプリ�
 
 ---
 
+## スクリーンショット
+
+> 架空のアーティスト・楽曲によるデモ表示です（実在の楽曲・アルバムアートは含みません）。詳しくは [デモ画面のスクリーンショット](#デモ画面のスクリーンショット) を参照。
+
+| 再生中・曲紹介 | DJトーク生成中 | 曲紹介の読み上げ |
+|:---:|:---:|:---:|
+| <img src="assets/demo-images/02-now-playing.png" width="220" alt="再生中・曲紹介"> | <img src="assets/demo-images/03-generating.png" width="220" alt="DJトーク生成中"> | <img src="assets/demo-images/04-intro-reading.png" width="220" alt="曲紹介の読み上げ"> |
+| **フリートーク** | **あいさつ・時報** | **Spotify 連携** |
+| <img src="assets/demo-images/06-freetalk.png" width="220" alt="フリートーク"> | <img src="assets/demo-images/05-greeting-timecall.png" width="220" alt="あいさつ・時報"> | <img src="assets/demo-images/01-connect.png" width="220" alt="Spotify 連携"> |
+
+---
+
 ## 動作要件
 
 | 項目 | 要件 |
