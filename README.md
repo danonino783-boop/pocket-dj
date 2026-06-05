@@ -43,6 +43,14 @@ Spotify の Developer Terms では、Spotify SDK / API を利用したアプリ�
 | **フリートーク** | **あいさつ・時報** | **Spotify 連携** |
 | <img src="assets/demo-images/06-freetalk.png" width="220" alt="フリートーク"> | <img src="assets/demo-images/05-greeting-timecall.png" width="220" alt="あいさつ・時報"> | <img src="assets/demo-images/01-connect.png" width="220" alt="Spotify 連携"> |
 
+### 設定・カスタマイズ
+
+タイムコール・時間帯あいさつ・ステーションID・ニュース・天気予報・フリートークなど、各ラジオ演出はオン/オフや文言を細かく調整できます。
+
+| 設定画面 | アプリ情報 |
+|:---:|:---:|
+| <img src="assets/demo-images/07-settings.png" width="220" alt="設定画面"> | <img src="assets/demo-images/09-about.png" width="220" alt="アプリ情報"> |
+
 ---
 
 ## 動作要件
