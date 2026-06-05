@@ -47,9 +47,9 @@ Spotify の Developer Terms では、Spotify SDK / API を利用したアプリ�
 
 タイムコール・時間帯あいさつ・ステーションID・ニュース・天気予報・フリートークなど、各ラジオ演出はオン/オフや文言を細かく調整できます。
 
-| 設定画面 | アプリ情報 |
-|:---:|:---:|
-| <img src="assets/demo-images/07-settings.png" width="220" alt="設定画面"> | <img src="assets/demo-images/09-about.png" width="220" alt="アプリ情報"> |
+| 設定（簡易） | 設定（詳細） | アプリ情報 |
+|:---:|:---:|:---:|
+| <img src="assets/demo-images/07-settings.png" width="220" alt="設定（簡易）"> | <img src="assets/demo-images/08-settings-detail.png" width="220" alt="設定（詳細）"> | <img src="assets/demo-images/09-about.png" width="220" alt="アプリ情報"> |
 
 ---
 
