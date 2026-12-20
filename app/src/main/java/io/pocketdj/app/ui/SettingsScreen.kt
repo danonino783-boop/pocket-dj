@@ -117,7 +117,7 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = DjText, modifier = Modifier.size(24.dp))
                 }
                 Text(
-                    "設定",
+                    "Ajustes",
                     color = DjText,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
@@ -141,62 +141,66 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
 
-            // Section 1: 読み上げ
-            SettingsSectionLabel("読み上げ")
+            // Section 1: Voz del DJ
+            SettingsSectionLabel("Voz del DJ")
             SettingsCard {
                 SettingsSliderRow(
-                    label = "読み上げ速度",
+                    label = "Velocidad de voz",
                     value = radioSettings.ttsSpeechRate,
                     onValueChange = { viewModel.setSpeechRate(it) },
                     onValueChangeFinished = { viewModel.previewTts() },
                     valueRange = 0.75f..1.5f,
-                    leftLabel = "遅め",
-                    rightLabel = "速め",
+                    leftLabel = "Lenta",
+                    rightLabel = "Rápida",
                     valueLabel = "${String.format("%.1f", radioSettings.ttsSpeechRate)}×",
                 )
                 SettingsDivider()
                 SettingsSliderRow(
-                    label = "ピッチ",
+                    label = "Tono de voz",
                     value = radioSettings.ttsPitch,
                     onValueChange = { viewModel.setPitch(it) },
                     onValueChangeFinished = { viewModel.previewTts() },
                     valueRange = 0.75f..1.5f,
-                    leftLabel = "低め",
-                    rightLabel = "高め",
+                    leftLabel = "Grave",
+                    rightLabel = "Agudo",
                     valueLabel = "${String.format("%.1f", radioSettings.ttsPitch)}×",
                 )
                 SettingsDivider()
                 SettingsSliderRow(
-                    label = "読み上げ音量",
+                    label = "Volumen de voz",
                     value = radioSettings.ttsVolume,
                     onValueChange = { viewModel.setVolume(it) },
                     onValueChangeFinished = { viewModel.previewTts() },
                     valueRange = 0.0f..1.0f,
-                    leftLabel = "小さく",
-                    rightLabel = "大きく",
+                    leftLabel = "Bajo",
+                    rightLabel = "Alto",
                     valueLabel = "${(radioSettings.ttsVolume * 100).toInt()}%",
                 )
             }
 
-            // Section 2: ラジオ演出
-            SettingsSectionLabel("ラジオ演出")
+            // Section 2: Modo descubrimiento
+            SettingsSectionLabel("Modo descubrimiento")
+            DiscoveryModeCard()
+
+            // Section 3: Efectos de radio
+            SettingsSectionLabel("Efectos de radio")
             RadioFeaturesToggleCard()
             Spacer(Modifier.height(8.dp))
             Box(Modifier.alpha(if (radioSettings.radioFeaturesEnabled) 1f else 0.45f)) {
                 RadioPerformanceCard(detailMode = detailMode, isLlmReady = isLlmReady)
             }
 
-            // Section 3: AI生成
-            SettingsSectionLabel("AI 生成")
+            // Section 4: Generación con IA
+            SettingsSectionLabel("Generación con IA")
             AiGenerationCard()
             Spacer(Modifier.height(8.dp))
             Box(Modifier.alpha(if (isLlmReady) 1f else 0.5f)) {
                 FreeTalkCard(detailMode = detailMode, isLlmReady = isLlmReady)
             }
 
-            // Section 4: キャッシュ（詳細のみ）
+            // Section 5: Caché (solo modo detallado)
             if (detailMode) {
-                SettingsSectionLabel("キャッシュ")
+                SettingsSectionLabel("Caché")
                 SettingsCard {
                     Row(
                         Modifier
@@ -204,9 +208,9 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                             .padding(horizontal = 16.dp, vertical = 15.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("DJトークキャッシュ", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        Text("Caché de locuciones", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                             modifier = Modifier.weight(1f))
-                        Text("24 件 / 1.2 MB", color = DjTextDim, fontSize = 13.sp)
+                        Text("24 elementos / 1.2 MB", color = DjTextDim, fontSize = 13.sp)
                     }
                     SettingsDivider()
                     Box(
@@ -216,15 +220,15 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                             .padding(horizontal = 16.dp, vertical = 15.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("キャッシュをクリア", color = DjDanger, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        Text("Limpiar caché", color = DjDanger, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
 
-            // 最下部の補足テキスト
+            // Texto inferior
             Text(
-                if (detailMode) "詳細モード：間隔・時刻・テキストなど細かい設定を表示しています。"
-                else "簡易モード：よく使う項目だけを表示しています。「詳細」で全項目を調整できます。",
+                if (detailMode) "Modo detallado: muestra ajustes avanzados como intervalos, horarios y textos."
+                else "Modo simple: muestra solo las opciones principales. Cambia a “Detallado” para ajustar todo.",
                 color = DjTextMute,
                 fontSize = 12.sp,
                 lineHeight = 19.2.sp,
@@ -236,7 +240,7 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
 
             Spacer(Modifier.height(8.dp))
 
-            // ── このアプリについて ────────────────────────────────────
+            // ── Acerca de esta app ───────────────────────────────────
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -245,7 +249,7 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "このアプリについて",
+                    "Acerca de esta app",
                     color = DjTextDim,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -257,7 +261,85 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
     }
 }
 
-// ── Mode Switch（セグメントコントロール） ────────────────────────────
+// ── Discovery Mode Card ───────────────────────────────────────────
+
+@Composable
+private fun DiscoveryModeCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val radioSettings by viewModel.radioSettings.collectAsState()
+    val focusManager = LocalFocusManager.current
+    var uriDraft by remember(radioSettings.discoveryPlaylistUri) {
+        mutableStateOf(radioSettings.discoveryPlaylistUri ?: "")
+    }
+
+    SettingsCard {
+        SettingsToggleRow(
+            label = "Modo descubrimiento",
+            sub = "Intercala canciones de una playlist descargada automáticamente",
+            checked = radioSettings.discoveryEnabled,
+            onToggle = { viewModel.setDiscoveryEnabled(!radioSettings.discoveryEnabled) },
+        )
+        if (radioSettings.discoveryEnabled) {
+            SettingsSubPanel {
+                Text(
+                    "Playlist de Spotify (URI o enlace)",
+                    color = DjTextMute,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                OutlinedTextField(
+                    value = uriDraft,
+                    onValueChange = { raw ->
+                        val normalized = normalizeSpotifyPlaylistUri(raw)
+                        uriDraft = normalized
+                        viewModel.setDiscoveryPlaylistUri(normalized.ifBlank { null })
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 13.sp),
+                    placeholder = {
+                        Text("spotify:playlist:...", color = DjTextMute, fontSize = 13.sp)
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DjBrand,
+                        unfocusedBorderColor = DjBorder,
+                        cursorColor = DjBrand2,
+                    ),
+                )
+                Text(
+                    "En Spotify: Compartir → Copiar enlace y pégalo aquí (se convierte solo).",
+                    color = DjTextMute,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
+                )
+                Text(
+                    "Frecuencia (cada cuántas canciones)",
+                    color = DjTextMute,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 9.dp),
+                )
+                SongIntervalPills(
+                    presets = listOf(2, 3, 5, 10),
+                    currentValue = radioSettings.discoveryFrequency,
+                    onSelect = { viewModel.setDiscoveryFrequency(it) },
+                    suffix = "",
+                )
+            }
+        }
+    }
+}
+
+private fun normalizeSpotifyPlaylistUri(input: String): String {
+    val trimmed = input.trim()
+    val match = Regex("open\\.spotify\\.com/(?:intl-[a-z]+/)?playlist/([a-zA-Z0-9]+)").find(trimmed)
+    return if (match != null) "spotify:playlist:${match.groupValues[1]}" else trimmed
+}
+
+// ── Mode Switch ───────────────────────────────────────────────────
 
 @Composable
 private fun SettingsModeSwitch(detailMode: Boolean, onToggle: (Boolean) -> Unit) {
@@ -266,7 +348,7 @@ private fun SettingsModeSwitch(detailMode: Boolean, onToggle: (Boolean) -> Unit)
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Text("表示", color = DjTextMute, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+        Text("Vista", color = DjTextMute, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
             letterSpacing = 0.4.sp)
         Row(
             Modifier
@@ -276,7 +358,7 @@ private fun SettingsModeSwitch(detailMode: Boolean, onToggle: (Boolean) -> Unit)
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            listOf(false to "簡易", true to "詳細").forEach { (isDetail, label) ->
+            listOf(false to "Simple", true to "Detallado").forEach { (isDetail, label) ->
                 val active = detailMode == isDetail
                 Box(
                     Modifier
@@ -286,13 +368,13 @@ private fun SettingsModeSwitch(detailMode: Boolean, onToggle: (Boolean) -> Unit)
                             else Modifier.background(Color.Transparent)
                         )
                         .clickable { onToggle(isDetail) }
-                        .padding(horizontal = 13.dp, vertical = 7.dp),
+                        .padding(horizontal = 11.dp, vertical = 7.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         label,
                         color = if (active) Color(0xFF2A1206) else DjTextDim,
-                        fontSize = 13.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.SemiBold,
                         lineHeight = 13.sp,
                     )
@@ -333,9 +415,9 @@ private fun RadioFeaturesToggleCard(viewModel: SettingsViewModel = hiltViewModel
             SparkleIconSettings(20.dp, if (on) Color.White else DjTextMute)
         }
         Column(Modifier.weight(1f)) {
-            Text("ラジオ演出", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text("Efectos de radio", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
             Text(
-                "オフにすると曲紹介以外の演出（下記すべて）を一括で停止します",
+                "Al desactivarlo se detienen todos los segmentos inferiores excepto la presentación de canciones",
                 color = DjTextDim,
                 fontSize = 12.5.sp,
                 lineHeight = 18.75.sp,
@@ -361,17 +443,17 @@ private fun RadioPerformanceCard(
     val featuresOn = radioSettings.radioFeaturesEnabled
 
     SettingsCard {
-        // タイムコール
+        // Anuncio de hora
         SettingsToggleRow(
-            label = "タイムコール",
-            sub = "曲間に現在の時刻をアナウンス",
+            label = "Anuncio de hora",
+            sub = "Dice la hora actual entre canciones",
             checked = radioSettings.timeCallEnabled,
             enabled = featuresOn,
             onToggle = { viewModel.setTimeCall(!radioSettings.timeCallEnabled) },
         )
         if (detailMode && featuresOn && radioSettings.timeCallEnabled) {
             SettingsSubPanel {
-                Text("読み上げ間隔", color = DjTextMute, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
+                Text("Intervalo", color = DjTextMute, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(bottom = 9.dp))
                 TimeCallIntervalRow(
                     intervalMinutes = radioSettings.timeCallIntervalMinutes,
@@ -382,17 +464,17 @@ private fun RadioPerformanceCard(
 
         SettingsDivider()
 
-        // 時間帯あいさつ
+        // Saludos según la hora
         SettingsToggleRow(
-            label = "時間帯あいさつ",
-            sub = "朝・昼・夕・夜の切り替わりに一言",
+            label = "Saludos según la hora",
+            sub = "Un saludo al cambiar entre mañana, tarde y noche",
             checked = radioSettings.greetingEnabled,
             enabled = featuresOn,
             onToggle = { viewModel.setGreeting(!radioSettings.greetingEnabled) },
         )
         if (detailMode && featuresOn && radioSettings.greetingEnabled) {
             SettingsSubPanel {
-                Text("あいさつの境界時刻とフレーズ", color = DjTextMute, fontSize = 12.5.sp,
+                Text("Horarios y frases de saludo", color = DjTextMute, fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 9.dp))
                 PeriodHourSettings(
                     radioSettings = radioSettings,
@@ -404,10 +486,10 @@ private fun RadioPerformanceCard(
 
         SettingsDivider()
 
-        // ステーション ID
+        // ID de estación
         SettingsToggleRow(
-            label = "ステーション ID",
-            sub = "定期的にラジオ局名を読み上げ",
+            label = "ID de estación",
+            sub = "Anuncia periódicamente el nombre de tu radio",
             checked = radioSettings.stationIdEnabled,
             enabled = featuresOn,
             onToggle = { viewModel.setStationId(!radioSettings.stationIdEnabled) },
@@ -419,15 +501,15 @@ private fun RadioPerformanceCard(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.padding(bottom = 14.dp),
                 ) {
-                    Text("間隔", color = DjTextMute, fontSize = 12.5.sp, modifier = Modifier.width(34.dp))
+                    Text("Cada", color = DjTextMute, fontSize = 12.5.sp, modifier = Modifier.width(38.dp))
                     SongIntervalPills(
                         presets = listOf(3, 5, 10),
                         currentValue = radioSettings.stationIdIntervalSongs,
                         onSelect = { viewModel.setStationIdInterval(it) },
-                        suffix = "曲",
+                        suffix = " canc.",
                     )
                 }
-                Text("読み上げる局名・コール", color = DjTextMute, fontSize = 12.5.sp,
+                Text("Nombre de estación y frases", color = DjTextMute, fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 9.dp))
                 StationIdTextsEditor(
                     texts = radioSettings.stationIdTexts,
@@ -438,10 +520,10 @@ private fun RadioPerformanceCard(
 
         SettingsDivider()
 
-        // 特集アワー演出
+        // Bloque especial
         SettingsToggleRow(
-            label = "特集アワー演出",
-            sub = "プレイリスト名を定期的にアナウンス",
+            label = "Bloque especial",
+            sub = "Anuncia periódicamente el nombre de la playlist",
             checked = radioSettings.featureHourEnabled,
             enabled = featuresOn,
             onToggle = { viewModel.setFeatureHour(!radioSettings.featureHourEnabled) },
@@ -452,12 +534,12 @@ private fun RadioPerformanceCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("間隔", color = DjTextMute, fontSize = 12.5.sp, modifier = Modifier.width(34.dp))
+                    Text("Cada", color = DjTextMute, fontSize = 12.5.sp, modifier = Modifier.width(38.dp))
                     SongIntervalPills(
                         presets = listOf(5, 10, 15),
                         currentValue = radioSettings.featureHourIntervalSongs,
                         onSelect = { viewModel.setFeatureHourInterval(it) },
-                        suffix = "曲",
+                        suffix = " canc.",
                     )
                 }
             }
@@ -466,8 +548,8 @@ private fun RadioPerformanceCard(
         SettingsDivider()
 
         SettingsToggleRow(
-            label = "音楽アニバーサリートーク",
-            sub = "リリースから5年・10年などの節目を紹介",
+            label = "Efemérides musicales",
+            sub = "Comenta hitos como 5 o 10 años desde el lanzamiento",
             checked = radioSettings.anniversaryTalkEnabled,
             enabled = featuresOn,
             onToggle = { viewModel.setAnniversaryTalk(!radioSettings.anniversaryTalkEnabled) },
@@ -475,17 +557,17 @@ private fun RadioPerformanceCard(
 
         SettingsDivider()
 
-        // ニュース読み上げ
+        // Noticias
         SettingsToggleRow(
-            label = "ニュース読み上げ",
-            sub = "NHKニュースを朝・昼・夕方・夜の各1回、曲間に読み上げ",
+            label = "Noticias",
+            sub = "Lee titulares entre canciones (descargados solo por Wi-Fi)",
             checked = radioSettings.newsEnabled,
             enabled = featuresOn,
             onToggle = { viewModel.setNewsEnabled(!radioSettings.newsEnabled) },
         )
         if (detailMode && featuresOn && radioSettings.newsEnabled) {
             SettingsSubPanel {
-                Text("読み上げる時間帯", color = DjTextMute, fontSize = 12.5.sp,
+                Text("Horarios de lectura", color = DjTextMute, fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 9.dp))
                 Column(
                     Modifier
@@ -495,10 +577,10 @@ private fun RadioPerformanceCard(
                         .border(1.dp, DjBorder, RoundedCornerShape(10.dp)),
                 ) {
                     listOf(
-                        Triple("朝（6〜11時）", radioSettings.newsMorningEnabled) { viewModel.setNewsMorningEnabled(!radioSettings.newsMorningEnabled) },
-                        Triple("昼（12〜15時）", radioSettings.newsNoonEnabled) { viewModel.setNewsNoonEnabled(!radioSettings.newsNoonEnabled) },
-                        Triple("夕方（17〜20時）", radioSettings.newsEveningEnabled) { viewModel.setNewsEveningEnabled(!radioSettings.newsEveningEnabled) },
-                        Triple("夜（21〜24時）", radioSettings.newsNightEnabled) { viewModel.setNewsNightEnabled(!radioSettings.newsNightEnabled) },
+                        Triple("Mañana (6:00–11:00)", radioSettings.newsMorningEnabled) { viewModel.setNewsMorningEnabled(!radioSettings.newsMorningEnabled) },
+                        Triple("Mediodía (12:00–15:00)", radioSettings.newsNoonEnabled) { viewModel.setNewsNoonEnabled(!radioSettings.newsNoonEnabled) },
+                        Triple("Tarde (17:00–20:00)", radioSettings.newsEveningEnabled) { viewModel.setNewsEveningEnabled(!radioSettings.newsEveningEnabled) },
+                        Triple("Noche (21:00–24:00)", radioSettings.newsNightEnabled) { viewModel.setNewsNightEnabled(!radioSettings.newsNightEnabled) },
                     ).forEachIndexed { i, (label, checked, toggle) ->
                         if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 14.dp).height(1.dp).background(DjBorder))
                         SettingsToggleRow(label = label, checked = checked, enabled = featuresOn, onToggle = toggle)
@@ -509,10 +591,10 @@ private fun RadioPerformanceCard(
 
         SettingsDivider()
 
-        // 天気予報読み上げ
+        // Pronóstico del clima
         SettingsToggleRow(
-            label = "天気予報読み上げ",
-            sub = "6〜12時は今日の天気、18〜24時は明日の天気をお知らせ",
+            label = "Pronóstico del clima",
+            sub = "Informa el clima de hoy (6–12 h) y el de mañana (18–24 h)",
             checked = radioSettings.weatherForecastEnabled,
             enabled = featuresOn,
             onToggle = { viewModel.setWeatherForecastEnabled(!radioSettings.weatherForecastEnabled) },
@@ -520,7 +602,7 @@ private fun RadioPerformanceCard(
 
         SettingsDivider()
 
-        // 天気の取得地点（簡易・詳細とも表示、天気予報直下）
+        // Ubicación del clima
         WeatherLocationRow(
             locationKey = radioSettings.weatherLocationKey,
             enabled = featuresOn && radioSettings.weatherForecastEnabled,
@@ -543,10 +625,10 @@ private fun FreeTalkCard(
 
     SettingsCard {
         SettingsToggleRow(
-            label = "フリートーク",
+            label = "Charla libre",
             sub = when {
-                !isLlmReady -> "AI DJトークをオンにすると利用できます"
-                else        -> "AIが自由なテーマで 3〜5 分のトークを挿入"
+                !isLlmReady -> "Activa “DJ con IA” para usar esta función"
+                else        -> "La IA intercala charlas de 3 a 5 min sobre temas variados"
             },
             checked = radioSettings.freeTalkEnabled,
             enabled = freeTalkEnabled,
@@ -554,7 +636,7 @@ private fun FreeTalkCard(
         )
         if (detailMode && freeTalkEnabled && radioSettings.freeTalkEnabled) {
             SettingsSubPanel {
-                Text("挿入頻度", color = DjTextMute, fontSize = 12.5.sp,
+                Text("Frecuencia", color = DjTextMute, fontSize = 12.5.sp,
                     fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 9.dp))
                 FreeTalkFrequencyRow(
                     intervalMinutes = radioSettings.freeTalkIntervalMinutes,
@@ -590,7 +672,7 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                 contentAlignment = Alignment.Center,
             ) { SparkleIconSettings(20.dp, Color.White) }
             Column(Modifier.weight(1f)) {
-                Text("AI DJトーク", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("DJ con IA", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text("Gemma 4 E2B · 2.5 GB", color = DjTextDim, fontSize = 12.5.sp,
                     modifier = Modifier.padding(top = 2.dp))
             }
@@ -603,18 +685,18 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                 Column(Modifier.padding(16.dp)) {
                     if (s is ModelState.Failed) {
                         Text(
-                            "初期化に失敗しました",
+                            "Error al inicializar el modelo",
                             color = DjBrand2, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(bottom = 12.dp),
                         )
                     }
                     BrandGradButton(
-                        label = if (s is ModelState.Failed) "再試行" else "モデルを初期化",
+                        label = if (s is ModelState.Failed) "Reintentar" else "Inicializar modelo",
                         onClick = { if (s is ModelState.Failed) viewModel.retryDownload() else viewModel.downloadModel() },
                     )
                     if (s is ModelState.Idle) {
                         Text(
-                            "モデルは既にアプリに同梱されています",
+                            "El modelo ya viene incluido en la aplicación",
                             color = DjTextMute, fontSize = 11.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
@@ -627,7 +709,7 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                 val copiedGb = String.format("%.1f", progress * 2.5f)
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("コピー中…", color = DjTextDim, fontSize = 13.sp)
+                        Text("Copiando…", color = DjTextDim, fontSize = 13.sp)
                         Text("$copiedGb GB / 2.5 GB", color = DjTextMute, fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(10.dp))
@@ -655,7 +737,7 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                         .padding(horizontal = 16.dp, vertical = 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("初期化中…", color = DjTextDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text("Inicializando…", color = DjTextDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 }
             }
             is ModelState.Ready -> {
@@ -673,7 +755,7 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                     )
                     Spacer(Modifier.width(7.dp))
                     Text(
-                        "準備完了", color = SpotifyGreen, fontSize = 13.sp,
+                        "Listo", color = SpotifyGreen, fontSize = 13.sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                     )
                 }
@@ -687,13 +769,12 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
 @Composable
 private fun FreeTalkFrequencyRow(intervalMinutes: Int, onSelect: (Int) -> Unit) {
     val presets = listOf(
-        "少ない"    to 60,
-        "普通"      to 30,
-        "多い"      to 15,
-        "とても多い" to FREE_TALK_INTERVAL_MIN,
+        "Baja"   to 60,
+        "Normal" to 30,
+        "Alta"   to 15,
+        "Máxima" to FREE_TALK_INTERVAL_MIN,
     )
     Column {
-        // 4ピル（ラベル＋分数の2行）
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -717,12 +798,12 @@ private fun FreeTalkFrequencyRow(intervalMinutes: Int, onSelect: (Int) -> Unit) 
                     Text(
                         label,
                         color = if (selected) Color(0xFF2A1206) else DjTextDim,
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
                         textAlign = TextAlign.Center,
                     )
                     Text(
-                        "${minutes}分",
+                        "${minutes} min",
                         color = if (selected) Color(0xB32A1206) else DjTextMute,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -734,13 +815,12 @@ private fun FreeTalkFrequencyRow(intervalMinutes: Int, onSelect: (Int) -> Unit) 
 
         Spacer(Modifier.height(16.dp))
 
-        // 現在値の大きな表示
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("挿入間隔", color = DjTextDim, fontSize = 13.sp)
+            Text("Intervalo", color = DjTextDim, fontSize = 13.sp)
             Spacer(Modifier.weight(1f))
             Text(
                 "$intervalMinutes",
@@ -749,12 +829,11 @@ private fun FreeTalkFrequencyRow(intervalMinutes: Int, onSelect: (Int) -> Unit) 
                 fontWeight = FontWeight.ExtraBold,
                 lineHeight = 22.sp,
             )
-            Text("分ごと", color = DjBrand2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("min", color = DjBrand2, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
         }
 
         Spacer(Modifier.height(10.dp))
 
-        // スライダー（左端=最大分数＝少ない, 右端=最小分数＝多い）
         Slider(
             value = (FREE_TALK_INTERVAL_MAX - intervalMinutes).toFloat(),
             onValueChange = { onSelect(FREE_TALK_INTERVAL_MAX - it.toInt()) },
@@ -768,8 +847,8 @@ private fun FreeTalkFrequencyRow(intervalMinutes: Int, onSelect: (Int) -> Unit) 
             ),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("${FREE_TALK_INTERVAL_MAX}分（少なめ）", color = DjTextMute, fontSize = 11.5.sp)
-            Text("${FREE_TALK_INTERVAL_MIN}分（多め）", color = DjTextMute, fontSize = 11.5.sp)
+            Text("${FREE_TALK_INTERVAL_MAX} min (menos)", color = DjTextMute, fontSize = 11.5.sp)
+            Text("${FREE_TALK_INTERVAL_MIN} min (más)", color = DjTextMute, fontSize = 11.5.sp)
         }
     }
 }
@@ -793,8 +872,8 @@ private fun WeatherLocationRow(locationKey: String, enabled: Boolean, onSelect: 
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Column(Modifier.weight(1f)) {
-                Text("天気の取得地点", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("天気予報・フリートークの天気素材に使用", color = DjTextDim, fontSize = 12.5.sp,
+                Text("Ubicación del clima", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("Usada para el pronóstico y comentarios del DJ", color = DjTextDim, fontSize = 12.5.sp,
                     modifier = Modifier.padding(top = 3.dp))
             }
             Row(
@@ -808,7 +887,6 @@ private fun WeatherLocationRow(locationKey: String, enabled: Boolean, onSelect: 
             ) {
                 Text(current.name, color = DjBrand2, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 Canvas(Modifier.size(15.dp)) {
-                    // chevron down icon
                     val s = size.minDimension / 24f
                     val path = Path().apply {
                         moveTo(6 * s, 9 * s)
@@ -873,11 +951,11 @@ private fun TimeCallIntervalRow(intervalMinutes: Int, onSelect: (Int) -> Unit) {
                     )
                     .border(1.dp, if (selected) Color.Transparent else DjBorder, RoundedCornerShape(9.dp))
                     .clickable { onSelect(minutes) }
-                    .padding(horizontal = 15.dp, vertical = 8.dp),
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
-                    "${minutes}分",
+                    "$minutes min",
                     color = if (selected) Color(0xFF2A1206) else DjTextDim,
                     fontSize = 13.sp,
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
@@ -901,7 +979,7 @@ private fun SongIntervalPills(presets: List<Int>, currentValue: Int, onSelect: (
                     )
                     .border(1.dp, if (selected) Color.Transparent else DjBorder, RoundedCornerShape(9.dp))
                     .clickable { onSelect(preset) }
-                    .padding(horizontal = 15.dp, vertical = 8.dp),
+                    .padding(horizontal = 13.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(
@@ -937,7 +1015,7 @@ private fun StationIdTextsEditor(texts: List<String>, onChange: (List<String>) -
                     singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 14.sp),
                     placeholder = {
-                        Text("ステーションID文言", color = DjTextMute, fontSize = 13.sp)
+                        Text("Frase de la estación", color = DjTextMute, fontSize = 13.sp)
                     },
                     suffix = {
                         Text(
@@ -987,7 +1065,7 @@ private fun StationIdTextsEditor(texts: List<String>, onChange: (List<String>) -
                     drawLine(Color(0xFF9B9BA7), Offset(5 * s, 12 * s), Offset(19 * s, 12 * s), strokeWidth = 2.2f * s, cap = StrokeCap.Round)
                 }
                 Spacer(Modifier.width(6.dp))
-                Text("コールを追加", color = DjTextDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text("Agregar frase", color = DjTextDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -1002,10 +1080,10 @@ private fun PeriodHourSettings(
     val focusManager = LocalFocusManager.current
     data class PeriodRow(val period: TimePeriod, val label: String, val hour: Int, val greeting: String)
     val periods = listOf(
-        PeriodRow(TimePeriod.MORNING, "朝", radioSettings.morningHour, radioSettings.morningGreeting),
-        PeriodRow(TimePeriod.NOON,    "昼", radioSettings.noonHour,    radioSettings.noonGreeting),
-        PeriodRow(TimePeriod.EVENING, "夕", radioSettings.eveningHour, radioSettings.eveningGreeting),
-        PeriodRow(TimePeriod.NIGHT,   "夜", radioSettings.nightHour,   radioSettings.nightGreeting),
+        PeriodRow(TimePeriod.MORNING, "Mañana",   radioSettings.morningHour, radioSettings.morningGreeting),
+        PeriodRow(TimePeriod.NOON,    "Mediodía", radioSettings.noonHour,    radioSettings.noonGreeting),
+        PeriodRow(TimePeriod.EVENING, "Tarde",    radioSettings.eveningHour, radioSettings.eveningGreeting),
+        PeriodRow(TimePeriod.NIGHT,   "Noche",    radioSettings.nightHour,   radioSettings.nightGreeting),
     )
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         periods.forEach { row ->
@@ -1015,8 +1093,8 @@ private fun PeriodHourSettings(
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
                     Text(row.label, color = DjBrand2, fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold, modifier = Modifier.width(22.dp))
-                    // − ボタン
+                        fontWeight = FontWeight.SemiBold, modifier = Modifier.width(68.dp))
+                    // Botón −
                     Box(
                         Modifier
                             .size(28.dp)
@@ -1032,14 +1110,14 @@ private fun PeriodHourSettings(
                         }
                     }
                     Text(
-                        String.format("%02d時", row.hour),
+                        String.format("%02d:00", row.hour),
                         color = DjText,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.width(42.dp),
+                        modifier = Modifier.width(52.dp),
                         textAlign = TextAlign.Center,
                     )
-                    // ＋ ボタン
+                    // Botón ＋
                     Box(
                         Modifier
                             .size(28.dp)
@@ -1057,7 +1135,6 @@ private fun PeriodHourSettings(
                     }
                 }
 
-                // 挨拶文入力
                 var draft by remember(row.greeting) { mutableStateOf(row.greeting) }
                 OutlinedTextField(
                     value = draft,
@@ -1071,7 +1148,7 @@ private fun PeriodHourSettings(
                     singleLine = true,
                     textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 14.sp),
                     placeholder = {
-                        Text("挨拶文（最大${GREETING_MAX_LENGTH}文字）", color = DjTextMute, fontSize = 13.sp)
+                        Text("Saludo (máx. ${GREETING_MAX_LENGTH} caracteres)", color = DjTextMute, fontSize = 13.sp)
                     },
                     suffix = {
                         Text(
@@ -1157,7 +1234,6 @@ private fun SettingsSubPanel(content: @Composable () -> Unit) {
         ) {
             content()
         }
-        // 左アクセント縦線（top/bottom に 12dp の内側余白）
         Box(
             Modifier
                 .matchParentSize()

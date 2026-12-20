@@ -43,6 +43,22 @@ class SettingsViewModel @Inject constructor(
         radioSettingsStore.update(radioSettingsStore.settings.copy(radioFeaturesEnabled = enabled))
     }
 
+    fun setDiscoveryEnabled(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(discoveryEnabled = enabled))
+    }
+
+    fun setDiscoveryPlaylistUri(uri: String?) {
+        radioSettingsStore.update(
+            radioSettingsStore.settings.copy(discoveryPlaylistUri = uri?.trim()?.ifBlank { null })
+        )
+    }
+
+    fun setDiscoveryFrequency(songs: Int) {
+        radioSettingsStore.update(
+            radioSettingsStore.settings.copy(discoveryFrequency = songs.coerceIn(1, 99))
+        )
+    }
+
     fun setTimeCall(enabled: Boolean) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(timeCallEnabled = enabled))
     }
@@ -167,7 +183,7 @@ class SettingsViewModel @Inject constructor(
         ttsService.setVolume(s.ttsVolume)
         previewJob?.cancel()
         previewJob = viewModelScope.launch {
-            ttsService.speak("読み上げのテストです。速さ、声の高さ、音量を確認してください。")
+            ttsService.speak("Esta es una prueba de voz. Ajusta la velocidad, el tono y el volumen.")
         }
     }
 }

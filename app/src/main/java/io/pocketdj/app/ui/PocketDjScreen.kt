@@ -140,15 +140,10 @@ fun PocketDjScreen(
             )
         }
 
-        // TTS再生中オーバーレイ (G): 画面全体の上にスライドイン
         TTSOverlayLayer(ttsOverlay = ttsOverlay, onSkip = viewModel::onSkipTts)
     }
 }
 
-/**
- * メインラジオ画面の本体（ステートレス）。
- * [PocketDjScreen] からの通常利用に加え、debug ソースセットのデモモードからも同じ描画を再利用する。
- */
 @Composable
 internal fun PocketDjScreenContent(
     state: ScreenState,
@@ -196,10 +191,6 @@ internal fun PocketDjScreenContent(
     }
 }
 
-/**
- * TTS 読み上げ中オーバーレイのレイヤー（ステートレス）。
- * 画面全体の上にボトムシートをスライドイン/アウトする。
- */
 @Composable
 internal fun TTSOverlayLayer(ttsOverlay: TTSOverlay?, onSkip: () -> Unit) {
     AnimatedVisibility(
@@ -275,12 +266,12 @@ private fun DisconnectedScreen(
     isReAuth: Boolean,
     onConnectSpotify: () -> Unit,
 ) {
-    val title = if (isReAuth) "Spotifyの再連携が必要です" else "Spotifyと連携する"
+    val title = if (isReAuth) "Necesitas volver a vincular Spotify" else "Vincular con Spotify"
     val description = if (isReAuth)
-        "Spotify の認証が切れています。\n再連携するとキューとDJトークが復活します。"
+        "La sesión de Spotify ha expirado.\nVuelve a vincular para recuperar la cola y la voz del DJ."
     else
-        "曲のキュー表示と DJトーク読み上げには\nSpotify アカウントの連携が必要です。"
-    val buttonLabel = if (isReAuth) "Spotifyと再連携する" else "Spotifyを開いて連携"
+        "Para ver la cola de canciones y escuchar al DJ,\nnecesitas vincular tu cuenta de Spotify."
+    val buttonLabel = if (isReAuth) "Volver a vincular Spotify" else "Abrir Spotify y vincular"
 
     Column(
         Modifier
@@ -296,7 +287,6 @@ private fun DisconnectedScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // PocketDJ ◌ Spotify glyph row
             Row(
                 Modifier.padding(bottom = 28.dp),
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -415,7 +405,6 @@ private fun GeneratingScreen(
 
 // ── Header ────────────────────────────────────────────────────────
 
-/** メイン画面ヘッダー: 左=PocketDJバッジ+アプリ名、右=Spotifyピル+設定アイコン */
 @Composable
 private fun MainHeader(onOpenSpotify: () -> Unit, onOpenSettings: () -> Unit) {
     Row(
@@ -426,18 +415,16 @@ private fun MainHeader(onOpenSpotify: () -> Unit, onOpenSettings: () -> Unit) {
             .padding(start = 16.dp, top = 8.dp, end = 12.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Left: Pocket DJ branding
         PocketDjBadge(size = 28.dp)
         Spacer(Modifier.width(8.dp))
         Text(
-            "無限ラジオ",
+            "Pocket DJ",
             color = DjText,
             fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
             letterSpacing = 0.3.sp,
         )
         Spacer(Modifier.weight(1f))
-        // Right: Spotify pill + settings
         SpotifyPill(onOpenSpotify)
         Spacer(Modifier.width(4.dp))
         IconButton(onClick = onOpenSettings, modifier = Modifier.size(36.dp)) {
@@ -446,7 +433,6 @@ private fun MainHeader(onOpenSpotify: () -> Unit, onOpenSettings: () -> Unit) {
     }
 }
 
-/** Disconnected/Error 系ヘッダー: 中央テキストのみ */
 @Composable
 private fun DisconnectedHeader() {
     Row(
@@ -459,13 +445,12 @@ private fun DisconnectedHeader() {
         horizontalArrangement = Arrangement.Center,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("無限ラジオ", color = DjTextDim, fontSize = 11.sp, letterSpacing = 0.4.sp)
-            Text("未接続", color = DjTextMute, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+            Text("Pocket DJ", color = DjTextDim, fontSize = 11.sp, letterSpacing = 0.4.sp)
+            Text("Desconectado", color = DjTextMute, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }
 
-/** ヘッダー左端のサンセットバッジ (28dp 円 + sparkle) */
 @Composable
 private fun PocketDjBadge(size: Dp = 28.dp) {
     Box(
@@ -520,16 +505,13 @@ private fun NowPlayingSection(
 
     Column(Modifier.padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = 18.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            // アルバムアート（グローレイヤー + アートワーク）
             Box(contentAlignment = Alignment.Center) {
-                // グロー: Unbounded blur でアートワーク外周に橙色を滲み出す
                 Box(
                     Modifier
                         .size(72.dp)
                         .blur(20.dp, edgeTreatment = BlurredEdgeTreatment.Unbounded)
                         .background(Color(0xFFFF7A59).copy(alpha = effectiveGlow), RoundedCornerShape(10.dp))
                 )
-                // アートワーク本体（グロー Box の上に重ねる）
                 Box(
                     Modifier
                         .size(72.dp)
@@ -558,7 +540,6 @@ private fun NowPlayingSection(
             }
         }
         Spacer(Modifier.height(14.dp))
-        // シーク可能プログレスバー（tap と drag を1つの pointerInput で処理して競合を避ける）
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -604,7 +585,6 @@ private fun NowPlayingSection(
 
 // ── DJ Intro Card ─────────────────────────────────────────────────
 
-/** DJ紹介ON状態カード (A): バッジ行 + トグル + 紹介文 + フッター */
 @Composable
 private fun DjIntroCard(
     focus: DjFocusState,
@@ -625,7 +605,6 @@ private fun DjIntroCard(
             .padding(start = 16.dp, end = 16.dp, bottom = 16.dp)
             .clip(RoundedCornerShape(18.dp))
             .drawBehind {
-                // Composite background: vertical + 2 radial gradients
                 drawRect(
                     Brush.verticalGradient(
                         0f to Color(0x21FF7A59),
@@ -651,12 +630,10 @@ private fun DjIntroCard(
             .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(18.dp))
     ) {
         Column(Modifier.padding(start = 16.dp, top = 18.dp, end = 16.dp, bottom = 14.dp)) {
-            // Badge row with toggle
             Row(
                 Modifier.fillMaxWidth().padding(bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Badge with radial halo (-4dp outside)
                 Box(
                     Modifier
                         .size(28.dp)
@@ -675,7 +652,7 @@ private fun DjIntroCard(
                 ) { SparkleIcon(16.dp, Color.White) }
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    "無限ラジオ・曲の紹介",
+                    "Pocket DJ · Presentación",
                     color = DjBrand2, fontSize = 12.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 0.6.sp,
                 )
@@ -685,9 +662,9 @@ private fun DjIntroCard(
             val bracketStyle = SpanStyle(color = DjBrand2, fontWeight = FontWeight.Bold)
             Text(
                 buildAnnotatedString {
-                    pushStyle(bracketStyle); append("「"); pop()
+                    pushStyle(bracketStyle); append("“"); pop()
                     append(text)
-                    pushStyle(bracketStyle); append("」"); pop()
+                    pushStyle(bracketStyle); append("”"); pop()
                 },
                 color = DjText, fontSize = 14.sp, lineHeight = (14 * 1.7).sp,
                 letterSpacing = 0.1.sp,
@@ -695,7 +672,6 @@ private fun DjIntroCard(
             CardFooter(displayTrack, generating = false)
         }
 
-        // Edge sweep: pdjEdgeSweep 4s opacity 0.55 ↔ 1.0
         Canvas(
             Modifier
                 .fillMaxWidth()
@@ -716,7 +692,6 @@ private fun DjIntroCard(
     }
 }
 
-/** DJ紹介OFF状態カード (A2): コンパクト休止表示 */
 @Composable
 private fun DjIntroCardOff(onDjToggle: () -> Unit) {
     Row(
@@ -730,7 +705,6 @@ private fun DjIntroCardOff(onDjToggle: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // Dim badge
         Box(
             Modifier
                 .size(28.dp)
@@ -740,15 +714,14 @@ private fun DjIntroCardOff(onDjToggle: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) { SparkleIcon(14.dp, DjTextMute) }
         Column(Modifier.weight(1f)) {
-            Text("曲の紹介は休止中", color = DjTextDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-            Text("オンにすると曲間でDJが話します", color = DjTextMute, fontSize = 11.sp,
+            Text("Presentación en pausa", color = DjTextDim, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+            Text("Actívalo para que el DJ hable entre canciones", color = DjTextMute, fontSize = 11.sp,
                 modifier = Modifier.padding(top = 2.dp))
         }
         DjToggle(on = false, onClick = onDjToggle)
     }
 }
 
-/** 42×24dp のカスタムトグルスイッチ */
 @Composable
 private fun DjToggle(on: Boolean, onClick: () -> Unit) {
     Box(
@@ -798,7 +771,7 @@ private fun GeneratingDjCard(track: TrackUiModel, onDjToggle: () -> Unit = {}) {
                 contentAlignment = Alignment.Center,
             ) { SparkleIcon(14.dp, Color.White) }
             Spacer(Modifier.width(8.dp))
-            Text("無限ラジオ・曲の紹介", color = DjBrand2, fontSize = 12.sp,
+            Text("Pocket DJ · Presentación", color = DjBrand2, fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold, letterSpacing = 0.4.sp)
             Spacer(Modifier.width(6.dp))
             ThinkingDots()
@@ -832,9 +805,9 @@ private fun CardFooter(track: TrackUiModel, generating: Boolean) {
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (generating) {
-                AnimatedWaveBars(); Text("聴き取り中…", color = DjBrand2, fontSize = 11.sp)
+                AnimatedWaveBars(); Text("Preparando…", color = DjBrand2, fontSize = 11.sp)
             } else {
-                MiniWaveBars(); Text("曲前に再生", color = DjBrand2, fontSize = 11.sp)
+                MiniWaveBars(); Text("Antes de la canción", color = DjBrand2, fontSize = 11.sp)
             }
         }
     }
@@ -851,7 +824,7 @@ private fun QueueSection(
 ) {
     Column(Modifier.padding(horizontal = 8.dp).padding(top = 4.dp, bottom = 12.dp)) {
         QueueHeader(
-            label = "次に再生",
+            label = "A continuación",
             action = {
                 Row(
                     Modifier.clickable(onClick = onEditPlaylist).padding(4.dp),
@@ -859,12 +832,11 @@ private fun QueueSection(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     SpotifyGlyphIcon(12.dp)
-                    Text("Spotifyで編集", color = DjTextDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Editar en Spotify", color = DjTextDim, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = DjTextDim, modifier = Modifier.size(10.dp))
                 }
             }
         )
-        // 現在再生中をキュー先頭に表示（Spotify UI と同様）
         QueueRow(
             track = current,
             highlight = true,
@@ -1193,16 +1165,11 @@ private fun ShimmerLine(fraction: Float) {
 
 // ── TTS Overlay (G) ───────────────────────────────────────────────
 
-/**
- * TTS読み上げ中に画面全体を覆うボトムシート型オーバーレイ。
- * ディムレイヤー + カスタムシートで構成し、テキストをタイプライター式に表示する。
- */
 @Composable
 private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
     val fullText = overlay.spokenSoFar
     var displayedChars by remember { mutableIntStateOf(0) }
 
-    // テキストを段階的に表示（文字/80msのペース）。TTS終了でオーバーレイ自体が消える。
     LaunchedEffect(fullText) {
         displayedChars = 0
         for (i in fullText.indices) {
@@ -1214,20 +1181,17 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
     val isTyping = displayedChars < fullText.length
 
     Box(Modifier.fillMaxSize()) {
-        // ── Dim overlay ──────────────────────────────────────────
         Box(
             Modifier
                 .fillMaxSize()
                 .background(Color(0x80000000))
         )
 
-        // ── Bottom sheet ─────────────────────────────────────────
         Column(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .drawBehind {
-                    // 上端ボーダー (brandSoftBorder)
                     drawLine(DjBrandSoftBorder, Offset(0f, 0f), Offset(size.width, 0f), 1.dp.toPx())
                 }
                 .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
@@ -1236,7 +1200,6 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
                 )
                 .padding(start = 20.dp, top = 16.dp, end = 20.dp, bottom = 32.dp)
         ) {
-            // Handle
             Box(
                 Modifier
                     .align(Alignment.CenterHorizontally)
@@ -1247,7 +1210,6 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
 
             Spacer(Modifier.height(18.dp))
 
-            // Header: pulsing badge + "DJ が話しています" + wave
             val inf = rememberInfiniteTransition(label = "ttsHeaderPulse")
             val pulseScale by inf.animateFloat(
                 1f, 1.1f,
@@ -1268,7 +1230,7 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) { SparkleIcon(16.dp, Color.White) }
                 Text(
-                    "DJ が話しています",
+                    "El DJ está hablando",
                     color = DjBrand2,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
@@ -1280,7 +1242,6 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
 
             Spacer(Modifier.height(14.dp))
 
-            // Spoken text with bracket decoration (最大高さを制限してスキップボタンを常に表示)
             val textScrollState = rememberScrollState()
             LaunchedEffect(displayText) { textScrollState.animateScrollTo(textScrollState.maxValue) }
             val bracketStyle = SpanStyle(color = DjBrand2, fontWeight = FontWeight.Bold)
@@ -1291,10 +1252,10 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
             ) {
                 Text(
                     buildAnnotatedString {
-                        pushStyle(bracketStyle); append("「"); pop()
+                        pushStyle(bracketStyle); append("“"); pop()
                         append(displayText)
                         if (isTyping) append("…")
-                        pushStyle(bracketStyle); append("」"); pop()
+                        pushStyle(bracketStyle); append("”"); pop()
                     },
                     color = DjText,
                     fontSize = 15.sp,
@@ -1303,7 +1264,6 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
                 )
             }
 
-            // Divider
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -1312,14 +1272,12 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
                     .background(DjBorder)
             )
 
-            // Footer: next track + skip button
             val nextTrack = overlay.nextTrack
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                // アルバムアート（グロー付き）
                 Box(contentAlignment = Alignment.Center) {
                     val inf = rememberInfiniteTransition(label = "overlayAlbumGlow")
                     val glowAlpha by inf.animateFloat(
@@ -1345,7 +1303,7 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
                 Column(Modifier.weight(1f)) {
                     if (nextTrack.title.isNotEmpty()) {
                         Text(
-                            "次の曲",
+                            "Siguiente canción",
                             color = DjBrand2, fontSize = 10.sp,
                             fontWeight = FontWeight.Bold, letterSpacing = 0.4.sp,
                             modifier = Modifier.padding(bottom = 2.dp),
@@ -1363,7 +1321,7 @@ private fun TTSOverlaySheet(overlay: TTSOverlay, onSkip: () -> Unit) {
                     }
                 }
                 Text(
-                    "スキップ",
+                    "Omitir",
                     color = DjTextMute,
                     fontSize = 12.sp,
                     modifier = Modifier

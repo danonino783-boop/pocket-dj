@@ -38,6 +38,9 @@ private const val KEY_NEWS_NOON_ENABLED     = "news_noon_enabled"
 private const val KEY_NEWS_EVENING_ENABLED  = "news_evening_enabled"
 private const val KEY_NEWS_NIGHT_ENABLED    = "news_night_enabled"
 private const val KEY_RADIO_FEATURES_ENABLED = "radio_features_enabled"
+private const val KEY_DISCOVERY_ENABLED      = "discovery_enabled"
+private const val KEY_DISCOVERY_PLAYLIST_URI = "discovery_playlist_uri"
+private const val KEY_DISCOVERY_FREQUENCY    = "discovery_frequency"
 
 class RadioSettingsStore(context: Context) {
 
@@ -82,6 +85,9 @@ class RadioSettingsStore(context: Context) {
             .putBoolean(KEY_NEWS_NOON_ENABLED,    settings.newsNoonEnabled)
             .putBoolean(KEY_NEWS_EVENING_ENABLED, settings.newsEveningEnabled)
             .putBoolean(KEY_NEWS_NIGHT_ENABLED,   settings.newsNightEnabled)
+            .putBoolean(KEY_DISCOVERY_ENABLED,      settings.discoveryEnabled)
+            .putString(KEY_DISCOVERY_PLAYLIST_URI,  settings.discoveryPlaylistUri)
+            .putInt(KEY_DISCOVERY_FREQUENCY,        settings.discoveryFrequency)
             .apply()
         _settingsFlow.value = settings
     }
@@ -92,7 +98,7 @@ class RadioSettingsStore(context: Context) {
         val stationIdTexts = stationIdTextsRaw
             ?.split("\n")
             ?.filter { it.isNotBlank() }
-            ?.map { it.replace("Pocket DJ", "無限ラジオ") }
+            ?.map { it.replace("無限ラジオ", "Pocket DJ") }
             ?.takeIf { it.isNotEmpty() }
             ?: defaults.stationIdTexts
         return RadioSettings(
@@ -134,6 +140,9 @@ class RadioSettingsStore(context: Context) {
             newsNoonEnabled     = prefs.getBoolean(KEY_NEWS_NOON_ENABLED,    true),
             newsEveningEnabled  = prefs.getBoolean(KEY_NEWS_EVENING_ENABLED, true),
             newsNightEnabled    = prefs.getBoolean(KEY_NEWS_NIGHT_ENABLED,   true),
+            discoveryEnabled     = prefs.getBoolean(KEY_DISCOVERY_ENABLED,      defaults.discoveryEnabled),
+            discoveryPlaylistUri = prefs.getString(KEY_DISCOVERY_PLAYLIST_URI,  defaults.discoveryPlaylistUri),
+            discoveryFrequency   = prefs.getInt(KEY_DISCOVERY_FREQUENCY,        defaults.discoveryFrequency),
         )
     }
 }

@@ -88,7 +88,7 @@ fun AboutScreen(onBack: () -> Unit) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = DjText, modifier = Modifier.size(24.dp))
                 }
                 Text(
-                    "このアプリについて",
+                    "Acerca de esta app",
                     color = DjText,
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
@@ -112,7 +112,6 @@ fun AboutScreen(onBack: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
 
-            // アイコン（adaptive icon は painterResource 非対応のため drawable 経由で取得）
             val iconBitmap = remember {
                 context.packageManager
                     .getApplicationIcon(context.packageName)
@@ -129,24 +128,23 @@ fun AboutScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(16.dp))
 
-            // アプリ名 & バージョン
             Text(
-                "無限ラジオ",
+                "Pocket DJ",
                 color = DjText,
                 fontSize = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                "バージョン $versionName",
+                "Versión $versionName",
                 color = DjTextMute,
                 fontSize = 13.sp,
             )
 
             Spacer(Modifier.height(36.dp))
 
-            // ── 制作者 ────────────────────────────────────────────
-            AboutSectionLabel("制作者")
+            // ── Desarrollador ───────────────────────────────────────
+            AboutSectionLabel("DESARROLLADOR")
             AboutLinkRow(
                 label = "notdefine-soft",
                 url = "https://notdefine.com/links/",
@@ -157,18 +155,18 @@ fun AboutScreen(onBack: () -> Unit) {
 
             Spacer(Modifier.height(28.dp))
 
-            // ── テクノロジー ──────────────────────────────────────
-            AboutSectionLabel("テクノロジー")
+            // ── Tecnología ──────────────────────────────────────────
+            AboutSectionLabel("TECNOLOGÍA")
             AboutInfoCard {
-                AboutInfoRow("AI 音楽解説", "LiteRT-LM")
-                AboutInfoRow("テキスト読み上げ", "Android TTS")
-                AboutInfoRow("音楽再生", "Spotify")
+                AboutInfoRow("Comentarios musicales con IA", "LiteRT-LM")
+                AboutInfoRow("Síntesis de voz (TTS)", "Android TTS")
+                AboutInfoRow("Reproducción de música", "Spotify", divider = false)
             }
 
             Spacer(Modifier.height(28.dp))
 
-            // ── オープンソース ────────────────────────────────────
-            AboutSectionLabel("オープンソースライセンス")
+            // ── Licencias de código abierto ─────────────────────────
+            AboutSectionLabel("LICENCIAS DE CÓDIGO ABIERTO")
             AboutInfoCard {
                 OSS_LIBRARIES.forEachIndexed { index, lib ->
                     AboutInfoRow(lib.name, lib.license, divider = index < OSS_LIBRARIES.lastIndex)
