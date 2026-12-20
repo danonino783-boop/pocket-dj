@@ -156,6 +156,10 @@ class PlaybackController @Inject constructor(
     private var nextWeatherScript: String? = null
     private var weatherJob: Job? = null
 
+    private var sleepTimerJob: Job? = null
+    private val _sleepTimerEndMs = MutableStateFlow<Long?>(null)
+    val sleepTimerEndMs: StateFlow<Long?> = _sleepTimerEndMs.asStateFlow()
+
     private var djEnabled = true
     private var discoverySongCount = 0
 
@@ -568,6 +572,40 @@ class PlaybackController @Inject constructor(
         ttsService.stopSpeaking()
     }
 
+    fun setSleepTimer(minutes: Int?) {
+        sleepTimerJob?.cancel()
+        sleepTimerJob = null
+        if (minutes == null || minutes <= 0) {
+            _sleepTimerEndMs.value = null
+            Log.d(TAG, "Temporizador de apagado cancelado")
+            return
+        }
+        val durationMs = minutes * 60_000L
+        val endMs = System.currentTimeMillis() + durationMs
+        _sleepTimerEndMs.value = endMs
+        Log.d(TAG, "Temporizador de apagado programado: $minutes min")
+
+        sleepTimerJob = scope.launch {
+            delay(durationMs)
+            _sleepTimerEndMs.value = null
+            Log.d(TAG, "Temporizador de apagado finalizado: despidiendo transmisión")
+            val farewell = listOf(
+                "Hasta aquí la transmisión de hoy en Pocket DJ. Descansa y nos escuchamos pronto.",
+                "Llegamos al final del programa por hoy. Que descanses, seguimos mañana con más música.",
+                "Es momento de cerrar la transmisión. Gracias por acompañarnos en Pocket DJ, buenas noches.",
+            ).random()
+            spotifyService.pause()
+            delay(PAUSE_SETTLE_MS)
+            _ttsStateFlow.value = TtsPlaybackState(text = farewell, nextTrack = null)
+            try {
+                ttsService.speak(farewell, timeoutMs = TTS_SHORT_TIMEOUT_MS)
+            } finally {
+                _ttsStateFlow.value = null
+                spotifyService.pause()
+            }
+        }
+    }
+
     // ── Generación de charla libre ───────────────────────────────────────────
 
     private suspend fun generateNextFreeTalk() {
@@ -783,5 +821,6 @@ class PlaybackController @Inject constructor(
         weatherJob?.cancel()
         freeTalkBgmPlayer.release()
         context.unregisterReceiver(noisyReceiver)
+        sleepTimerJob?.cancel()
     }
 }

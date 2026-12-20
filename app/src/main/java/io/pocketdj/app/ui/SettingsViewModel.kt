@@ -17,16 +17,24 @@ import kotlinx.coroutines.launch
 import androidx.lifecycle.viewModelScope
 import javax.inject.Inject
 import io.pocketdj.app.radio.DjPersonality
+import io.pocketdj.app.playback.PlaybackController
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val talkGeneratorService: TalkGeneratorService,
     private val radioSettingsStore: RadioSettingsStore,
+    private val playbackController: PlaybackController,
     private val ttsService: TtsService,
 ) : ViewModel() {
 
     val modelState: StateFlow<ModelState> = talkGeneratorService.modelStateFlow
     val radioSettings: StateFlow<RadioSettings> = radioSettingsStore.settingsFlow
+
+    val sleepTimerEndMs = playbackController.sleepTimerEndMs
+
+    fun setSleepTimer(minutes: Int?) {
+        playbackController.setSleepTimer(minutes)
+    }
 
     fun downloadModel() {
         viewModelScope.launch {

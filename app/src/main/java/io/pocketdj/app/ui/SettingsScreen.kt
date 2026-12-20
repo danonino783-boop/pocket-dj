@@ -92,6 +92,7 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
     BackHandler(onBack = onBack)
     val viewModel: SettingsViewModel = hiltViewModel()
     val radioSettings by viewModel.radioSettings.collectAsState()
+    val sleepTimerEndMs by viewModel.sleepTimerEndMs.collectAsState()
     val modelState by viewModel.modelState.collectAsState()
     val isLlmReady = modelState is ModelState.Ready
     var detailMode by remember { mutableStateOf(false) }
@@ -238,6 +239,11 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
             // Section 2: Modo descubrimiento
             SettingsSectionLabel("Modo descubrimiento")
             DiscoveryModeCard()
+
+            SleepTimerCard(
+                sleepTimerEndMs = sleepTimerEndMs,
+                onSelectMinutes = { viewModel.setSleepTimer(it) },
+            )
 
             // Section 3: Efectos de radio
             SettingsSectionLabel("Efectos de radio")
@@ -1462,5 +1468,64 @@ private fun SparkleIconSettings(size: androidx.compose.ui.unit.Dp, tint: Color) 
             lineTo(5 * s, 9 * s); lineTo(10.2f * s, 7.2f * s); close()
         }
         drawPath(starPath, tint)
+    }
+}
+
+@Composable
+private fun SleepTimerCard(
+    sleepTimerEndMs: Long?,
+    onSelectMinutes: (Int?) -> Unit,
+) {
+    val options: List<Pair<String, Int?>> = listOf(
+        "Off" to null,
+        "15 min" to 15,
+        "30 min" to 30,
+        "45 min" to 45,
+        "60 min" to 60,
+    )
+    val remainingMin = sleepTimerEndMs?.let { end ->
+        ((end - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L + 1L).toInt()
+    }
+
+    SettingsSectionHeader("Temporizador de apagado")
+    SettingsCard {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+            Text(
+                if (remainingMin != null) "Se apagará en aprox. $remainingMin min"
+                else "Detiene la música con una despedida del DJ",
+                color = if (remainingMin != null) DjBrand else DjTextDim,
+                fontSize = 12.5.sp,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                options.forEach { (label, mins) ->
+                    val isSelected = (mins == null && sleepTimerEndMs == null)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .then(
+                                if (isSelected) Modifier.background(Brush.linearGradient(listOf(DjBrand, DjBrand2)))
+                                else Modifier.background(Color(0x0FFFFFFF))
+                            )
+                            .border(1.dp, if (isSelected) Color.Transparent else DjBorder, RoundedCornerShape(9.dp))
+                            .clickable { onSelectMinutes(mins) }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            color = if (isSelected) Color(0xFF2A1206) else DjTextDim,
+                            fontSize = 12.sp,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
