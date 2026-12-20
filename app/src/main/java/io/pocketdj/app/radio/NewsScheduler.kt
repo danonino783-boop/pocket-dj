@@ -7,15 +7,15 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-const val NEWS_OUTRO = "以上、NHK WEBのRSSよりお届けしました。"
+const val NEWS_OUTRO = "Hasta aquí el resumen de noticias. Seguimos con la música."
 
 private const val PREFS_NAME = "news_scheduler"
 
 enum class NewsSlot(val intro: String) {
-    MORNING("おはようございます。今朝のニュースをお伝えします。"),
-    NOON("こんにちは。お昼のニュースをお伝えします。"),
-    EVENING("夕方のニュースをお伝えします。"),
-    NIGHT("夜のニュースをお伝えします。"),
+    MORNING("Buenos días. Estas son las noticias de la mañana."),
+    NOON("Buenas tardes. Vamos con el resumen informativo del mediodía."),
+    EVENING("Es momento de revisar las noticias de la tarde."),
+    NIGHT("Antes de seguir con la música, te comparto las noticias de la noche."),
 }
 
 class NewsScheduler(context: Context) {

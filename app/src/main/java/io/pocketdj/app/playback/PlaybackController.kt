@@ -63,47 +63,40 @@ private const val TAG = "PlaybackController"
 private const val PAUSE_SETTLE_MS = 400L
 private const val SPOTIFY_RETRY_DELAY_MS = 5_000L
 
-/** TTS タイムアウト: 短い読み上げ（挨拶・クロージング等） */
 private const val TTS_SHORT_TIMEOUT_MS = 15_000L
-
-/** TTS タイムアウト: 中程度の読み上げ（ニュース1件・天気予報等） */
 private const val TTS_MEDIUM_TIMEOUT_MS = 30_000L
-
-/** TTS タイムアウト: 長い読み上げ（フリートーク本文等） */
 private const val TTS_LONG_TIMEOUT_MS = 300_000L
 
-/** 曲紹介テキストがこの文字数以上のときBGMを流す */
 const val DJ_TALK_BGM_MIN_CHARS = 100
 
 private val WEATHER_INTROS_COMMON = listOf(
-    "続いて、お天気情報をお届けします。",
-    "ここで天気予報のコーナーです。",
+    "A continuación, el reporte del clima.",
+    "Es momento de revisar el pronóstico del tiempo.",
 )
 
-private val WEATHER_INTROS_TODAY = WEATHER_INTROS_COMMON + listOf("今日のお天気をお伝えします。")
-private val WEATHER_INTROS_TOMORROW = WEATHER_INTROS_COMMON + listOf("明日のお天気をお伝えします。")
+private val WEATHER_INTROS_TODAY = WEATHER_INTROS_COMMON + listOf("Así estará el clima hoy.")
+private val WEATHER_INTROS_TOMORROW = WEATHER_INTROS_COMMON + listOf("Este es el pronóstico para mañana.")
 
 private val WEATHER_OUTROS_TODAY = listOf(
-    "以上、天気予報でした。お出かけの際はご参考ください。",
-    "以上、今日のお天気でした。",
-    "お天気に気をつけて、今日も良い一日を。",
-    "それでは引き続き、音楽をお楽しみください。",
+    "Ese fue el reporte del clima. Tómalo en cuenta si vas a salir.",
+    "Hasta aquí el pronóstico de hoy.",
+    "Cuídate del clima y que tengas un excelente día.",
+    "Ahora seguimos con más música.",
 )
 
 private const val WEATHER_OUTRO_TOMORROW =
-    "明日のお出かけの参考にしてみてください。引き続き、音楽をお楽しみください。"
+    "Tómalo en cuenta para tus planes de mañana. Seguimos con más música."
 
 private val FREE_TALK_OPENINGS = listOf(
-    "ここで少し、フリートークをはさみます。",
-    "ちょっとだけ寄り道して、フリートークのお時間です。",
-    "曲の合間に、一言お話しします。",
-    "ここで一息、フリートークのコーナーです。",
-    "少しだけ、話に付き合ってもらえますか。",
-    "ここでちょっと、フリートークをお届けします。",
+    "Hacemos una pequeña pausa para charlar un momento.",
+    "Antes de la siguiente canción, te comparto algo breve.",
+    "Entre canciones, tomémonos un minuto para conversar.",
+    "Es hora de una pequeña pausa hablada aquí en la radio.",
+    "Acompáñame un momento en esta pausa antes de seguir con la música.",
 )
 
 private const val FREE_TALK_CLOSING =
-    "このコーナーはAIが考えたお話でお届けしています。フィクションを含みますので、あくまでもお楽しみとしてお聞きください。"
+    "Bueno, volvemos con la música. Seguimos en sintonía."
 
 @Singleton
 class PlaybackController @Inject constructor(
@@ -150,11 +143,9 @@ class PlaybackController @Inject constructor(
     private var pipelineJob: Job? = null
     private var isStaleModeActive = false
 
-    // フリートーク: 事前生成済みトーク
     private var nextFreeTalk: TalkGeneratorService.FreeTalkResult? = null
     private var freeTalkJob: Job? = null
 
-    // ニュース: 枕詞付きヘッドラインのリスト
     private var nextNewsScript: List<String>? = null
     private var newsJob: Job? = null
 
@@ -164,17 +155,16 @@ class PlaybackController @Inject constructor(
     private var djEnabled = true
     private var discoverySongCount = 0
 
-    // ── Flows（TalkOrchestrator へ委譲） ──────────────────────────────────────
+    // ── Flows ────────────────────────────────────────────────────────────────
 
     val talkFlow: SharedFlow<Pair<TrackInfo?, String>> = talkOrchestrator.talkFlow
     val cachedTrackKeysFlow: StateFlow<Set<String>> = talkOrchestrator.cachedTrackKeysFlow
 
-    /** TTS再生中の状態。null=再生なし、非null=再生中 */
     data class TtsPlaybackState(val text: String, val nextTrack: TrackInfo?)
     private val _ttsStateFlow = MutableStateFlow<TtsPlaybackState?>(null)
     val ttsStateFlow: StateFlow<TtsPlaybackState?> = _ttsStateFlow.asStateFlow()
 
-    // ── 公開 API ──────────────────────────────────────────────────────────────
+    // ── API pública ──────────────────────────────────────────────────────────
 
     fun setDjEnabled(enabled: Boolean) {
         djEnabled = enabled
@@ -190,28 +180,19 @@ class PlaybackController @Inject constructor(
         isStaleModeActive = isStale
     }
 
-    /** キャッシュ済みトークを覗き見る（再生消費しない）。L1→L2の順で探す */
     suspend fun peekCachedTalk(uri: String, title: String, artist: String): String? =
         talkOrchestrator.peekCachedTalk(uri, title, artist)
 
-    /** テスト用: nextNewsScript を直接セットする */
     internal fun setNextNewsScriptForTest(items: List<String>) { nextNewsScript = items }
 
-    /** テスト用: nextWeatherScript を直接セットする */
     internal fun setNextWeatherScriptForTest(script: String) { nextWeatherScript = script }
 
-    /** テスト用: isFirstConnection を直接セットする */
     internal fun setFirstConnectionForTest(value: Boolean) { isFirstConnection = value }
 
-    /** テスト用: latestSeenTrackUri を直接セットする */
     internal fun setLatestSeenTrackUriForTest(uri: String?) { latestSeenTrackUri = uri }
 
-    // ── パイプライン ──────────────────────────────────────────────────────────
+    // ── Pipeline ─────────────────────────────────────────────────────────────
 
-    /**
-     * Spotify接続・trackFlow購読を開始し、パイプラインを起動する。
-     * 既に動作中の場合は何もしない。失敗時は5秒後にリトライする。
-     */
     fun start() {
         if (pipelineJob?.isActive == true) return
         pipelineJob = scope.launch {
@@ -219,15 +200,15 @@ class PlaybackController @Inject constructor(
 
             while (isActive) {
                 try {
-                    Log.d(TAG, "Spotify接続開始")
+                    Log.d(TAG, "Iniciando conexión con Spotify")
                     spotifyService.connect()
-                    Log.d(TAG, "Spotify接続完了")
+                    Log.d(TAG, "Conexión con Spotify completada")
                     isFirstConnection = true
                     coroutineScope {
                         val trackingScope = this
                         launch {
                             spotifyService.connectionLostFlow.first()
-                            Log.w(TAG, "Spotify App Remote 切断を検知: 再接続します")
+                            Log.w(TAG, "Desconexión de Spotify App Remote detectada: reconectando")
                             trackingScope.cancel()
                         }
                         launch {
@@ -236,22 +217,22 @@ class PlaybackController @Inject constructor(
                             }
                         }
                         spotifyService.trackFlow.collect { currentTrack ->
-                            Log.d(TAG, "トラック変更: ${currentTrack.title}")
+                            Log.d(TAG, "Cambio de canción: ${currentTrack.title}")
                             onTrackEnded(currentTrack)
                             onTrackStarted(currentTrack)
                         }
                     }
                 } catch (e: TimeoutCancellationException) {
-                    Log.w(TAG, "Spotify接続タイムアウト: 5秒後にリトライ")
+                    Log.w(TAG, "Tiempo agotado conectando a Spotify: reintentando en 5s")
                     spotifyService.disconnect()
                     delay(SPOTIFY_RETRY_DELAY_MS)
                 } catch (e: CancellationException) {
                     if (!isActive) throw e
-                    Log.w(TAG, "Spotify切断による再接続: 5秒後にリトライ")
+                    Log.w(TAG, "Reconexión tras desconexión de Spotify en 5s")
                     spotifyService.disconnect()
                     delay(SPOTIFY_RETRY_DELAY_MS)
                 } catch (e: Exception) {
-                    Log.e(TAG, "パイプラインエラー: 5秒後にリトライ", e)
+                    Log.e(TAG, "Error en el pipeline: reintentando en 5s", e)
                     spotifyService.disconnect()
                     delay(SPOTIFY_RETRY_DELAY_MS)
                 }
@@ -279,32 +260,28 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    /**
-     * 曲A終了・曲B開始時に呼ばれる。
-     * startingTrack（B）のトークを使い Spotify を一時停止→TTS再生→Spotify再開する。
-     */
     suspend fun onTrackEnded(startingTrack: TrackInfo) {
         talkOrchestrator.cancelPrefetch()
 
         if (!spotifyService.isPlaying) {
-            Log.d(TAG, "Spotify停止中: ${startingTrack.title} - 紹介スキップ")
+            Log.d(TAG, "Spotify en pausa: ${startingTrack.title} - omitiendo locución")
             return
         }
 
         if (!spotifyService.isActiveDevice()) {
-            Log.d(TAG, "別デバイスで再生中: 紹介スキップ (${startingTrack.title})")
+            Log.d(TAG, "Reproduciendo en otro dispositivo: omitiendo locución (${startingTrack.title})")
             return
         }
 
         if (isFirstConnection) {
             isFirstConnection = false
-            Log.d(TAG, "初回接続: TTS スキップ (${startingTrack.title})")
+            Log.d(TAG, "Primera conexión: omitiendo TTS (${startingTrack.title})")
             return
         }
 
         val latest = latestSeenTrackUri
         if (latest != null && startingTrack.uri.isNotBlank() && startingTrack.uri != latest) {
-            Log.d(TAG, "スキップ済み: TTS スキップ (${startingTrack.title})")
+            Log.d(TAG, "Canción omitida: saltando TTS (${startingTrack.title})")
             return
         }
 
@@ -326,20 +303,21 @@ class PlaybackController @Inject constructor(
                 return
             }
         }
-        // ニュース挿入チェック（フリートークより優先）
+
+        // Noticias (prioridad sobre charla libre)
         val newsSlot = newsScheduler.shouldInsert(ftSettings)
         val newsItems = nextNewsScript
         if (newsSlot != null && newsItems != null) {
             nextNewsScript = null
             newsScheduler.markDone(newsSlot)
-            Log.d(TAG, "ニュース挿入: slot=${newsSlot.name}, ${newsItems.size}件")
+            Log.d(TAG, "Insertando noticias: slot=${newsSlot.name}, ${newsItems.size} titulares")
             spotifyService.pause()
             delay(PAUSE_SETTLE_MS)
             freeTalkBgmPlayer.fadeIn(period)
             stoppedByUser = false
             val newsUserJob = scope.launch {
                 spotifyService.playerStateFlow.filter { it.isPlaying }.first()
-                Log.d(TAG, "ユーザーが再生再開 (ニュース中): TTS中断")
+                Log.d(TAG, "Usuario reanudó reproducción (noticias): deteniendo TTS")
                 stoppedByUser = true
                 ttsService.stopSpeaking()
             }
@@ -359,21 +337,21 @@ class PlaybackController @Inject constructor(
             if (stoppedByUser) return
         }
 
-        // 天気予報挿入チェック
+        // Pronóstico del clima
         if (!paused) {
             val weatherSlot = weatherScheduler.shouldInsert(ftSettings)
             val weatherScript = nextWeatherScript
             if (weatherSlot != null && weatherScript != null) {
                 nextWeatherScript = null
                 weatherScheduler.markDone(weatherSlot)
-                Log.d(TAG, "天気予報挿入: slot=${weatherSlot.name}")
+                Log.d(TAG, "Insertando clima: slot=${weatherSlot.name}")
                 spotifyService.pause()
                 delay(PAUSE_SETTLE_MS)
                 freeTalkBgmPlayer.fadeIn(period)
                 stoppedByUser = false
                 val weatherUserJob = scope.launch {
                     spotifyService.playerStateFlow.filter { it.isPlaying }.first()
-                    Log.d(TAG, "ユーザーが再生再開 (天気予報中): TTS中断")
+                    Log.d(TAG, "Usuario reanudó reproducción (clima): deteniendo TTS")
                     stoppedByUser = true
                     ttsService.stopSpeaking()
                 }
@@ -390,17 +368,17 @@ class PlaybackController @Inject constructor(
             }
         }
 
-        // フリートーク挿入チェック
+        // Charla libre
         if (!paused && ft != null && freeTalkScheduler.shouldInsert(ftSettings)) {
             nextFreeTalk = null
-            Log.d(TAG, "フリートーク挿入: theme=${ft.theme}")
+            Log.d(TAG, "Insertando charla libre: theme=${ft.theme}")
             spotifyService.pause()
             delay(PAUSE_SETTLE_MS)
             if (ftSettings.freeTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
             stoppedByUser = false
             val ftUserJob = scope.launch {
                 spotifyService.playerStateFlow.filter { it.isPlaying }.first()
-                Log.d(TAG, "ユーザーが再生再開 (フリートーク中): TTS中断")
+                Log.d(TAG, "Usuario reanudó reproducción (charla libre): deteniendo TTS")
                 stoppedByUser = true
                 ttsService.stopSpeaking()
             }
@@ -411,7 +389,7 @@ class PlaybackController @Inject constructor(
                 val openingCompleted = ttsService.speak(opening, timeoutMs = TTS_SHORT_TIMEOUT_MS)
                 if (openingCompleted) {
                     val mainCompleted = ttsService.speak(ft.text, timeoutMs = TTS_LONG_TIMEOUT_MS)
-                    Log.d(TAG, "フリートークTTS完了")
+                    Log.d(TAG, "Charla libre completada")
                     if (mainCompleted) {
                         ttsService.speak(FREE_TALK_CLOSING, timeoutMs = TTS_SHORT_TIMEOUT_MS)
                     }
@@ -435,15 +413,15 @@ class PlaybackController @Inject constructor(
 
         if (talk == null) {
             if (isStaleModeActive) {
-                Log.d(TAG, "ステールモード+キャッシュミス: ${startingTrack.title} - フォールバック即再生")
+                Log.d(TAG, "Modo respaldo: ${startingTrack.title}")
                 talk = talkOrchestrator.generateTalkImmediate(startingTrack, musicYearInfo)
                 talkOrchestrator.backgroundLlmAndPersist(startingTrack)
             } else if (!talkGeneratorService.isReady) {
-                Log.d(TAG, "キャッシュミス+LLM未準備: ${startingTrack.title} - 紹介スキップ")
+                Log.d(TAG, "Motor no listo: omitiendo locución (${startingTrack.title})")
                 if (paused) spotifyService.resume()
                 return
             } else {
-                Log.d(TAG, "キャッシュミス: ${startingTrack.title} - フォールバック即再生")
+                Log.d(TAG, "Sin caché: generando respaldo inmediato (${startingTrack.title})")
                 talk = talkOrchestrator.generateTalkImmediate(startingTrack, musicYearInfo)
                 talkOrchestrator.backgroundLlmAndPersist(startingTrack)
             }
@@ -466,20 +444,20 @@ class PlaybackController @Inject constructor(
 
         val fullText = if (anniversaryText != null) {
             val talkWithoutTail = talk.trimEnd().let { t ->
-                listOf("それではお聞きください。", "どうぞお聞きください。", "どうぞ。")
+                listOf("Disfrútenla.", "Escuchemos.", "Aquí la tienen.")
                     .fold(t) { acc, suffix -> if (acc.endsWith(suffix)) acc.dropLast(suffix.length).trimEnd() else acc }
             }
             val tail = talkGeneratorService.randomDjTail()
-            listOf(radioText, talkWithoutTail.takeIf { it.isNotBlank() }, anniversaryText + tail)
-                .filterNotNull().joinToString("　")
+            listOf(radioText, talkWithoutTail.takeIf { it.isNotBlank() }, "$anniversaryText $tail")
+                .filterNotNull().joinToString(" ")
         } else {
             listOf(radioText, talk.takeIf { it.isNotBlank() })
                 .filterNotNull()
-                .joinToString("　")
+                .joinToString(" ")
         }
 
         if (fullText.isBlank()) {
-            Log.d(TAG, "トーク空白: スキップ")
+            Log.d(TAG, "Texto vacío: omitiendo TTS")
             if (paused) spotifyService.resume()
             return
         }
@@ -496,15 +474,15 @@ class PlaybackController @Inject constructor(
         stoppedByUser = false
         val userResumedJob = scope.launch {
             spotifyService.playerStateFlow.filter { it.isPlaying }.first()
-            Log.d(TAG, "ユーザーが再生再開 (曲紹介中): TTS中断")
+            Log.d(TAG, "Usuario reanudó reproducción (presentación): deteniendo TTS")
             stoppedByUser = true
             ttsService.stopSpeaking()
         }
         try {
             spotifyService.seekTo(0)
-            Log.d(TAG, "TTS再生: $fullText")
+            Log.d(TAG, "Reproduciendo TTS: $fullText")
             ttsService.speak(fullText)
-            Log.d(TAG, "TTS完了")
+            Log.d(TAG, "TTS completado")
         } finally {
             userResumedJob.cancel()
             _ttsStateFlow.value = null
@@ -513,25 +491,27 @@ class PlaybackController @Inject constructor(
         }
     }
 
-    /** TTS読み上げを中断してすぐに次曲を再生する */
     fun skipCurrentTts() {
         ttsService.stopSpeaking()
     }
 
-    // ── フリートーク生成 ───────────────────────────────────────────────────────
+    // ── Generación de charla libre ───────────────────────────────────────────
 
     private suspend fun generateNextFreeTalk() {
         val cal = Calendar.getInstance()
-        val weekdays = listOf("日", "月", "火", "水", "木", "金", "土")
-        val weekday = weekdays[cal.get(Calendar.DAY_OF_WEEK) - 1]
+        val weekdayKeys = listOf("日", "月", "火", "水", "木", "金", "土")
+        val weekdaysEs = listOf("domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado")
+        val dayIndex = cal.get(Calendar.DAY_OF_WEEK) - 1
+        val weekdayKey = weekdayKeys[dayIndex]
+        val weekday = weekdaysEs[dayIndex]
         val month = cal.get(Calendar.MONTH) + 1
         val day = cal.get(Calendar.DAY_OF_MONTH)
         val hour = cal.get(Calendar.HOUR_OF_DAY)
         val season = when (month) {
-            in 3..5  -> "春"
-            in 6..8  -> "夏"
-            in 9..11 -> "秋"
-            else     -> "冬"
+            in 3..5  -> "primavera"
+            in 6..8  -> "verano"
+            in 9..11 -> "otoño"
+            else     -> "invierno"
         }
         val historyThemes = freeTalkThemeHistory.getAvailableThemes()
         val preferredThemes = historyThemes.filter { theme ->
@@ -542,12 +522,11 @@ class PlaybackController @Inject constructor(
             }
         }
         val availableThemes = preferredThemes.ifEmpty { historyThemes }
-        Log.d(TAG, "FreeTalk historyThemes=${historyThemes.map{it.name}}, availableThemes=${availableThemes.map{it.name}}")
         val selectedTheme = availableThemes.randomOrNull() ?: FreeTalkTheme.DAILY_LIFE
 
         fun angleFor(theme: io.pocketdj.app.radio.FreeTalkTheme): String? =
             if (theme == FreeTalkTheme.TIME_OF_DAY) {
-                timeOfDayAngles(hour, weekday).randomOrNull()
+                timeOfDayAngles(hour, weekdayKey).randomOrNull()
             } else {
                 val raw = freeTalkThemeHistory.getAvailableAngles(theme)
                 val weekdaySeedsMap = when (theme) {
@@ -564,7 +543,7 @@ class PlaybackController @Inject constructor(
                             theme == FreeTalkTheme.DAILY_LIFE &&
                                 seed in DAILY_LIFE_NIGHT_ONLY_SEEDS   -> hour >= 19
                             weekdaySeedsMap.any { (_, seeds) -> seed in seeds } ->
-                                weekdaySeedsMap[weekday]?.contains(seed) == true
+                                weekdaySeedsMap[weekdayKey]?.contains(seed) == true
                             else -> true
                         }
                     }.ifEmpty { raw }
@@ -573,7 +552,6 @@ class PlaybackController @Inject constructor(
             }
 
         val selectedAngle = angleFor(selectedTheme)
-        Log.d(TAG, "FreeTalk selected: theme=${selectedTheme.name}, angle=$selectedAngle")
 
         var resolvedArtistName: String? = null
         val artistContext = if (selectedTheme == FreeTalkTheme.ARTIST ||
@@ -596,7 +574,6 @@ class PlaybackController @Inject constructor(
             if (cachedContext != null) {
                 talkOrchestrator.lastUsedArtistForTalk = selectedArtist
                 resolvedArtistName = selectedArtist
-                Log.d(TAG, "ARTISTテーマ: Wikipedia キャッシュヒット (artist=$selectedArtist)")
                 cachedContext
             } else {
                 val topArtist = recentList.lastOrNull()
@@ -622,7 +599,6 @@ class PlaybackController @Inject constructor(
                 .randomOrNull() ?: FreeTalkTheme.DAILY_LIFE
             effectiveTheme = fallback
             effectiveAngle = angleFor(fallback)
-            Log.d(TAG, "${selectedTheme.name}テーマ参考情報なし → フォールバック: ${fallback.name}")
         } else {
             effectiveTheme = selectedTheme
             effectiveAngle = selectedAngle
@@ -646,7 +622,7 @@ class PlaybackController @Inject constructor(
 
         val solarTermMaterial = if (effectiveTheme == FreeTalkTheme.SOLAR_TERMS) {
             getTodaySolarTerm(month, day)
-                ?.let { term -> "二十四節気「${term.name}」（${term.description}）" }
+                ?.let { term -> "Cambio de temporada: ${term.name} (${term.description})" }
         } else null
 
         val anniversaryMaterial = if (effectiveTheme == FreeTalkTheme.ANNIVERSARY) {
@@ -661,7 +637,6 @@ class PlaybackController @Inject constructor(
         } else null
 
         val material = anniversaryMaterial ?: chartMaterial ?: solarTermMaterial ?: weatherMaterial
-        Log.d(TAG, "FreeTalk material: weather=${weatherMaterial != null}, anniversary=${anniversaryMaterial != null}, chart=${chartMaterial != null}")
 
         val forceDate = (effectiveTheme == FreeTalkTheme.ANNIVERSARY ||
             effectiveTheme == FreeTalkTheme.MUSIC_RADIO) && material != null
@@ -683,10 +658,10 @@ class PlaybackController @Inject constructor(
         )
         val result = talkGeneratorService.generateFreeTalk(ctx)
         nextFreeTalk = result
-        Log.d(TAG, "フリートーク事前生成完了: theme=${result.theme}")
+        Log.d(TAG, "Charla libre pregenerada: theme=${result.theme}")
     }
 
-    // ── ニュース・天気予報生成 ─────────────────────────────────────────────────
+    // ── Noticias y clima ─────────────────────────────────────────────────────
 
     private suspend fun generateNextNews() {
         val headlines = withTimeoutOrNull(10_000L) {
@@ -694,7 +669,7 @@ class PlaybackController @Inject constructor(
         } ?: return
         if (headlines.isEmpty()) return
         nextNewsScript = talkGeneratorService.generateNewsBulletin(headlines)
-        Log.d(TAG, "ニューススクリプト生成完了: ${headlines.size}件")
+        Log.d(TAG, "Boletín de noticias generado: ${headlines.size} titulares")
     }
 
     private suspend fun generateNextWeatherScript() {
@@ -722,11 +697,11 @@ class PlaybackController @Inject constructor(
         val body = forecasts.toRegionScriptText()
         val outro = if (slot == WeatherSlot.TODAY) WEATHER_OUTROS_TODAY.random()
                     else WEATHER_OUTRO_TOMORROW
-        nextWeatherScript = "$intro$body$outro"
-        Log.d(TAG, "天気予報スクリプト生成完了: slot=${slot.name}, cities=${forecasts.size}")
+        nextWeatherScript = "$intro $body $outro"
+        Log.d(TAG, "Guion del clima generado: slot=${slot.name}, cities=${forecasts.size}")
     }
 
-    // ── ライフサイクル ────────────────────────────────────────────────────────
+    // ── Ciclo de vida ────────────────────────────────────────────────────────
 
     fun cancel() {
         pipelineJob?.cancel()

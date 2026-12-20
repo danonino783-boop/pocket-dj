@@ -11,19 +11,19 @@ import kotlin.math.roundToInt
 private const val TAG = "WeatherRepository"
 
 private const val BASE_URL = "https://api.open-meteo.com/v1/forecast"
-private const val FORECAST_CACHE_TTL_MS = 60 * 60 * 1_000L  // 1時間
+private const val FORECAST_CACHE_TTL_MS = 60 * 60 * 1_000L  // 1 hora
 
-// WMO weather interpretation codes → 日本語ラベル
+// Códigos WMO -> etiquetas en español
 private val WEATHER_CODE_LABEL = mapOf(
-    0 to "快晴",
-    1 to "晴れ", 2 to "晴れのち曇り", 3 to "曇り",
-    45 to "霧", 48 to "霧",
-    51 to "雨模様", 53 to "雨", 55 to "強い雨",
-    61 to "雨模様", 63 to "雨", 65 to "強い雨",
-    71 to "小雪", 73 to "雪", 75 to "大雪",
-    80 to "にわか雨", 81 to "雨", 82 to "強い雨",
-    85 to "にわか雪", 86 to "大雪",
-    95 to "雷雨", 96 to "雷雨", 99 to "雷雨",
+    0 to "despejado",
+    1 to "mayormente despejado", 2 to "parcialmente nublado", 3 to "nublado",
+    45 to "con neblina", 48 to "con neblina",
+    51 to "llovizna ligera", 53 to "llovizna", 55 to "llovizna fuerte",
+    61 to "lluvia ligera", 63 to "lluvia", 65 to "lluvia fuerte",
+    71 to "nevada ligera", 73 to "nieve", 75 to "nevada fuerte",
+    80 to "chubascos ligeros", 81 to "chubascos", 82 to "chubascos fuertes",
+    85 to "chubascos de nieve", 86 to "nevada intensa",
+    95 to "tormenta eléctrica", 96 to "tormenta eléctrica", 99 to "tormenta fuerte",
 )
 
 data class WeatherInfo(
@@ -34,17 +34,17 @@ data class WeatherInfo(
     val pressureHpa: Float? = null,
 )
 
-/** 気圧を体感語に変換（DJトークで自然に使える表現・数値は出さない） */
+/** Convierte la presión atmosférica en sensación física natural para el locutor. */
 private fun Float.pressureBodyFeeling(): String? = when {
-    this < 1000 -> "気圧がかなり低く、体が重く感じやすい"
-    this < 1005 -> "気圧が低めで、体への影響が出やすい"
-    this > 1025 -> "気圧が高めで、体が軽く感じやすい"
-    else        -> null  // 安定域は言及しない
+    this < 1000 -> "con la presión bastante baja, de esos días en los que el cuerpo se siente un poco pesado"
+    this < 1005 -> "con la presión algo baja"
+    this > 1025 -> "con la presión alta y un ambiente muy estable"
+    else        -> null
 }
 
 fun WeatherInfo.toMaterialText(): String {
-    val pressurePart = pressureHpa?.pressureBodyFeeling()?.let { "、$it" } ?: ""
-    return "${cityName}は${conditionLabel}で、気温${tempCelsius.roundToInt()}度ほどです${pressurePart}。"
+    val pressurePart = pressureHpa?.pressureBodyFeeling()?.let { ", $it" } ?: ""
+    return "En $cityName el cielo está $conditionLabel y la temperatura ronda los ${tempCelsius.roundToInt()} grados$pressurePart."
 }
 
 data class WeatherForecastInfo(
@@ -58,26 +58,25 @@ data class WeatherForecastInfo(
 )
 
 private val REGION_SCRIPT_HEADERS_TODAY = listOf(
-    "%sの今日のお天気です。",
-    "今日の%s地方、天気をお伝えします。",
-    "%s地方、今日の天気予報をどうぞ。",
-    "今日の%s、天気をチェックしてみましょう。",
-    "%sの天気情報です。今日はどんな空模様でしょうか。",
+    "Este es el clima de hoy para %s.",
+    "Así pinta el tiempo hoy en %s.",
+    "Vamos con el pronóstico de hoy para %s.",
+    "Revisamos cómo estará el clima hoy en %s.",
 )
 
 private val REGION_SCRIPT_HEADERS_TOMORROW = listOf(
-    "%sの明日のお天気です。",
-    "明日の%s地方、天気をお伝えします。",
-    "%s地方、明日の天気予報をどうぞ。",
-    "明日の%s、天気をチェックしてみましょう。",
+    "Este es el clima de mañana para %s.",
+    "Así pinta el tiempo mañana en %s.",
+    "Vamos con el pronóstico de mañana para %s.",
+    "Revisamos cómo estará el clima mañana en %s.",
 )
 
-private val SUNNY_CONDITIONS = setOf("快晴", "晴れ", "晴れのち曇り")
+private val SUNNY_CONDITIONS = setOf("despejado", "mayormente despejado", "parcialmente nublado")
 
 private fun tempRange(temps: List<Float>): String {
     val lo = temps.minOf { it }.roundToInt()
     val hi = temps.maxOf { it }.roundToInt()
-    return if (lo == hi) "$lo" else "$lo〜$hi"
+    return if (lo == hi) "$lo" else "entre $lo y $hi"
 }
 
 fun List<WeatherForecastInfo>.toRegionScriptText(): String {
@@ -85,45 +84,39 @@ fun List<WeatherForecastInfo>.toRegionScriptText(): String {
     val first = first()
     val regionName = first.regionName
     val isToday = first.isToday
-    val timeLabel = if (isToday) "今日" else "明日"
+    val timeLabel = if (isToday) "Hoy" else "Mañana"
 
-    // 案2: ヘッダーをランダム選択
     val headerTemplate = if (isToday) REGION_SCRIPT_HEADERS_TODAY.random()
                          else REGION_SCRIPT_HEADERS_TOMORROW.random()
     val header = headerTemplate.format(regionName)
 
-    // 案1: 同じ天気の都市をグループ化（元リスト順を維持）
     val indexMap = mapIndexed { i, info -> info to i }.toMap()
     val grouped = groupBy { it.conditionLabel }
         .entries
         .sortedBy { (_, cities) -> indexMap[cities.first()] ?: Int.MAX_VALUE }
-    val cityLines = grouped.joinToString("") { (condition, cities) ->
-        val names = cities.joinToString("、") { it.cityName }
+    val cityLines = grouped.joinToString(" ") { (condition, cities) ->
+        val names = cities.joinToString(", ") { it.cityName }
         val maxRange = tempRange(cities.map { it.tempMaxCelsius })
         val minRange = tempRange(cities.map { it.tempMinCelsius })
-        "${names}は${condition}で、最高${maxRange}度、最低${minRange}度。"
+        "En $names se espera un cielo $condition, con máxima de $maxRange grados y mínima de $minRange."
     }
 
-    // 案3: 天気サマリーコメント
     val rainyInfos = filter { it.precipitationMm >= 1f }
     val summary = when {
         rainyInfos.size == size -> {
-            // 全域雨
-            "${timeLabel}は${regionName}全域で傘が必要になりそうです。"
+            "$timeLabel conviene llevar paraguas en toda la zona de $regionName."
         }
         rainyInfos.isNotEmpty() -> {
-            // 一部雨：具体都市名を挙げる
-            val rainyNames = rainyInfos.joinToString("、") { it.cityName }
-            "${rainyNames}では傘をお持ちください。"
+            val rainyNames = rainyInfos.joinToString(", ") { it.cityName }
+            "Si andas por $rainyNames, no olvides el paraguas."
         }
         all { it.conditionLabel in SUNNY_CONDITIONS } -> {
-            // 全域晴れ
-            "${timeLabel}は良いお天気が続きそうです。"
+            "$timeLabel se espera muy buen tiempo en general."
         }
         else -> ""
     }
 
-    return "$header$cityLines$summary"
+    return listOf(header, cityLines, summary).filter { it.isNotBlank() }.joinToString(" ")
 }
 
 class WeatherRepository(private val httpClient: OkHttpClient) {
@@ -146,14 +139,14 @@ class WeatherRepository(private val httpClient: OkHttpClient) {
         try {
             val url = "$BASE_URL?latitude=$lat&longitude=$lon" +
                 "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum" +
-                "&timezone=Asia%2FTokyo&forecast_days=2"
+                "&timezone=auto&forecast_days=2"
             val call = httpClient.newBuilder()
                 .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
                 .newCall(Request.Builder().url(url).build())
             val body = call.execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    Log.w(TAG, "天気予報取得失敗: ${resp.code}")
+                    Log.w(TAG, "Error al obtener pronóstico: ${resp.code}")
                     return@withContext null
                 }
                 resp.body?.string() ?: return@withContext null
@@ -166,16 +159,16 @@ class WeatherRepository(private val httpClient: OkHttpClient) {
             val info = WeatherForecastInfo(
                 cityName       = cityName,
                 regionName     = regionName,
-                conditionLabel = WEATHER_CODE_LABEL[codes.getInt(dayOffset)] ?: "曇り",
+                conditionLabel = WEATHER_CODE_LABEL[codes.getInt(dayOffset)] ?: "nublado",
                 tempMaxCelsius = maxTemps.getDouble(dayOffset).toFloat(),
                 tempMinCelsius = minTemps.getDouble(dayOffset).toFloat(),
                 precipitationMm = precips.getDouble(dayOffset).toFloat(),
                 isToday        = dayOffset == 0,
             )
             forecastCacheMap = forecastCacheMap + (cacheKey to ForecastCacheEntry(System.currentTimeMillis(), info))
-            info.also { Log.d(TAG, "天気予報取得($cityName day=$dayOffset): $it") }
+            info.also { Log.d(TAG, "Pronóstico obtenido ($cityName day=$dayOffset): $it") }
         } catch (e: Exception) {
-            Log.w(TAG, "天気予報取得例外: ${e.message}")
+            Log.w(TAG, "Excepción al obtener pronóstico: ${e.message}")
             null
         }
     }
@@ -184,32 +177,29 @@ class WeatherRepository(private val httpClient: OkHttpClient) {
         try {
             val url = "$BASE_URL?latitude=$lat&longitude=$lon" +
                 "&current=temperature_2m,weather_code,precipitation,surface_pressure" +
-                "&timezone=Asia%2FTokyo"
-            // タイムアウトはコルーチン側の withTimeoutOrNull に加え OkHttp レベルでも設定し
-            // IO スレッドを長時間占有しないようにする
+                "&timezone=auto"
             val call = httpClient.newBuilder()
                 .callTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
                 .newCall(Request.Builder().url(url).build())
             val body = call.execute().use { resp ->
                 if (!resp.isSuccessful) {
-                    Log.w(TAG, "天気取得失敗: ${resp.code}")
+                    Log.w(TAG, "Error al obtener clima actual: ${resp.code}")
                     return@withContext null
                 }
                 resp.body?.string() ?: return@withContext null
             }
             val current = JSONObject(body).getJSONObject("current")
             val temp = current.getDouble("temperature_2m").toFloat()
-            // weather_code（Open-Meteo v1 の正式名称）、旧名 weathercode もフォールバックで参照
             val code = if (current.has("weather_code")) current.getInt("weather_code")
                        else current.getInt("weathercode")
             val precip = current.getDouble("precipitation").toFloat()
             val pressure = if (current.has("surface_pressure")) current.getDouble("surface_pressure").toFloat() else null
-            val label = WEATHER_CODE_LABEL[code] ?: "曇り"
+            val label = WEATHER_CODE_LABEL[code] ?: "nublado"
             WeatherInfo(cityName = cityName, tempCelsius = temp, conditionLabel = label, precipitationMm = precip, pressureHpa = pressure)
-                .also { Log.d(TAG, "天気取得($cityName): $it") }
+                .also { Log.d(TAG, "Clima actual obtenido ($cityName): $it") }
         } catch (e: Exception) {
-            Log.w(TAG, "天気取得例外: ${e.message}")
+            Log.w(TAG, "Excepción al obtener clima actual: ${e.message}")
             null
         }
     }

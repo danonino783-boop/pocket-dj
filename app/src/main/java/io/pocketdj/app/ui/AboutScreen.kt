@@ -158,7 +158,7 @@ fun AboutScreen(onBack: () -> Unit) {
             // ── Tecnología ──────────────────────────────────────────
             AboutSectionLabel("TECNOLOGÍA")
             AboutInfoCard {
-                AboutInfoRow("Comentarios musicales con IA", "LiteRT-LM")
+                AboutInfoRow("Comentarios musicales", "LiteRT-LM")
                 AboutInfoRow("Síntesis de voz (TTS)", "Android TTS")
                 AboutInfoRow("Reproducción de música", "Spotify", divider = false)
             }

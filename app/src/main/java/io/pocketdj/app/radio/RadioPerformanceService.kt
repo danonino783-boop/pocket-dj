@@ -2,22 +2,16 @@ package io.pocketdj.app.radio
 
 import java.util.Calendar
 
-private val TIME_CALL_TEMPLATES: List<(Int, String) -> String> = listOf(
-    { hour, minutePart -> "ただいまの時刻は${hour}時${minutePart}です。" },
-    { hour, minutePart -> "時刻は${hour}時${minutePart}をお知らせします。" },
-    { hour, minutePart -> "ただいまの時刻は${hour}時${minutePart}になります。" },
-)
-
 private val ANNIVERSARY_MILESTONE_TEMPLATES: List<(Int, Int) -> String> = listOf(
-    { year, years -> "${year}年のリリースからちょうど${years}年になりますね。" },
-    { year, years -> "${year}年リリースから、ついに${years}年の節目を迎えました。" },
-    { _, years -> "リリースからちょうど${years}年が経ちます。" },
+    { year, years -> "Se cumplen exactamente $years años desde su estreno en $year." },
+    { year, years -> "Un gran aniversario: ya pasaron $years años desde que salió en $year." },
+    { _, years -> "Esta canción cumple nada menos que $years años desde su lanzamiento." },
 )
 
 private val ANNIVERSARY_REGULAR_TEMPLATES: List<(Int, Int) -> String> = listOf(
-    { year, years -> "${year}年リリースから${years}年になりますね。" },
-    { _, years -> "リリースからちょうど${years}年の作品です。" },
-    { year, years -> "${year}年の作品、リリースから${years}年経ちました。" },
+    { year, years -> "Ya han pasado $years años desde que se lanzó en $year." },
+    { _, years -> "Un tema que cumple $years años desde su estreno." },
+    { year, years -> "Salió en $year, hace ya $years años." },
 )
 
 internal enum class AnniversaryPattern { EVENT, TOP3, RANDOM3 }
@@ -44,7 +38,7 @@ open class RadioPerformanceService(
 
     open fun currentYear(): Int = Calendar.getInstance().get(Calendar.YEAR)
 
-    /** 時報・挨拶・ステーションID・特集枠を組み立てる。アニバーサリーは含まない。 */
+    /** Arma los anuncios de hora, saludo, ID de estación, bloque especial y noticias en caché. */
     fun buildAnnouncement(
         settings: RadioSettings,
         playlistName: String? = null,
@@ -67,8 +61,7 @@ open class RadioPerformanceService(
             val currentSlot = computeSlot(hour, minute, settings.timeCallIntervalMinutes)
             if (currentSlot != lastAnnouncedSlot) {
                 lastAnnouncedSlot = currentSlot
-                val minutePart = if (minute == 0) "ちょうど" else "${minute}分"
-                parts.add(TIME_CALL_TEMPLATES.random()(hour, minutePart))
+                parts.add(buildTimeCall(hour, minute))
             }
         }
 
@@ -77,9 +70,9 @@ open class RadioPerformanceService(
             if (featureHourSongCount >= settings.featureHourIntervalSongs) {
                 featureHourSongCount = 0
                 val featureText = if (!playlistName.isNullOrBlank()) {
-                    "この時間帯は${playlistName}のプレイリストからお届けしています。"
+                    "En este bloque estamos escuchando la playlist $playlistName."
                 } else {
-                    "この時間はSpotifyのオススメ音楽をお届けしています。"
+                    "Seguimos disfrutando de la selección musical en Spotify."
                 }
                 parts.add(featureText)
             }
@@ -92,20 +85,43 @@ open class RadioPerformanceService(
                 parts.add(settings.stationIdTexts.random())
             }
         }
-        
+
         if (settings.newsEnabled) {
             val titulares = NewsSyncWorker.leerCacheDeNoticias()
             if (titulares.isNotEmpty()) {
-                parts.add("Últimas noticias: ${titulares.take(2).joinToString(". ")}. ")
+                parts.add("Últimas noticias: ${titulares.take(2).joinToString(". ")}.")
             }
         }
 
-        return parts.joinToString("").takeIf { it.isNotEmpty() }
+        return parts.joinToString(" ").takeIf { it.isNotEmpty() }
+    }
+
+    private fun buildTimeCall(hour: Int, minute: Int): String {
+        val hour12 = when {
+            hour == 0 -> 12
+            hour > 12 -> hour - 12
+            else -> hour
+        }
+        val isOne = hour12 == 1
+        val verb = if (isOne) "Es" else "Son"
+        val article = if (isOne) "la" else "las"
+        val hourWord = if (isOne) "una" else "$hour12"
+        val minutePart = when (minute) {
+            0 -> "en punto"
+            15 -> "y cuarto"
+            30 -> "y media"
+            else -> "con $minute minutos"
+        }
+        val timePhrase = "$article $hourWord $minutePart"
+        return listOf(
+            "$verb $timePhrase.",
+            "En este momento ${verb.lowercase()} $timePhrase.",
+            "Te damos la hora: ${verb.lowercase()} $timePhrase.",
+        ).random()
     }
 
     /**
-     * アニバーサリーテキストを組み立てる。
-     * 5年周年以外・設定無効・musicYearInfoがnullの場合は null を返す。
+     * Arma el comentario de aniversario cada 5 años desde el lanzamiento.
      */
     fun buildAnniversaryText(
         settings: RadioSettings,
@@ -129,21 +145,22 @@ open class RadioPerformanceService(
             AnniversaryPattern.EVENT -> {
                 val event = dayCache.availableEvents(year, info.events).randomOrNull() ?: return ""
                 dayCache.markEventUsed(year, event)
-                "その年、${event}と、いう出来事がありました。"
+                " En ese mismo año ocurrió algo destacado: $event."
             }
             AnniversaryPattern.TOP3 -> {
                 val top3 = info.singleRanking.take(3)
                 if (top3.isEmpty()) return ""
                 dayCache.markSongsUsed(year, top3.map { it.title })
-                val text = top3.joinToString("、") { "${it.rank}位 ${it.artist}「${it.title}」" }
-                "その年の年間シングルTOP3は${text}でした。"
+                val text = top3.joinToString(", ") { "en el puesto ${it.rank}, ${it.title} de ${it.artist}" }
+                " Los tres éxitos principales de ese año fueron: $text."
             }
             AnniversaryPattern.RANDOM3 -> {
                 val available = dayCache.availableSongs(year, info.singleRanking)
                 val songs = available.shuffled().take(3)
                 if (songs.isEmpty()) return ""
                 dayCache.markSongsUsed(year, songs.map { it.title })
-                "この年のヒット曲には${songs.joinToString("や") { "${it.artist}「${it.title}」" }}などがありました。"
+                val text = songs.joinToString(", ") { "${it.title} de ${it.artist}" }
+                " Entre las canciones más sonadas de ese año también estuvieron $text."
             }
         }
     }
@@ -162,7 +179,6 @@ open class RadioPerformanceService(
             TimePeriod.EVENING -> settings.eveningHour
             TimePeriod.NIGHT   -> settings.nightHour
         }
-        // NIGHT は深夜0時以降（折り返し後）は開始から大きく外れているのでスキップ
         if (period == TimePeriod.NIGHT && hour < settings.morningHour) return false
         return hour < startHour + 1
     }

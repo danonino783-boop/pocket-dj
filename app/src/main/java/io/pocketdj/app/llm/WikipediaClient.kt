@@ -13,20 +13,26 @@ private const val TAG = "WikipediaClient"
 private const val MIN_LENGTH = 80
 private const val MAX_LENGTH = 400
 private const val ARTIST_MAX_LENGTH = 600
-private const val DAY_MATERIAL_MAX_LENGTH = 300
+private const val DAY_MATERIAL_MAX_LENGTH = 350
 
-// 記念日・できごと抽出で音楽・文化寄りを優先するキーワード
-private val MUSIC_KEYWORDS = listOf(
-    "音楽", "ミュージシャン", "歌手", "アーティスト", "バンド",
-    "デビュー", "アルバム", "シングル", "リリース", "レコード",
-    "映画", "ドラマ", "テレビ", "ラジオ", "アニメ",
+private val MONTH_NAMES_ES = listOf(
+    "enero", "febrero", "marzo", "abril", "mayo", "junio",
+    "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
 )
 
-// アーティスト記事の判定に使う音楽関連ワード（食品会社・企業記事等との区別）
+// Palabras clave para priorizar hechos musicales y culturales en efemérides
+private val MUSIC_KEYWORDS = listOf(
+    "música", "músico", "cantante", "artista", "banda", "grupo",
+    "álbum", "sencillo", "canción", "disco", "concierto", "grammy",
+    "cine", "película", "televisión", "radio", "estreno",
+)
+
+// Palabras clave para confirmar que el artículo corresponde a un artista musical
 private val ARTIST_KEYWORDS = listOf(
-    "歌手", "ミュージシャン", "シンガー", "バンド", "音楽家",
-    "アーティスト", "作曲家", "作詞家", "DJ", "ラッパー", "ボーカル",
-    "singer", "musician", "band", "rapper",
+    "cantante", "músico", "música", "banda", "grupo musical", "cantautor",
+    "compositor", "compositora", "rapero", "rapera", "dj", "vocalista",
+    "intérprete", "productor", "discografía", "álbum",
+    "singer", "musician", "band", "rapper", "songwriter", "recording artist",
 )
 
 class WikipediaClient(
@@ -35,11 +41,8 @@ class WikipediaClient(
 ) {
 
     /**
-     * 曲名でWikipedia記事を検索し、DJトークに使える本文テキストを返す。
-     * 曲固有の記事が見つからない場合は null を返す（アーティスト記事は使わない）。
-     * 検索順序:
-     *   1. 日本語Wikipedia（現行）
-     *   2. 出身国言語のWikipedia（country が指定されており JP 以外の場合）
+     * Busca un artículo de la canción en Wikipedia para dar contexto al DJ.
+     * Orden: 1) Español, 2) Inglés, 3) Idioma del país del artista (si es distinto).
      */
     suspend fun fetchTrackContext(
         title: String,
@@ -48,89 +51,90 @@ class WikipediaClient(
         country: String? = null,
     ): String? = withContext(Dispatchers.IO) {
         try {
-            val jaResult = fetchFromWikipedia("ja", title, artist, artistJaName)
-            if (jaResult != null) return@withContext jaResult
+            val esResult = fetchFromWikipedia("es", title, artist)
+            if (esResult != null) return@withContext esResult
+
+            val enResult = fetchFromWikipedia("en", title, artist)
+            if (enResult != null) {
+                Log.d(TAG, "Artículo de canción obtenido en inglés: $title")
+                return@withContext enResult
+            }
 
             val lang = country?.let { countryToWikiLang[it.uppercase()] }
-            if (lang != null && lang != "ja") {
-                val countryResult = fetchFromWikipedia(lang, title, artist, artistJaName = null)
+            if (lang != null && lang != "es" && lang != "en") {
+                val countryResult = fetchFromWikipedia(lang, title, artist)
                 if (countryResult != null) {
-                    Log.d(TAG, "国別言語($lang)Wikipedia取得: $title")
+                    Log.d(TAG, "Artículo de canción obtenido en ($lang): $title")
                     return@withContext countryResult
                 }
             }
 
-            Log.d(TAG, "曲記事なし: $title / $artist")
+            Log.d(TAG, "Sin artículo de canción: $title / $artist")
             null
         } catch (e: Exception) {
-            Log.w(TAG, "Wikipedia取得失敗 ($title / $artist): ${e.message}")
+            Log.w(TAG, "Error al consultar Wikipedia ($title / $artist): ${e.message}")
             null
         }
     }
 
     /**
-     * アーティスト名で日本語Wikipedia記事を検索し、フリートーク用の本文テキストを返す。
-     * opensearch で最大3候補を取得し、以下の順で検証する候補を試す:
-     *   1. タイトルにアーティスト名が含まれるか
-     *   2. 曖昧さ回避ページでないか（fetchExtract が null を返すことで判定）
-     *   3. 本文に ARTIST_KEYWORDS が含まれるか（食品会社・企業等との区別）
+     * Busca información del artista en Wikipedia (español primero, inglés como respaldo).
      */
     suspend fun fetchArtistContext(
         artistName: String,
         artistJaName: String? = null,
     ): String? = withContext(Dispatchers.IO) {
         try {
-            val query = artistJaName?.takeIf { it.isNotBlank() } ?: artistName
-            val nameToCheck = artistJaName?.takeIf { it.isNotBlank() } ?: artistName
-            val baseUrl = baseUrlForLang("ja")
-            val candidates = searchArticleTitles(baseUrl, query, limit = 3)
-            if (candidates.isEmpty()) {
-                Log.d(TAG, "アーティスト記事検索ヒットなし: $query")
-                return@withContext null
-            }
-            for (articleTitle in candidates) {
-                // タイトルが「アーティスト名」または「アーティスト名 (...)」「アーティスト名（...）」の形式かを確認。
-                // "ALI PROJECT" のように別エンティティがアーティスト名を含む場合を排除する。
-                val titleMatches = articleTitle.equals(nameToCheck, ignoreCase = true) ||
-                    articleTitle.startsWith("$nameToCheck (", ignoreCase = true) ||
-                    articleTitle.startsWith("$nameToCheck（", ignoreCase = true)
-                if (!titleMatches) {
-                    Log.d(TAG, "アーティスト記事タイトル不一致: '$articleTitle' ≠ '$nameToCheck' → スキップ")
-                    continue
-                }
-                // fetchExtract は曖昧さ回避ページの場合 null を返す
-                val extract = fetchExtract(baseUrl, articleTitle) ?: continue
-                val cleaned = extract
-                    .replace(Regex("<h[1-6][^>]*>.*?</h[1-6]>", RegexOption.DOT_MATCHES_ALL), " ")
-                    .replace(Regex("<[^>]+>"), " ")
-                    .replace(Regex("\\s+"), " ")
-                    .trim()
-                if (cleaned.length < MIN_LENGTH) continue
-                if (!ARTIST_KEYWORDS.any { cleaned.contains(it) }) {
-                    Log.d(TAG, "音楽関連ワードなし → スキップ: $articleTitle")
-                    continue
-                }
-                Log.d(TAG, "アーティスト記事取得: $articleTitle (${cleaned.length}文字)")
-                return@withContext cleaned.take(ARTIST_MAX_LENGTH)
-            }
-            Log.d(TAG, "有効なアーティスト記事が見つからなかった: $query")
+            val esResult = fetchArtistInLang("es", artistName)
+            if (esResult != null) return@withContext esResult
+
+            val enResult = fetchArtistInLang("en", artistName)
+            if (enResult != null) return@withContext enResult
+
+            Log.d(TAG, "No se encontró artículo válido del artista: $artistName")
             null
         } catch (e: Exception) {
-            Log.w(TAG, "アーティストWikipedia取得失敗 ($artistName): ${e.message}")
+            Log.w(TAG, "Error al obtener artista en Wikipedia ($artistName): ${e.message}")
             null
         }
     }
 
+    private fun fetchArtistInLang(lang: String, artistName: String): String? {
+        val baseUrl = baseUrlForLang(lang)
+        val candidates = searchArticleTitles(baseUrl, artistName, limit = 3)
+        if (candidates.isEmpty()) return null
+
+        for (articleTitle in candidates) {
+            val titleMatches = articleTitle.equals(artistName, ignoreCase = true) ||
+                articleTitle.startsWith("$artistName (", ignoreCase = true)
+            if (!titleMatches) continue
+
+            val extract = fetchExtract(baseUrl, articleTitle) ?: continue
+            val cleaned = extract
+                .replace(Regex("<h[1-6][^>]*>.*?</h[1-6]>", RegexOption.DOT_MATCHES_ALL), " ")
+                .replace(Regex("<[^>]+>"), " ")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            if (cleaned.length < MIN_LENGTH) continue
+            if (!ARTIST_KEYWORDS.any { cleaned.contains(it, ignoreCase = true) }) continue
+
+            Log.d(TAG, "Artículo de artista ($lang): $articleTitle (${cleaned.length} chars)")
+            return cleaned.take(ARTIST_MAX_LENGTH)
+        }
+        return null
+    }
+
     /**
-     * "mm月dd日" の日本語Wikipedia記事から「記念日・年中行事」と音楽関連の「できごと」を
-     * フリートーク素材として抽出する。最大 DAY_MATERIAL_MAX_LENGTH 文字。
+     * Obtiene conmemoraciones y acontecimientos musicales/culturales del día
+     * desde el artículo "DD de <mes>" en Wikipedia en español.
      */
     suspend fun fetchDayArticle(month: Int, day: Int): String? = withContext(Dispatchers.IO) {
         try {
-            val articleTitle = "${month}月${day}日"
-            val baseUrl = baseUrlForLang("ja")
+            val monthName = MONTH_NAMES_ES.getOrNull(month - 1) ?: return@withContext null
+            val articleTitle = "$day de $monthName"
+            val baseUrl = baseUrlForLang("es")
             val extract = fetchExtract(baseUrl, articleTitle) ?: run {
-                Log.d(TAG, "日付記事なし: $articleTitle")
+                Log.d(TAG, "Sin artículo de efemérides: $articleTitle")
                 return@withContext null
             }
 
@@ -139,33 +143,43 @@ class WikipediaClient(
                 .replace(Regex("</h[1-6]>"), "\n")
                 .replace(Regex("<li>"), "\n- ")
                 .replace(Regex("<[^>]+>"), "")
-                .replace(Regex("\\[\\d+]"), "")   // 脚注番号 [1] 等を除去
-                .replace(Regex("[ \t]+"), " ")     // 改行は残してスペース・タブのみ正規化
+                .replace(Regex("\\[\\d+]"), "")
+                .replace(Regex("[ \t]+"), " ")
                 .lines()
                 .map { it.trim() }
                 .filter { it.isNotBlank() }
 
             val results = mutableListOf<String>()
 
-            // 記念日・年中行事セクションを優先収集
+            // Priorizar celebraciones / días internacionales
             var inHoliday = false
             for (line in lines) {
                 when {
-                    line.startsWith("##SECTION##") -> inHoliday = line.contains("記念日") || line.contains("年中行事")
-                    inHoliday && line.startsWith("- ") -> results.add(line.removePrefix("- ").trim())
+                    line.startsWith("##SECTION##") -> {
+                        val lower = line.lowercase()
+                        inHoliday = lower.contains("celebraciones") ||
+                            lower.contains("conmemoraciones") ||
+                            lower.contains("días internacionales")
+                    }
+                    inHoliday && line.startsWith("- ") -> {
+                        val item = line.removePrefix("- ").trim()
+                        if (item.isNotBlank() && results.size < 4) results.add(item)
+                    }
                 }
             }
 
-            // できごとから音楽・文化キーワード含む行を補足（最大3件）
+            // Complementar con acontecimientos musicales/culturales (hasta 3)
             var inEvents = false
             var musicEventCount = 0
             for (line in lines) {
                 if (musicEventCount >= 3) break
                 when {
-                    line.startsWith("##SECTION##") -> inEvents = line.contains("できごと")
+                    line.startsWith("##SECTION##") -> {
+                        inEvents = line.lowercase().contains("acontecimientos")
+                    }
                     inEvents && line.startsWith("- ") -> {
                         val text = line.removePrefix("- ").trim()
-                        if (MUSIC_KEYWORDS.any { text.contains(it) }) {
+                        if (MUSIC_KEYWORDS.any { text.contains(it, ignoreCase = true) }) {
                             results.add(text)
                             musicEventCount++
                         }
@@ -174,55 +188,41 @@ class WikipediaClient(
             }
 
             if (results.isEmpty()) {
-                Log.d(TAG, "日付記事: 抽出コンテンツなし ($articleTitle)")
+                Log.d(TAG, "Artículo de efemérides sin contenido útil ($articleTitle)")
                 return@withContext null
             }
 
-            val material = results.joinToString("、")
-            Log.d(TAG, "日付記事取得: $articleTitle → ${material.length}文字")
+            val material = results.joinToString("; ")
+            Log.d(TAG, "Efemérides obtenidas: $articleTitle → ${material.length} chars")
             material.take(DAY_MATERIAL_MAX_LENGTH)
         } catch (e: Exception) {
-            Log.w(TAG, "日付記事取得失敗 (${month}月${day}日): ${e.message}")
+            Log.w(TAG, "Error al obtener efemérides ($day/$month): ${e.message}")
             null
         }
     }
 
-    /**
-     * 指定言語のWikipediaで曲記事を検索する。
-     * 検索クエリ順序:
-     *   1. "曲名 日本語アーティスト名" (lang=ja かつ artistJaName が有効な場合)
-     *   2. "曲名 英語アーティスト名"
-     *   3. "曲名 曲" (lang=ja のみ、日本語アーティスト名で本文検証あり)
-     */
     private fun fetchFromWikipedia(
         lang: String,
         title: String,
         artist: String,
-        artistJaName: String?,
     ): String? {
         val baseUrl = baseUrlForLang(lang)
 
-        if (lang == "ja" && !artistJaName.isNullOrBlank()) {
-            val byJaName = fetchContextChecked(baseUrl, "$title $artistJaName", title)
-            if (byJaName != null) {
-                Log.d(TAG, "曲記事(title+jaName)で取得: $title (${byJaName.length}文字)")
-                return byJaName
-            }
-        }
-
         val byTitleArtist = fetchContextChecked(baseUrl, "$title $artist", title)
         if (byTitleArtist != null) {
-            Log.d(TAG, "曲記事(title+artist/$lang)で取得: $title (${byTitleArtist.length}文字)")
+            Log.d(TAG, "Artículo de canción ($lang): $title (${byTitleArtist.length} chars)")
             return byTitleArtist
         }
 
-        if (lang == "ja") {
-            // "曲" キーワード検索は別アーティストの同名曲がヒットしやすいため、
-            // artistJaName がない場合は英語アーティスト名でも本文を検証する
-            val artistFallback = artist.takeIf { artistJaName == null }
-            val bySongKeyword = fetchContextChecked(baseUrl, "$title 曲", title, artistJaName, artistFallback)
+        val songWord = when (lang) {
+            "es" -> "canción"
+            "en" -> "song"
+            else -> null
+        }
+        if (songWord != null) {
+            val bySongKeyword = fetchContextChecked(baseUrl, "$title $songWord", title, artistName = artist)
             if (bySongKeyword != null) {
-                Log.d(TAG, "曲記事(曲keyword)で取得: $title (${bySongKeyword.length}文字)")
+                Log.d(TAG, "Artículo de canción por palabra clave ($lang): $title (${bySongKeyword.length} chars)")
                 return bySongKeyword
             }
         }
@@ -230,43 +230,23 @@ class WikipediaClient(
         return null
     }
 
-    /**
-     * opensearch で返った記事タイトルに trackTitle が含まれる場合のみ本文を返す。
-     * artistJaName が指定された場合は本文にも含まれるか検証し、別アーティストの同名曲を排除する。
-     * artistJaName が null かつ artistName が指定された場合は英語名で代わりに検証する。
-     */
     private fun fetchContextChecked(
         baseUrl: String,
         query: String,
         trackTitle: String,
-        artistJaName: String? = null,
         artistName: String? = null,
     ): String? {
-        val articleTitle = searchArticleTitle(baseUrl, query) ?: run {
-            Log.d(TAG, "検索ヒットなし: $query")
-            return null
-        }
-        Log.d(TAG, "記事候補: '$articleTitle' (query='$query')")
-        if (!articleTitle.lowercase().contains(trackTitle.lowercase())) {
-            Log.d(TAG, "タイトル不一致: '$articleTitle' に '$trackTitle' が含まれない → スキップ")
-            return null
-        }
+        val articleTitle = searchArticleTitle(baseUrl, query) ?: return null
+        if (!articleTitle.lowercase().contains(trackTitle.lowercase())) return null
+
         val extract = fetchExtract(baseUrl, articleTitle) ?: return null
         val cleaned = extract
             .replace(Regex("<h[1-6][^>]*>.*?</h[1-6]>", RegexOption.DOT_MATCHES_ALL), " ")
             .replace(Regex("<[^>]+>"), " ")
             .replace(Regex("\\s+"), " ")
             .trim()
-        Log.d(TAG, "本文取得: ${cleaned.length}文字")
         if (cleaned.length < MIN_LENGTH) return null
-        if (artistJaName != null && !cleaned.contains(artistJaName)) {
-            Log.d(TAG, "アーティスト不一致(日本語名): '$articleTitle' に '$artistJaName' 含まれない → スキップ")
-            return null
-        }
-        if (artistJaName == null && artistName != null && !cleaned.contains(artistName)) {
-            Log.d(TAG, "アーティスト不一致(英語名): '$articleTitle' に '$artistName' 含まれない → スキップ")
-            return null
-        }
+        if (artistName != null && !cleaned.contains(artistName, ignoreCase = true)) return null
         return cleaned.take(MAX_LENGTH)
     }
 
@@ -274,21 +254,15 @@ class WikipediaClient(
         return searchArticleTitles(baseUrl, query, limit = 1).firstOrNull()
     }
 
-    /** opensearch で最大 limit 件の記事タイトル候補を返す */
     private fun searchArticleTitles(baseUrl: String, query: String, limit: Int): List<String> {
         val encoded = URLEncoder.encode(query, "UTF-8")
         val url = "$baseUrl?action=opensearch&search=$encoded&limit=$limit&format=json"
         val body = get(url) ?: return emptyList()
-        // opensearch は JSONArray を返す: [query, [titles], [descriptions], [urls]]
         val root = JSONArray(body)
         val titles = root.optJSONArray(1) ?: return emptyList()
         return (0 until titles.length()).mapNotNull { titles.optString(it).takeIf { it.isNotEmpty() } }
     }
 
-    /**
-     * Wikipedia 記事の本文 HTML を取得する。
-     * 曖昧さ回避ページ（pageprops.disambiguation が存在する記事）は null を返す。
-     */
     private fun fetchExtract(baseUrl: String, articleTitle: String): String? {
         val encoded = URLEncoder.encode(articleTitle, "UTF-8")
         val url = "$baseUrl?action=query&prop=extracts|pageprops&ppprop=disambiguation&titles=$encoded&format=json&utf8=1"
@@ -301,10 +275,7 @@ class WikipediaClient(
             .map { pages.getJSONObject(it) }
             .firstOrNull { !it.has("missing") }
             ?: return null
-        if (page.optJSONObject("pageprops")?.has("disambiguation") == true) {
-            Log.d(TAG, "曖昧さ回避ページのためスキップ: $articleTitle")
-            return null
-        }
+        if (page.optJSONObject("pageprops")?.has("disambiguation") == true) return null
         return page.optString("extract").takeIf { it.isNotEmpty() }
     }
 
@@ -315,7 +286,7 @@ class WikipediaClient(
             .build()
         return httpClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) {
-                Log.w(TAG, "HTTPエラー: ${response.code} - $url")
+                Log.w(TAG, "Error HTTP: ${response.code} - $url")
                 return null
             }
             response.body?.string()
@@ -324,11 +295,12 @@ class WikipediaClient(
 
     companion object {
         val countryToWikiLang = mapOf(
+            "MX" to "es", "ES" to "es", "AR" to "es", "CO" to "es", "CL" to "es",
+            "PE" to "es", "PR" to "es", "UY" to "es", "VE" to "es", "EC" to "es",
             "US" to "en", "GB" to "en", "AU" to "en", "CA" to "en", "IE" to "en", "NZ" to "en",
             "KR" to "ko",
             "FR" to "fr",
             "DE" to "de",
-            "ES" to "es",
             "IT" to "it",
             "SE" to "sv",
             "NO" to "no",
@@ -339,4 +311,4 @@ class WikipediaClient(
             "JP" to "ja",
         )
     }
-}
+}   

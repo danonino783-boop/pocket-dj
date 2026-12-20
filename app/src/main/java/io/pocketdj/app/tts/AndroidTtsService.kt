@@ -29,12 +29,22 @@ class AndroidTtsService(private val context: Context) : TtsService {
         tts = TextToSpeech(context) { status ->
             isReady = (status == TextToSpeech.SUCCESS)
             if (isReady) {
-                tts?.language = Locale.JAPAN
+                val targetLocale = if (Locale.getDefault().language == "es") {
+                    Locale.getDefault()
+                } else {
+                    Locale.forLanguageTag("es-MX")
+                }
+                val langResult = tts?.setLanguage(targetLocale)
+                if (langResult == TextToSpeech.LANG_MISSING_DATA ||
+                    langResult == TextToSpeech.LANG_NOT_SUPPORTED
+                ) {
+                    tts?.setLanguage(Locale.forLanguageTag("es"))
+                }
                 tts?.setSpeechRate(speechRate)
                 tts?.setPitch(pitch)
-                Log.i(TAG, "TTS 初期化完了 (Locale.JAPAN)")
+                Log.i(TAG, "TTS inicializado en español ($targetLocale)")
             } else {
-                Log.e(TAG, "TTS 初期化失敗: status=$status")
+                Log.e(TAG, "Error al inicializar TTS: status=$status")
             }
         }
     }
@@ -58,7 +68,6 @@ class AndroidTtsService(private val context: Context) : TtsService {
 
         val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
             .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketDJ:TtsWakeLock")
-        // TTS読み上げ中はCPUを起こしておく（スリープ中の onDone コールバック未着を防ぐ）
         wakeLock.acquire(timeoutMs)
 
         try {
@@ -77,7 +86,6 @@ class AndroidTtsService(private val context: Context) : TtsService {
                             if (id == utteranceId && cont.isActive) cont.resume(true)
                         }
 
-                        // API 23+: interrupted=true のとき stopSpeaking() によるスキップ
                         override fun onStop(id: String, interrupted: Boolean) {
                             if (id == utteranceId && cont.isActive) cont.resume(!interrupted)
                         }
@@ -85,9 +93,10 @@ class AndroidTtsService(private val context: Context) : TtsService {
                     val params = Bundle().apply {
                         putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume)
                     }
-                    val result = tts?.speak(PronunciationDictionary.preprocess(text), TextToSpeech.QUEUE_FLUSH, params, utteranceId)
+                    val cleanText = text.replace("*", "").replace("#", "").trim()
+                    val result = tts?.speak(cleanText, TextToSpeech.QUEUE_FLUSH, params, utteranceId)
                     if (result != TextToSpeech.SUCCESS) {
-                        Log.w(TAG, "TTS speak失敗 (result=$result): エンジン再初期化")
+                        Log.w(TAG, "Error en TTS speak (result=$result): reinicializando motor")
                         isReady = false
                         tts?.shutdown()
                         tts = null
@@ -99,7 +108,7 @@ class AndroidTtsService(private val context: Context) : TtsService {
             }
         } catch (_: TimeoutCancellationException) {
             tts?.stop()
-            Log.w(TAG, "TTS タイムアウト: ${timeoutMs / 1000}秒で強制終了")
+            Log.w(TAG, "Tiempo de espera agotado en TTS: detenido tras ${timeoutMs / 1000}s")
             return true
         } finally {
             if (wakeLock.isHeld) wakeLock.release()
@@ -114,6 +123,6 @@ class AndroidTtsService(private val context: Context) : TtsService {
         tts?.shutdown()
         tts = null
         isReady = false
-        Log.i(TAG, "TTS シャットダウン完了")
+        Log.i(TAG, "TTS detenido")
     }
 }

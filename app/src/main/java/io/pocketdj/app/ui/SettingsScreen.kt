@@ -190,8 +190,8 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                 RadioPerformanceCard(detailMode = detailMode, isLlmReady = isLlmReady)
             }
 
-            // Section 4: Generación con IA
-            SettingsSectionLabel("Generación con IA")
+            // Section 4: Locutor del programa
+            SettingsSectionLabel("Locutor del programa")
             AiGenerationCard()
             Spacer(Modifier.height(8.dp))
             Box(Modifier.alpha(if (isLlmReady) 1f else 0.5f)) {
@@ -627,8 +627,8 @@ private fun FreeTalkCard(
         SettingsToggleRow(
             label = "Charla libre",
             sub = when {
-                !isLlmReady -> "Activa “DJ con IA” para usar esta función"
-                else        -> "La IA intercala charlas de 3 a 5 min sobre temas variados"
+                !isLlmReady -> "Activa el “Locutor completo” para usar esta función"
+                else        -> "El DJ intercala charlas de 3 a 5 min sobre temas variados"
             },
             checked = radioSettings.freeTalkEnabled,
             enabled = freeTalkEnabled,
@@ -672,7 +672,7 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                 contentAlignment = Alignment.Center,
             ) { SparkleIconSettings(20.dp, Color.White) }
             Column(Modifier.weight(1f)) {
-                Text("DJ con IA", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Activa el “Locutor completo” para usar esta función", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text("Gemma 4 E2B · 2.5 GB", color = DjTextDim, fontSize = 12.5.sp,
                     modifier = Modifier.padding(top = 2.dp))
             }

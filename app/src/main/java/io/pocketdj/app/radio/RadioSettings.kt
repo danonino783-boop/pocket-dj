@@ -5,16 +5,16 @@ enum class TimePeriod { MORNING, NOON, EVENING, NIGHT }
 const val FREE_TALK_INTERVAL_MIN = 5
 const val FREE_TALK_INTERVAL_MAX = 120
 
-const val GREETING_MAX_LENGTH = 30
-const val STATION_ID_MAX_LENGTH = 50
+const val GREETING_MAX_LENGTH = 70
+const val STATION_ID_MAX_LENGTH = 90
 const val STATION_ID_MAX_ITEMS = 10
 
 val DEFAULT_STATION_ID_TEXTS = listOf(
-    "ここは無限ラジオ、あなただけの音楽ステーションです。",
-    "無限ラジオをお聴きいただき、ありがとうございます。",
-    "この音楽はあなたのためにお届けしています。無限ラジオでした。",
-    "無限ラジオ、あなたの毎日に音楽を。",
-    "引き続き無限ラジオでお楽しみください。",
+    "Estás escuchando Pocket DJ, tu estación de música personal.",
+    "Gracias por acompañarnos aquí en Pocket DJ.",
+    "Esta selección suena especialmente para ti en Pocket DJ.",
+    "Pocket DJ, la mejor compañía musical para tu día.",
+    "Seguimos en sintonía con más música en Pocket DJ.",
 )
 
 data class RadioSettings(
@@ -26,10 +26,10 @@ data class RadioSettings(
     val noonHour: Int = 12,
     val eveningHour: Int = 18,
     val nightHour: Int = 22,
-    val morningGreeting: String = "おはようございます。目は覚めてますか？",
-    val noonGreeting: String = "お昼になりました。今日のお昼ごはんは何を食べますか？",
-    val eveningGreeting: String = "夕方の時間です。今日もお疲れさまでした。",
-    val nightGreeting: String = "夜も深まってきましたね。この後も音楽をお楽しみください。",
+    val morningGreeting: String = "Buenos días. ¿Ya despertaste? Empecemos el día con buena música.",
+    val noonGreeting: String = "Ya es mediodía. ¿Qué tienes pensado comer hoy?",
+    val eveningGreeting: String = "Buenas tardes. Ya va cayendo el día, buen trabajo hoy.",
+    val nightGreeting: String = "Buenas noches. Baja un poco el ritmo y disfruta la música.",
     val stationIdEnabled: Boolean = true,
     val stationIdIntervalSongs: Int = 5,
     val stationIdTexts: List<String> = DEFAULT_STATION_ID_TEXTS,

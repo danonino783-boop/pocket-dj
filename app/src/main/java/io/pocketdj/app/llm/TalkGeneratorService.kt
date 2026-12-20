@@ -2,14 +2,8 @@ package io.pocketdj.app.llm
 
 import android.content.Context
 import android.util.Log
-import io.pocketdj.app.BuildConfig
 import io.pocketdj.app.music.MusicMeta
-import io.pocketdj.app.radio.FreeTalkTheme
 import io.pocketdj.app.spotify.TrackInfo
-import java.io.File
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -23,12 +17,12 @@ import kotlinx.coroutines.withContext
 private const val TAG = "TalkGeneratorService"
 private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
 private const val COPY_BUFFER_SIZE = 256 * 1024  // 256 KB
-private const val STATION_NAME = "無限ラジオ"
+private const val STATION_NAME = "Pocket DJ"
 
 sealed interface ModelState {
     data object Idle : ModelState
     data class Downloading(val progress: Float) : ModelState  // 0.0..1.0
-    data object Loading : ModelState   // エンジン初期化中（コピー後）
+    data object Loading : ModelState
     data object Ready : ModelState
     data object Failed : ModelState
 }
@@ -61,7 +55,7 @@ open class TalkGeneratorService(private val context: Context) {
                 val modelFile = resolveModelFile()
                 if (modelFile == null) {
                     _modelStateFlow.value = ModelState.Failed
-                    Log.e(TAG, "モデルファイルが見つかりません")
+                    Log.e(TAG, "No se encontró el archivo del modelo")
                     return@withLock
                 }
                 _modelStateFlow.value = ModelState.Loading
@@ -73,46 +67,36 @@ open class TalkGeneratorService(private val context: Context) {
                 engine?.initialize()
                 isReady = true
                 _modelStateFlow.value = ModelState.Ready
-                Log.i(TAG, "LiteRT-LM エンジン初期化完了")
+                Log.i(TAG, "Motor LiteRT-LM inicializado correctamente")
             } catch (e: Exception) {
                 _modelStateFlow.value = ModelState.Failed
-                Log.e(TAG, "LiteRT-LM エンジン初期化失敗: ${e.message}", e)
+                Log.e(TAG, "Error al inicializar LiteRT-LM: ${e.message}", e)
             }
         }
     }
 
-    /**
-     * モデルファイルの場所を優先順位で解決する。
-     * 1. filesDir（通常運用・Play Asset Delivery 転送後）
-     * 2. /data/local/tmp/（adb push デバッグ運用）
-     * 3. assets（バンドル同梱の場合は filesDir へコピーして返す）
-     */
     private fun resolveModelFile(): java.io.File? {
-        // 1. filesDir
         val inFiles = java.io.File(context.filesDir, MODEL_ASSET_PATH)
         if (inFiles.exists()) {
-            Log.i(TAG, "モデル: filesDir から使用")
+            Log.i(TAG, "Modelo encontrado en filesDir")
             return inFiles
         }
-        // 2. /data/local/tmp (adb push デバッグ) — in-place 参照
         val inTmp = java.io.File("/data/local/tmp", MODEL_ASSET_PATH)
         if (inTmp.exists()) {
-            Log.i(TAG, "モデル: /data/local/tmp から直接参照（デバッグ）")
+            Log.i(TAG, "Modelo encontrado en /data/local/tmp (depuración)")
             return inTmp
         }
-        // 3. assets → filesDir へコピー
         return runCatching {
-            Log.i(TAG, "モデル: assets から filesDir へコピー中")
+            Log.i(TAG, "Copiando modelo desde assets hacia filesDir")
             copyWithProgress(inFiles)
-            Log.i(TAG, "コピー完了")
+            Log.i(TAG, "Copia completada")
             inFiles
         }.getOrElse { e ->
-            Log.e(TAG, "assets からのコピー失敗: ${e.message}")
+            Log.e(TAG, "Error al copiar desde assets: ${e.message}")
             null
         }
     }
 
-    /** 失敗後のリトライ。ファイルが壊れている場合は削除して再コピーする。 */
     suspend fun retryInitialize() = withContext(Dispatchers.IO) {
         if (_modelStateFlow.value is ModelState.Downloading || _modelStateFlow.value is ModelState.Loading) return@withContext
         val modelFile = java.io.File(context.filesDir, MODEL_ASSET_PATH)
@@ -144,19 +128,6 @@ open class TalkGeneratorService(private val context: Context) {
         }
     }
 
-    /**
-     * 曲紹介トークを生成する。
-     * [musicYearInfo] が非null（アニバーサリー対象）の場合:
-     *   - LLM成功: 本文のみ返す（締め文章なし）→ PlaybackController 側で anniversary + tail を付与
-     *   - フォールバック: 締め文章なしの短い専用テンプレートを返す
-     * [musicYearInfo] が null（通常）の場合:
-     *   - LLM成功: 本文 + appendDjTail()（従来通り）
-     *   - フォールバック: 既存テンプレート（締め込み済み・変更なし）
-     */
-    /**
-     * 同一キーへの並行呼び出しを1回の生成にまとめるシングルフライトラッパー。
-     * スキップ連打時に同一曲を複数回LLM生成するバグ（Issue #46）を防ぐ。
-     */
     suspend fun generateTalkDeduped(
         key: String,
         nextTrack: TrackInfo,
@@ -191,106 +162,100 @@ open class TalkGeneratorService(private val context: Context) {
         generationMutex.withLock {
             val isAnniversary = musicYearInfo != null
 
-            // richContext がない場合はLLMをスキップして定型文を返す
             if (richContext == null) {
                 val fallback = if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
-                               else buildFallbackTalk(nextTrack, meta)
-                Log.d(TAG, "richContextなし: フォールバック使用: $fallback")
+                else buildFallbackTalk(nextTrack, meta)
+                Log.d(TAG, "Sin contexto extra: usando respaldo: $fallback")
                 return@withLock fallback
             }
 
             val currentEngine = engine
             if (!isReady || currentEngine == null) {
                 val fallback = if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
-                               else buildFallbackTalk(nextTrack, meta)
-                Log.d(TAG, "LLM未準備: フォールバック使用: $fallback")
+                else buildFallbackTalk(nextTrack, meta)
+                Log.d(TAG, "LLM no listo: usando respaldo: $fallback")
                 return@withLock fallback
             }
 
             val conv = try {
                 currentEngine.createConversation()
             } catch (e: Exception) {
-                Log.w(TAG, "createConversation失敗: ${e.message} → フォールバック使用")
+                Log.w(TAG, "Error en createConversation: ${e.message} → usando respaldo")
                 return@withLock if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
-                               else buildFallbackTalk(nextTrack, meta)
+                else buildFallbackTalk(nextTrack, meta)
             }
 
             val prompt = buildPrompt(nextTrack, meta, richContext)
-            Log.d(TAG, "生成プロンプト: $prompt")
+            Log.d(TAG, "Prompt de canción: $prompt")
             val result = try {
                 conv.sendMessage(prompt)
             } finally {
                 runCatching { conv.close() }
             }
-            val llmText = extractText(result)
+            val llmText = extractText(result)?.let { cleanForTts(it) }?.takeIf { it.isNotBlank() }
             if (llmText != null) {
-                // アニバーサリー時は締め文章なし（PlaybackController 側で付与）
                 val talk = if (isAnniversary) llmText else appendDjTail(llmText)
-                Log.d(TAG, "LLM生成完了: $talk")
+                Log.d(TAG, "LLM generado: $talk")
                 talk
             } else {
-                Log.w(TAG, "LLM生成失敗: フォールバック使用")
+                Log.w(TAG, "Error en generación LLM: usando respaldo")
                 if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
                 else buildFallbackTalk(nextTrack, meta)
             }
         }
     }
 
-    /** アニバーサリー時専用の短い紹介テンプレート（締め文章なし）。PlaybackControllerが後付けする。
-     *  このパスは releaseYear が必ず非 null（anniversaryInfoFor で保証済み）。
-     */
     private fun buildAnniversaryFallbackTalk(track: TrackInfo, meta: MusicMeta? = null): String {
-        val openers = listOf("次は", "続いては", "お次は", "次の曲は")
+        val openers = listOf("A continuación,", "Seguimos con", "Ahora vamos con", "La siguiente canción es")
         val op = openers.random()
-        val releaseYear = meta?.releaseYear ?: track.releaseYear ?: return "$op、${track.artist} の、${track.title}。"
+        val releaseYear = meta?.releaseYear ?: track.releaseYear ?: return "$op ${track.title}, de ${track.artist}."
         return listOf(
-            "$op、${releaseYear}年の ${track.artist}、${track.title}。",
-            "$op、${track.artist}、${track.title}。${releaseYear}年のこの曲、",
+            "$op desde $releaseYear, ${track.title}, de ${track.artist}.",
+            "$op ${track.artist} con ${track.title}, un tema de $releaseYear.",
         ).random()
     }
 
     private fun buildFallbackTalk(track: TrackInfo, meta: MusicMeta? = null): String {
         val openers = listOf(
-            "次は",
-            "続いては",
-            "お次は",
-            "次の曲は",
-            "続いての曲は",
+            "A continuación,",
+            "Seguimos con",
+            "Ahora vamos con",
+            "La siguiente canción es",
+            "Ahora suena",
         )
         val op = openers.random()
         val basic = listOf(
-            "$op、${track.artist} の、${track.title} をお届けします。",
-            "$op、${track.artist} で、${track.title} をどうぞ。",
-            "$op、${track.artist}、${track.title} をおおくりします。",
+            "$op ${track.title}, de ${track.artist}. Escuchemos.",
+            "$op ${track.artist} con ${track.title}. Disfrútenla.",
+            "$op ${track.title}, interpretada por ${track.artist}.",
         )
         val withAlbumType = when (track.albumType) {
             "album" -> listOf(
-                "$op、${track.artist} のアルバム『${track.album}』より、${track.title} をお届けします。",
-                "$op、${track.artist} のアルバム『${track.album}』から、${track.title} をどうぞ。",
+                "$op del álbum ${track.album}, escuchamos ${track.title}, de ${track.artist}.",
+                "$op ${track.artist} y su tema ${track.title}, parte del disco ${track.album}.",
             )
             "single" -> listOf(
-                "$op、${track.artist} のシングル、${track.title} をお届けします。",
-                "$op、${track.artist} のシングル、${track.title} をどうぞ。",
+                "$op el sencillo ${track.title}, de ${track.artist}. Aquí lo tienen.",
+                "$op ${track.artist} con su sencillo ${track.title}.",
             )
             else -> emptyList()
         }
         val releaseYear = meta?.releaseYear
         val withYear = if (releaseYear != null) listOf(
-            "$op、${releaseYear}年リリース、${track.artist} の、${track.title} をお届けします。",
-            "$op、${track.artist} の、${track.title}、${releaseYear}年の一曲をどうぞ。",
+            "$op lanzado en $releaseYear, escuchamos ${track.title}, de ${track.artist}.",
+            "$op ${track.artist} con ${track.title}, directamente desde $releaseYear.",
         ) else emptyList()
         val withYearAndAlbumType = if (releaseYear != null) when (track.albumType) {
-            "album" -> listOf("$op、${releaseYear}年リリース、${track.artist} のアルバム『${track.album}』より、${track.title} をお届けします。")
-            "single" -> listOf("$op、${releaseYear}年リリース、${track.artist} のシングル、${track.title} をどうぞ。")
+            "album" -> listOf("$op del álbum ${track.album} de $releaseYear, escuchamos ${track.title}, de ${track.artist}.")
+            "single" -> listOf("$op el sencillo de $releaseYear, ${track.title}, de ${track.artist}. Disfrútenla.")
             else -> emptyList()
         } else emptyList()
         val recentLabel = recentReleaseLabel(track.releaseDate)
         val withRecentRelease = if (recentLabel != null) listOf(
-            "$op、${recentLabel}リリース、${track.artist} の、${track.title} をお届けします。",
-            "$op、${track.artist} の、${track.title}、${recentLabel}のニューリリースです。どうぞ。",
-            "$op、${track.artist} で、${track.title}、${recentLabel}にリリースされた曲をおおくりします。",
+            "$op un lanzamiento reciente de $recentLabel: ${track.title}, de ${track.artist}.",
+            "$op ${track.artist} con ${track.title}, estrenada en $recentLabel. Escuchemos.",
         ) else emptyList()
-        // 最近のリリースは月レベルで優先紹介（必須ではない）
+
         return if (withRecentRelease.isNotEmpty()) {
             (withRecentRelease + withYearAndAlbumType + withAlbumType + basic).random()
         } else {
@@ -312,15 +277,23 @@ open class TalkGeneratorService(private val context: Context) {
             year == today.year
         }
         if (!isRecent) return null
-        return if (month != null) "${year}年${month}月" else "${year}年"
+        val monthNames = listOf(
+            "enero", "febrero", "marzo", "abril", "mayo", "junio",
+            "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+        )
+        val monthName = month?.let { monthNames.getOrNull(it - 1) }
+        return if (monthName != null) "$monthName de $year" else "$year"
     }
 
-    internal fun appendDjTail(text: String): String = text + randomDjTail()
+    internal fun appendDjTail(text: String): String {
+        val clean = text.trim()
+        return if (clean.isEmpty()) randomDjTail() else "$clean ${randomDjTail()}"
+    }
 
     internal fun randomDjTail(): String = listOf(
-        "それではお聞きください。",
-        "どうぞお聞きください。",
-        "どうぞ。",
+        "Disfrútenla.",
+        "Escuchemos.",
+        "Aquí la tienen.",
     ).random()
 
     private fun extractText(result: Any?): String? {
@@ -331,9 +304,20 @@ open class TalkGeneratorService(private val context: Context) {
             field.isAccessible = true
             field.get(result)?.toString()?.takeIf { it.isNotBlank() }
         } catch (e: Exception) {
-            Log.w(TAG, "extractText失敗: ${e.message}")
+            Log.w(TAG, "Error en extractText: ${e.message}")
             null
         }
+    }
+
+    private fun cleanForTts(text: String): String {
+        return text
+            .replace(Regex("\\([^)]*(?:música|bgm|sonido|pausa|fade|efecto)[^)]*\\)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("\\[[^\\]]*\\]"), "")
+            .replace("*", "")
+            .replace("#", "")
+            .replace("---", "")
+            .replace(Regex("\\s+"), " ")
+            .trim()
     }
 
     // ── FreeTalk ─────────────────────────────────────────────────────
@@ -348,7 +332,7 @@ open class TalkGeneratorService(private val context: Context) {
         val recentGenres: List<String> = emptyList(),
         val selectedTheme: io.pocketdj.app.radio.FreeTalkTheme,
         val selectedAngle: String? = null,
-        val material: String? = null,          // 外部素材（天気・Wikipedia・iTunes等）
+        val material: String? = null,
         val artistContext: String? = null,
         val artistName: String? = null,
         val mentionDate: Boolean = true,
@@ -367,19 +351,19 @@ open class TalkGeneratorService(private val context: Context) {
             generationMutex.withLock {
                 val currentEngine = engine
                 if (!isReady || currentEngine == null) {
-                    Log.d(TAG, "FreeTalk: LLM未準備 → フォールバック")
+                    Log.d(TAG, "FreeTalk: LLM no listo → respaldo")
                     return@withLock buildFreeTalkFallback(ctx)
                 }
 
                 val conv = try {
                     currentEngine.createConversation()
                 } catch (e: Exception) {
-                    Log.w(TAG, "FreeTalk: createConversation失敗 → フォールバック: ${e.message}")
+                    Log.w(TAG, "FreeTalk: error en createConversation → respaldo: ${e.message}")
                     return@withLock buildFreeTalkFallback(ctx)
                 }
 
                 val prompt = buildFreeTalkPrompt(ctx)
-                Log.d(TAG, "FreeTalk プロンプト: $prompt")
+                Log.d(TAG, "FreeTalk prompt: $prompt")
                 val result = try {
                     conv.sendMessage(prompt)
                 } finally {
@@ -388,15 +372,11 @@ open class TalkGeneratorService(private val context: Context) {
                 val raw = extractText(result)
                 if (raw != null) {
                     parseFreeTalkResult(raw, ctx).also {
-                        Log.d(TAG, "FreeTalk生成完了: theme=${it.theme}, angle=${it.angle}")
-                        Log.d(TAG, "FreeTalk本文: ${it.text}")
-                        // if (BuildConfig.DEBUG) saveFreeTalkLog(prompt, it.text, it.theme, it.angle)
+                        Log.d(TAG, "FreeTalk generado: theme=${it.theme}, angle=${it.angle}")
                     }
                 } else {
-                    Log.w(TAG, "FreeTalk: LLM出力なし → フォールバック")
-                    buildFreeTalkFallback(ctx).also {
-                        // if (BuildConfig.DEBUG) saveFreeTalkLog(prompt, "[FALLBACK] ${it.text}", it.theme, it.angle)
-                    }
+                    Log.w(TAG, "FreeTalk: sin salida del LLM → respaldo")
+                    buildFreeTalkFallback(ctx)
                 }
             }
         }
@@ -411,90 +391,53 @@ open class TalkGeneratorService(private val context: Context) {
 
     private fun buildAnniversaryPrompt(ctx: FreeTalkContext): String {
         val dedupeRules = ctx.recentTalkSnippets.take(3)
-            .joinToString("") { "\n- 「$it」で始めてはいけない" }
+            .joinToString("") { "\n- No empieces con \"$it\"" }
         return """
-あなたは「$STATION_NAME」のFMラジオDJです。自然な口語体で「今日はなんの日」コーナーのフリートークをしてください。
+Eres el locutor de radio FM de "$STATION_NAME". Habla en español natural y cercano para el segmento "Un día como hoy".
 
-今日は${ctx.weekday}曜日、${ctx.month}月${ctx.day}日（${ctx.season}）、${ctx.hour}時ごろです。
+Hoy es ${ctx.weekday}, ${ctx.day} del mes ${ctx.month} (${ctx.season}), alrededor de las ${ctx.hour}:00.
 
-テーマ：今日はなんの日
+Estructura obligatoria:
+1. Menciona la fecha y comenta de forma breve 2 o 3 hechos o conmemoraciones del día.
+2. Elige el más interesante y cuéntalo con un poco más de detalle.
+3. Cierra con una breve reflexión natural antes de volver a la música.
 
-【話の構成（必ずこの順で）】
-1. 「今日は${ctx.month}月${ctx.day}日、〜の日や〜の日なんかがある日なんですよ」のように、
-   日付と記念日を一緒に会話調でサラッと2〜4個列挙する
-2. 「この中で気になったのが〜」と1つをピックアップして紹介する
-3. そこから感想・連想・関連知識に自然に広げる
-
-【今日の記念日・できごと】
+Información del día:
 ${ctx.material}
 
-【絶対に守るルール】
-- 「すごく」「なんだか」はこのトーク内で一度も使ってはいけない
-- 「〜んですよね」「〜かもしれません」を文末で連続して使わない（同じ語尾は2回以上連続禁止）
-- 「BGMにしながら」「音楽をBGMに」等の表現は使わない（リスナーはすでに音楽を聴いている）
-- 「はい、承知しました」「〜始めますね」等の前置き文を書かない
-- 「（BGM…）」「---」等の舞台指示・記号・区切り文字を書かない
-- 「さて、今日のテーマは〜」から始めない
-- 「〜という日があります」「例えば〜があります」の語法は使わない
-- 「海外の記念日は〜」等、記念日の選択理由を口にしない
-- 書き出しは毎回変える。曜日・時刻・天気の情景描写から始めない$dedupeRules
-
-【その他のルール】
-- 400〜500文字で書く、段落分けせず1つながりの文章で
-- 読点多め、TTS読み上げで自然な文体
-- 感情を直接言語化する表現を自然に1つ入れる（「思わず〜」「ちょっと〜した気がして」等）
-- 「皆さんいかがお過ごしですか」「ゆっくり流れていきましょう」等の定型句は使わない
-- 【今日の記念日・できごと】に日本と海外の記念日が混在する場合、日本の記念日・年中行事を優先して取り上げる
-- 記念日・できごとの内容は作り話・憶測禁止、事実をそのまま伝える
-
-良い例：「今日は5月28日、花火の日にゴルフ記念日、業平忌なんかがある日なんですよ。この中で気になったのが花火の日で、1733年のこの日に隅田川で川開きの打ち上げ花火が行われたのが、日本の花火大会の起源とされているんですね。5月末に花火の起源があったとは意外で、思わずその夜の景色を想像してしまいました。」
-悪い例①：「はい、承知いたしました。Pocket DJの時間ですよ。（BGM：軽快な曲がフェードイン）」
-悪い例②：「今日の記念日についてご説明します。○○の日は○○年に○○によって制定されました。」
-悪い例③：「さて、今日のテーマは「今日はなんの日」です。例えば、日本には業平忌という日があります。」
+Reglas estrictas:
+- Responde ÚNICAMENTE en español. Si la información está en otro idioma, tradúcela con naturalidad.
+- Escribe un solo párrafo continuo de 90 a 130 palabras, pensado para leerse en voz alta (TTS).
+- No escribas saludos de asistente ("¡Claro!", "Aquí tienes..."), ni acotaciones como "(música)" o asteriscos.
+- No inventes datos históricos que no estén en la información dada.$dedupeRules
         """.trimIndent()
     }
 
     private fun buildMusicRadioPrompt(ctx: FreeTalkContext): String {
         val dedupeRules = ctx.recentTalkSnippets.take(3)
-            .joinToString("") { "\n- 「$it」で始めてはいけない" }
+            .joinToString("") { "\n- No empieces con \"$it\"" }
         val step3 = if (ctx.selectedAngle != null)
-            "3. チャートの中から気になる1曲かアーティストを選び、「${ctx.selectedAngle}」という切り口でトークを広げる"
+            "3. Elige una canción o artista del listado y comenta algo breve desde el enfoque: ${ctx.selectedAngle}."
         else
-            "3. ランキングの中で気になる曲・アーティスト・傾向を1つ選んで、軽くトークを広げる"
+            "3. Elige una canción o artista del listado y haz un breve comentario natural."
         return """
-あなたは「$STATION_NAME」のFMラジオDJです。自然な口語体でApple Musicランキング紹介のフリートークをしてください。
+Eres el locutor de radio FM de "$STATION_NAME". Habla en español natural para presentar el top musical del momento.
 
-今日は${ctx.weekday}曜日、${ctx.month}月${ctx.day}日（${ctx.season}）、${ctx.hour}時ごろです。
+Hoy es ${ctx.weekday}, ${ctx.day} del mes ${ctx.month}, alrededor de las ${ctx.hour}:00.
 
-テーマ：Apple Musicランキング紹介
-
-【話の構成（必ずこの順で）】
-1. 今日の日付（${ctx.month}月${ctx.day}日）を自然な形で伝える
-2. 下記【チャート情報】のランキングを1位から順にすべて紹介する
+Estructura obligatoria:
+1. Presenta el conteo de forma natural.
+2. Menciona las posiciones de la lista en orden del 1 al 5.
 $step3
 
-【チャート情報】
+Información del ranking:
 ${ctx.material}
 
-【絶対に守るルール】
-- 「すごく」「なんだか」はこのトーク内で一度も使ってはいけない
-- 「〜んですよね」「〜かもしれません」を文末で連続して使わない（同じ語尾は2回以上連続禁止）
-- 「BGMにしながら」「音楽をBGMに」等の表現は使わない（リスナーはすでに音楽を聴いている）
-- 「はい、承知しました」「〜始めますね」等の前置き文を書かない
-- 「（BGM…）」「---」等の舞台指示・記号・区切り文字を書かない
-- 書き出しは毎回変える。曜日・時刻・天気の情景描写から始めない$dedupeRules
-
-【その他のルール】
-- 400〜500文字で書く、段落分けせず1つながりの文章で
-- 読点多め、TTS読み上げで自然な文体
-- 感情を直接言語化する表現を自然に1つ入れる（「思わず〜」「ちょっと〜した気がして」等）
-- 「皆さんいかがお過ごしですか」「ゆっくり流れていきましょう」等の定型句は使わない
-- 曲名・アーティスト名は【チャート情報】の通りに正確に使う
-- チャート情報にない事実は付け加えない
-
-良い例：「今日は○月○日、今週の日本Apple Musicチャートを見ていきましょう。1位は○○で○○、2位が○○の○○、3位は○○で○○、4位が○○の○○、5位は○○で○○となっています。この中で気になったのは1位の○○で、最近こういうサウンドが増えてきた気がして、ちょっとおもしろいなと思ったんですよね。」
-悪い例①：「はい、承知いたしました。ランキング紹介を始めますね。」
-悪い例②：「今週も素晴らしい曲が並んでいますね！感動的なラインナップです！」
+Reglas estrictas:
+- Responde ÚNICAMENTE en español.
+- Escribe un solo párrafo continuo de 90 a 130 palabras, listo para leerse en voz alta.
+- Usa exactamente los nombres de canciones y artistas del listado; no inventes datos extra.
+- No pongas acotaciones, listas con viñetas, asteriscos ni frases previas de asistente.$dedupeRules
         """.trimIndent()
     }
 
@@ -505,176 +448,91 @@ ${ctx.material}
             (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty()) ||
             (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.PLAYLIST_CURATION &&
                 (ctx.recentArtists.isNotEmpty() || ctx.recentGenres.isNotEmpty()))
-        val charTarget = if (hasMaterial) "400〜500文字" else "150〜200文字"
+        val lengthTarget = if (hasMaterial) "90 a 130 palabras" else "50 a 75 palabras"
 
         val dateLine = if (ctx.mentionDate) {
-            "今日は${ctx.weekday}曜日、${ctx.month}月${ctx.day}日（${ctx.season}）、${ctx.hour}時ごろです。"
+            "Hoy es ${ctx.weekday}, día ${ctx.day} del mes ${ctx.month} (${ctx.season}), alrededor de las ${ctx.hour}:00."
         } else {
-            "今は${ctx.weekday}曜日（${ctx.season}）、${ctx.hour}時ごろです。"
+            "Es ${ctx.weekday} (${ctx.season}), alrededor de las ${ctx.hour}:00."
         }
 
         val themeSection = buildString {
-            append("テーマ：${ctx.selectedTheme.label}")
+            append("Tema: ${ctx.selectedTheme.name}")
             ctx.selectedAngle?.let {
-                append("\n切り口（主題）：$it　← この切り口を中心に話す")
+                append("\nEnfoque principal: $it")
             }
-        }
-
-        // 切り口がある場合、ラジオDJ定石の3段構成ガイドを付ける
-        val flowGuide = if (ctx.selectedAngle != null) {
-            "\n\n【話の流れ（参考）】\n切り口を入り口として、自分が実際に経験した具体的な場面・行動に展開し、自然な感想や余韻で着地する\n（きっかけ1〜2文 → 経験した行動・場面・感情3〜5文 → 感想・余韻1〜2文）"
-        } else ""
-
-        // WEATHER_MOOD は気圧・天気を主題にする、SOLAR_TERMS は節気を主題にする
-        val materialLabel = when {
-            ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.WEATHER_MOOD ->
-                "今日の天気・気圧情報（気圧や天気が体調・気分に与える影響を中心に語ること）"
-            ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.SOLAR_TERMS ->
-                "今日の節気情報（節気の意味や季節の変わり目の感覚を中心に語ること）"
-            ctx.selectedAngle != null && ctx.material != null ->
-                "背景情報（話の雰囲気・きっかけとして1つ以上自然に触れること。主題は切り口）"
-            else ->
-                "素材（必ず1つ以上取り上げること）"
         }
 
         val materialSection = buildString {
-            ctx.material?.let { append("\n【$materialLabel】\n$it") }
+            ctx.material?.let { append("\n\nInformación de referencia:\n$it") }
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && ctx.artistContext != null) {
-                append("\n\n【アーティスト参考情報】\n${ctx.artistContext}")
-                val nameRule = if (ctx.artistName != null) "アーティスト名「${ctx.artistName}」をトーク内で必ず1回以上明記すること。" else ""
-                append("\nルール（アーティストテーマ）：${nameRule}参考情報の客観的な事実（デビュー年・出身・代表作等）を1〜2点盛り込む。アーティストに関する客観的な事実は参考情報の範囲内のみ使うこと。ただし「自分がいつ聴いた」「その時どう感じた」等のDJ自身の体験・感情はフィクションで構わない。")
+                append("\n\nReferencia del artista:\n${ctx.artistContext}")
+                if (ctx.artistName != null) {
+                    append("\nMenciona al artista \"${ctx.artistName}\" e incluye 1 o 2 datos reales de la referencia sin inventar biografía.")
+                }
             }
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty()) {
-                append("\n\n【最近かかった曲のジャンル・タグ】\n${ctx.recentGenres.joinToString("、")}")
-                append("\nルール（ジャンルテーマ）：上記タグに含まれるジャンルを具体的に取り上げる。ジャンルの特徴や歴史など客観的な情報を盛り込む。DJ自身がそのジャンルを聴き始めたきっかけ・体験・感情はフィクションで構わない。")
+                append("\n\nGéneros escuchados recientemente: ${ctx.recentGenres.joinToString(", ")}")
             }
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.PLAYLIST_CURATION) {
                 if (ctx.recentArtists.isNotEmpty()) {
-                    append("\n\n【最近かかったアーティスト】\n${ctx.recentArtists.take(5).joinToString("、")}")
+                    append("\n\nArtistas recientes: ${ctx.recentArtists.take(5).joinToString(", ")}")
                 }
                 if (ctx.recentGenres.isNotEmpty()) {
-                    append("\n【最近かかったジャンル・タグ】\n${ctx.recentGenres.take(5).joinToString("、")}")
+                    append("\nGéneros recientes: ${ctx.recentGenres.take(5).joinToString(", ")}")
                 }
-                append("\nルール（選曲テーマ）：上記のアーティストやジャンルを「選んだ理由・流れ・気分との関係」の文脈で自然に使ってよい。曲紹介にならないよう選曲行動・感覚の話として語る。")
             }
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY && ctx.artistContext != null) {
-                append("\n\n【アーティスト参考情報】\n${ctx.artistContext}")
-                val nameRule = if (ctx.artistName != null) "アーティスト名「${ctx.artistName}」をトーク内で必ず1回以上明記すること。" else ""
-                append("\nルール（音楽と記憶テーマ）：${nameRule}デビュー年・代表作など参考情報の客観的な事実を1点だけ使い、それを「自分の記憶・当時の感情・時間の流れ」との接点として語る。アーティスト紹介にならず、聴いていた頃の自分の体験や感情を中心に展開する。アーティストに関する客観的な事実は参考情報の範囲内のみ使うこと。DJ自身の体験・記憶・感情はフィクションで構わない。")
+                append("\n\nReferencia del artista:\n${ctx.artistContext}")
+                if (ctx.artistName != null) {
+                    append("\nMenciona a \"${ctx.artistName}\" y conecta un dato real con una breve anécdota o recuerdo musical.")
+                }
             }
         }
 
-        // ARTIST / MUSIC_RADIO / MUSIC_MEMORY / PLAYLIST_CURATION はアーティスト名・曲名を素材として使うため除外
         val noArtistRule = when (ctx.selectedTheme) {
             io.pocketdj.app.radio.FreeTalkTheme.ARTIST,
             io.pocketdj.app.radio.FreeTalkTheme.MUSIC_RADIO,
             io.pocketdj.app.radio.FreeTalkTheme.MUSIC_MEMORY,
             io.pocketdj.app.radio.FreeTalkTheme.PLAYLIST_CURATION -> ""
-            else -> "\n- 特定のアーティスト名・曲名は使わない（曲紹介と内容が重複するため）"
+            else -> "\n- No menciones canciones ni artistas específicos."
         }
-        val noDateRule = if (!ctx.mentionDate) "\n- 今日の日付（○月○日）はトークの中で言わない" else ""
+        val noDateRule = if (!ctx.mentionDate) "\n- No digas la fecha exacta de hoy." else ""
         val dedupeRules = ctx.recentTalkSnippets.take(3)
-            .joinToString("") { "\n- 「$it」で始めてはいけない" }
-        val openingVarietyRule =
-            "\n- 書き出しは毎回変える。曜日・時刻・天気の情景描写から始めない（「水曜日の〜」「午後の〜」「今日は〜天気で〜」のような書き出し禁止）"
-        val experienceRule =
-            "\n- ポエムにしない。情景の「絵」を描くより「自分が○○した」という行動・場面から入ること" +
-            "\n- 「〜したとき」「〜してたら」等、経験した出来事として語る（リスナーが「あるある」と思える日常の解像度で）"
+            .joinToString("") { "\n- No empieces con \"$it\"" }
 
         return """
-あなたは「$STATION_NAME」のFMラジオDJです。自然な口語体でフリートークをしてください。
+Eres el locutor de radio FM de "$STATION_NAME". Haz una intervención hablada breve, cercana y natural en español.
 
 $dateLine
-$themeSection$flowGuide$materialSection
+$themeSection$materialSection
 
-【絶対に守るルール】
-- 「すごく」「なんだか」はこのトーク内で一度も使ってはいけない
-- 「〜んですよね」「〜かもしれません」を文末で連続して使わない（同じ語尾は2回以上連続禁止）
-- 「BGMにしながら」「音楽をBGMに」等の表現は使わない（リスナーはすでに音楽を聴いている）
-- 「はい、承知しました」「〜始めますね」等の前置き文を書かない
-- 「（BGM…）」「---」等の舞台指示・記号・区切り文字を書かない$openingVarietyRule$experienceRule$dedupeRules
-
-【その他のルール】
-- $charTarget で書く、段落分けせず1つながりの文章で
-- 読点多め、TTS読み上げで自然な文体
-- 具体的な事実・数字・固有名詞を必ず1つ入れる
-- 感情を直接言語化する表現を自然に1つ入れる（「思わず〜」「ちょっと〜した気がして」等）
-- 感想・絶賛表現（「素敵」「感動的」「すごくないですか」等）は使わない
-- 「皆さんいかがお過ごしですか」「ゆっくり流れていきましょう」等の定型句は使わない
-- 時間帯に合った挨拶か、挨拶なしで本題から入る（9時なら「こんにちは」。夜に「こんばんは」は使わない）$noArtistRule$noDateRule
-
-良い例：「去年の梅雨くらいから毎朝ストレッチをやろうと決めたんですよ。最初の1週間はちゃんとできてたんですけど、気づいたら3日坊主になってて、また今年も同じパターンで始めてるんですよね。なんか、毎回「今度こそ」って思うんですけど、それでまた始められる自分って、悪くないかなとも思ってるんですよ。」
-悪い例①：「はい、承知いたしました。Pocket DJの時間ですよ。（BGM：軽快な曲がフェードイン）」
-悪い例②：「皆さんいかがお過ごしでしょうか。今日もいい音楽とともにゆっくり流れていきましょう。」
-悪い例③：「この静かな雨音をBGMにしながら、今日の気分を整理してみようと思います。」
-悪い例④：「帰り道に、空がオレンジから赤に変わっていく瞬間って、なぜかいつもより少し足を止めたくなるんですよ。」（情景描写でポエム化した例）
+Reglas estrictas:
+- Responde ÚNICAMENTE en español (si algún tema o referencia aparece en otro idioma, tradúcelo y adáptalo al español).
+- Escribe un solo párrafo continuo de $lengthTarget, con ritmo natural para lectura en voz alta.
+- Entra directo al tema, sin decir "Claro, aquí tienes" ni "Hoy vamos a hablar de...".
+- No incluyas acotaciones escénicas como "(música de fondo)", emojis ni formato Markdown (sin asteriscos).
+- Usa un tono cálido, cotidiano y conversacional, como un buen locutor de radio.$noArtistRule$noDateRule$dedupeRules
         """.trimIndent()
     }
 
     private fun parseFreeTalkResult(raw: String, ctx: FreeTalkContext): FreeTalkResult {
-        val text = raw.trim().ifBlank { buildFreeTalkFallback(ctx).text }
+        val cleaned = cleanForTts(raw).ifBlank { buildFreeTalkFallback(ctx).text }
         return FreeTalkResult(
             theme = ctx.selectedTheme.name,
             angle = ctx.selectedAngle,
-            text = postprocessFreeTalkText(text),
+            text = cleaned,
             mentionedDate = ctx.mentionDate,
         )
     }
 
-    // Gemma 2B はネガティブ制約を守れないため、生成後に後処理する
-    private fun postprocessFreeTalkText(text: String): String {
-        var result = text
-            .replace("なんだか", "どこか")
-            .replace("すごく", "とても")
-        // 禁止書き出し（曜日＋情景描写の1文目）を除去する
-        val firstDot = result.indexOf('。')
-        if (firstDot > 0) {
-            val firstSentence = result.substring(0, firstDot)
-            if (firstSentence.contains(Regex("[日月火水木金土]曜日"))) {
-                result = result.substring(firstDot + 1).trimStart()
-            }
-        }
-        // 降水量・mmの幻覚（Gemma 2B が小雨等から 0.1mm を生成する）を除去
-        result = result
-            .replace(Regex("降水量[^\n。、]{0,30}"), "")
-            .replace(Regex("\\d+(?:\\.\\d+)?\\s?mm[^以]"), "")
-        return result
-    }
-
-    // フリートークログ出力は一時的に無効化（呼び出し元も合わせてコメントアウト）
-    // private fun saveFreeTalkLog(prompt: String, generatedText: String, theme: String? = null, angle: String? = null) {
-    //     try {
-    //         val dir = File(context.getExternalFilesDir(null), "freetalk_logs")
-    //         dir.mkdirs()
-    //         val ts = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.JAPAN).format(Date())
-    //         File(dir, "freetalk_$ts.txt").writeText(buildString {
-    //             appendLine("=== META ===")
-    //             appendLine("version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE}) @${BuildConfig.GIT_HASH}")
-    //             if (theme != null) appendLine("theme: $theme")
-    //             if (angle != null) appendLine("angle: $angle")
-    //             appendLine()
-    //             appendLine("=== PROMPT ===")
-    //             appendLine(prompt)
-    //             appendLine()
-    //             appendLine("=== GENERATED ===")
-    //             appendLine(generatedText)
-    //         })
-    //         Log.d(TAG, "FreeTalkログ保存: ${dir.absolutePath}/freetalk_$ts.txt")
-    //     } catch (e: Exception) {
-    //         Log.w(TAG, "FreeTalkログ保存失敗: ${e.message}")
-    //     }
-    // }
-
     private fun buildFreeTalkFallback(ctx: FreeTalkContext): FreeTalkResult {
         val theme = ctx.selectedTheme.name
-        val textsWithDate = listOf(
-            "はい、今は${ctx.month}月${ctx.day}日、${ctx.weekday}曜日です。${ctx.season}の季節、皆さんはいかがお過ごしでしょうか。今日もいい音楽とともに、ゆっくり流れていきましょう。どうぞ引き続きお楽しみください。",
+        val texts = listOf(
+            "Seguimos acompañándote en $STATION_NAME. Un buen momento para bajar el ritmo y disfrutar la música que viene.",
+            "Gracias por seguir en sintonía con $STATION_NAME. Vamos a continuar con más música para acompañar tu día.",
+            "Hacemos una breve pausa entre canciones aquí en $STATION_NAME. Quédate con nosotros porque la selección sigue.",
         )
-        val textsWithoutDate = listOf(
-            "こんにちは、${ctx.weekday}曜日の${ctx.hour}時です。${ctx.season}らしい一日、音楽と一緒にお過ごしください。引き続き音楽をどうぞ。",
-            "ただいまの時刻、${ctx.hour}時ごろです。${ctx.weekday}曜日の今日、いかがお過ごしですか。音楽と一緒に、ちょっとひと息ついてみてください。それでは次の曲もどうぞ。",
-        )
-        val texts = if (ctx.mentionDate) textsWithDate + textsWithoutDate else textsWithoutDate
         return FreeTalkResult(theme = theme, angle = ctx.selectedAngle, text = texts.random(), mentionedDate = ctx.mentionDate)
     }
 
@@ -686,13 +544,11 @@ $themeSection$flowGuide$materialSection
                     return@withLock applyNewsPrefix(headlines)
                 }
                 val prompt = buildString {
-                    appendLine("以下のニュース見出し${headlines.size}件を、それぞれNHKアナウンサー調の丁寧な1文に変換してください。")
-                    appendLine("各見出しを1行で出力してください（改行区切り）。")
-                    appendLine("番号・前後の挨拶は不要。各行はニュース本文のみ。")
-                    appendLine("【スタイルルール】")
-                    appendLine("- 語尾は「〜しています」「〜されました」「〜となっています」「〜する見通しです」「〜の見込みです」等の丁寧語を使う")
-                    appendLine("- 「〜している」「〜した」「〜する」等の普通形で終わらせない")
-                    appendLine("- 感情・感想表現は使わず、客観的な事実のみ伝える")
+                    appendLine("Reescribe los siguientes ${headlines.size} titulares de noticias en español, con tono claro y objetivo de locutor de radio.")
+                    appendLine("Reglas:")
+                    appendLine("- Devuelve exactamente ${headlines.size} líneas, una por cada titular.")
+                    appendLine("- Cada línea debe ser una sola oración completa en español, sin numeración, sin viñetas y sin saludos.")
+                    appendLine("- No inventes datos ni agregues opiniones.")
                     appendLine()
                     headlines.forEachIndexed { i, title -> appendLine("${i + 1}. $title") }
                 }
@@ -709,7 +565,7 @@ $themeSection$flowGuide$materialSection
                 }
                 val lines = raw?.trim()
                     ?.lines()
-                    ?.map { it.trim() }
+                    ?.map { cleanForTts(it.replace(Regex("^\\d+[.)\\s-]+"), "")) }
                     ?.filter { it.isNotEmpty() }
                     ?.take(headlines.size)
                     ?: emptyList()
@@ -720,10 +576,11 @@ $themeSection$flowGuide$materialSection
 
     private fun applyNewsPrefix(items: List<String>): List<String> =
         items.mapIndexed { i, text ->
-            when (i) {
-                0              -> "1件目。$text"
-                items.size - 1 -> "最後に、$text"
-                else           -> "続いて、$text"
+            when {
+                items.size == 1 -> "En las noticias de hoy: $text"
+                i == 0 -> "Primera noticia. $text"
+                i == items.size - 1 -> "Y para cerrar, $text"
+                else -> "En otra información, $text"
             }
         }
 
@@ -735,60 +592,58 @@ $themeSection$flowGuide$materialSection
 
     private fun buildPrompt(track: TrackInfo, meta: MusicMeta?, richContext: String): String {
         val artistLine = buildString {
-            append("アーティスト: ${track.artist}")
+            append("Artista: ${track.artist}")
             val country = meta?.artistCountry?.let { countryName(it) }?.takeIf { it.isNotEmpty() }
-            if (country != null) append("（${country}出身）")
+            if (country != null) append(" (de $country)")
         }
         return """
-            「$STATION_NAME」のラジオDJとして、次の曲を1〜2文で自然に紹介してください。
+Eres el locutor de radio de "$STATION_NAME". Presenta la siguiente canción en español de forma natural en 1 o 2 oraciones breves.
 
-            曲名: ${track.title}
-            $artistLine
+Canción: ${track.title}
+$artistLine
 
-            【参考情報】
-            $richContext
+Información de referencia:
+$richContext
 
-            ルール：
-            - 「次は」「続いては」「お次は」のいずれかでランダムに始める
-            - 必ず句点（。）で終わる
-            - 参考情報の客観的な事実を1つだけ盛り込み、1文で完結させる
-            - 曲名・アーティスト名を必ず含める（アーティスト名に「さん」「氏」等の敬称は付けない）
-            - 感想・評価・主観的な表現は一切使わない（「素敵な」「魅力」「心に響く」「中毒性」等は禁止）
-            - 参考情報にない内容は絶対に書かない
-            - 参考情報が日本語以外の場合は内容を日本語に翻訳して使用すること
+Reglas estrictas:
+- Responde ÚNICAMENTE en español. Si la información de referencia está en inglés u otro idioma, tradúcela al español.
+- Empieza con algo natural como "A continuación,", "Seguimos con" o "Ahora vamos con".
+- Incluye el nombre de la canción y del artista, más 1 dato objetivo tomado de la información de referencia.
+- Prioriza en este orden: 1) aparición en cine/series/anuncios, 2) curiosidad de grabación, 3) colaboradores o productor, 4) año o álbum de lanzamiento.
+- No inventes hechos fuera de la referencia, no uses exageraciones vacías y no agregues acotaciones ni asteriscos.
+- Termina con punto final (sin añadir frases de despedida como "Disfrútenla").
 
-            【事実の選び方・優先順位】
-            以下の順で参考情報に含まれる事実を1つ選ぶこと：
-            1. タイアップ情報（ドラマ・映画・CMの主題歌・挿入歌・テーマ曲）
-            2. 制作エピソード（制作背景・ユニークな制作過程・場所）
-            3. 著名なコラボレーター（プロデューサー・参加アーティスト）
-            4. リリース情報（1〜3が参考情報にない場合のみ使用）
-
-            例：「次は、TBS系ドラマ『アンナチュラル』の主題歌として話題になった、米津玄師の Lemon です。」
+Ejemplo: A continuación, un clásico que formó parte de la banda sonora de la película Drive: Nightcall, de Kavinsky.
         """.trimIndent()
     }
 
     private fun countryName(code: String): String = when (code.uppercase()) {
-        "US" -> "アメリカ"
-        "GB" -> "イギリス"
-        "JP" -> "日本"
-        "SE" -> "スウェーデン"
-        "AU" -> "オーストラリア"
-        "CA" -> "カナダ"
-        "DE" -> "ドイツ"
-        "FR" -> "フランス"
-        "IE" -> "アイルランド"
-        "NO" -> "ノルウェー"
-        "KR" -> "韓国"
-        "NZ" -> "ニュージーランド"
-        "IT" -> "イタリア"
-        "ES" -> "スペイン"
-        "NL" -> "オランダ"
-        "DK" -> "デンマーク"
-        "FI" -> "フィンランド"
-        "BR" -> "ブラジル"
-        "NG" -> "ナイジェリア"
-        "JM" -> "ジャマイカ"
+        "US" -> "Estados Unidos"
+        "GB" -> "Reino Unido"
+        "JP" -> "Japón"
+        "MX" -> "México"
+        "ES" -> "España"
+        "AR" -> "Argentina"
+        "CO" -> "Colombia"
+        "CL" -> "Chile"
+        "PE" -> "Perú"
+        "PR" -> "Puerto Rico"
+        "SE" -> "Suecia"
+        "AU" -> "Australia"
+        "CA" -> "Canadá"
+        "DE" -> "Alemania"
+        "FR" -> "Francia"
+        "IE" -> "Irlanda"
+        "NO" -> "Noruega"
+        "KR" -> "Corea del Sur"
+        "NZ" -> "Nueva Zelanda"
+        "IT" -> "Italia"
+        "NL" -> "Países Bajos"
+        "DK" -> "Dinamarca"
+        "FI" -> "Finlandia"
+        "BR" -> "Brasil"
+        "NG" -> "Nigeria"
+        "JM" -> "Jamaica"
         "XW" -> ""
         else -> code
     }
