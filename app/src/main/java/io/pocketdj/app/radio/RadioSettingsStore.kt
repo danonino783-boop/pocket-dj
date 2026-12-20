@@ -44,6 +44,7 @@ private const val KEY_DISCOVERY_PLAYLIST_URI = "discovery_playlist_uri"
 private const val KEY_DISCOVERY_FREQUENCY    = "discovery_frequency"
 private const val KEY_DJ_PERSONALITY = "dj_personality"
 private const val KEY_AUDIO_DUCKING_ENABLED = "audio_ducking_enabled"
+private const val KEY_REMINDERS = "station_reminders"
 
 class RadioSettingsStore(context: Context) {
 
@@ -94,6 +95,10 @@ class RadioSettingsStore(context: Context) {
             .putInt(KEY_DISCOVERY_FREQUENCY,        settings.discoveryFrequency)
             .putString(KEY_DJ_PERSONALITY, settings.djPersonality.name)
             .putBoolean(KEY_AUDIO_DUCKING_ENABLED, settings.audioDuckingEnabled)
+            .putString(
+                KEY_REMINDERS,
+                settings.reminders.joinToString("\n") { "${it.hour}|${it.minute}|${it.message.replace("\n", " ")}" }
+            )
             .apply()
         _settingsFlow.value = settings
     }
@@ -156,4 +161,15 @@ class RadioSettingsStore(context: Context) {
             audioDuckingEnabled = prefs.getBoolean(KEY_AUDIO_DUCKING_ENABLED, defaults.audioDuckingEnabled),
         )
     }
+    reminders = prefs.getString(KEY_REMINDERS, null)
+                ?.split("\n")
+                ?.mapNotNull { line ->
+                    val parts = line.split("|", limit = 3)
+                    if (parts.size == 3) {
+                        val h = parts[0].toIntOrNull()
+                        val m = parts[1].toIntOrNull()
+                        val msg = parts[2].trim()
+                        if (h != null && m != null && msg.isNotEmpty()) StationReminder(h, m, msg) else null
+                    } else null
+                } ?: emptyList(),
 }

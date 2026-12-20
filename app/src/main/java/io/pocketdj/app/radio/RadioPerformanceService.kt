@@ -27,6 +27,8 @@ open class RadioPerformanceService(
     internal var lastAnnouncedPeriod: TimePeriod = initialSettings.periodOf(currentTime().first)
     internal var stationIdSongCount = 0
     internal var featureHourSongCount = 0
+    private var lastReminderDay = -1
+    private val announcedReminders = mutableSetOf<String>()
 
     internal fun setLastSlot(slot: Int) { lastAnnouncedSlot = slot }
     internal fun setLastPeriod(period: TimePeriod) { lastAnnouncedPeriod = period }
@@ -90,6 +92,23 @@ open class RadioPerformanceService(
             val titulares = NewsSyncWorker.leerCacheDeNoticias()
             if (titulares.isNotEmpty()) {
                 parts.add("Últimas noticias: ${titulares.take(2).joinToString(". ")}.")
+            }
+        }
+
+        if (settings.reminders.isNotEmpty()) {
+            val today = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
+            if (today != lastReminderDay) {
+                lastReminderDay = today
+                announcedReminders.clear()
+            }
+            val nowTotalMin = hour * 60 + minute
+            settings.reminders.forEach { r ->
+                val targetMin = r.hour * 60 + r.minute
+                val key = "${r.hour}:${r.minute}:${r.message}"
+                if (nowTotalMin in targetMin..(targetMin + 60) && key !in announcedReminders) {
+                    announcedReminders.add(key)
+                    parts.add("Antes de seguir con la música, un recordatorio para ti: ${r.message}.")
+                }
             }
         }
 

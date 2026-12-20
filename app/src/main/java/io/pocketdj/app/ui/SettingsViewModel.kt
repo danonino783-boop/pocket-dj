@@ -35,6 +35,22 @@ class SettingsViewModel @Inject constructor(
     fun setSleepTimer(minutes: Int?) {
         playbackController.setSleepTimer(minutes)
     }
+    
+    fun addReminder(hour: Int, minute: Int, message: String) {
+        val clean = message.trim()
+        if (clean.isEmpty()) return
+        val current = radioSettingsStore.settings.reminders
+        if (current.size >= 5) return
+        val updated = current + StationReminder(hour.coerceIn(0, 23), minute.coerceIn(0, 59), clean)
+        radioSettingsStore.update(radioSettingsStore.settings.copy(reminders = updated))
+    }
+
+    fun removeReminder(index: Int) {
+        val current = radioSettingsStore.settings.reminders
+        if (index !in current.indices) return
+        val updated = current.toMutableList().apply { removeAt(index) }
+        radioSettingsStore.update(radioSettingsStore.settings.copy(reminders = updated))
+    }
 
     fun downloadModel() {
         viewModelScope.launch {

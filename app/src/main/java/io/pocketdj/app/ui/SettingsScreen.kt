@@ -86,6 +86,7 @@ import io.pocketdj.app.ui.theme.DjTextDim
 import io.pocketdj.app.ui.theme.DjTextMute
 import io.pocketdj.app.ui.theme.SpotifyGreen
 import io.pocketdj.app.radio.DjPersonality
+import io.pocketdj.app.radio.StationReminder
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
@@ -244,6 +245,12 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                 sleepTimerEndMs = sleepTimerEndMs,
                 onSelectMinutes = { viewModel.setSleepTimer(it) },
             )
+
+            RemindersCard(
+                reminders = radioSettings.reminders,
+                onAdd = { h, m, msg -> viewModel.addReminder(h, m, msg) },
+                onRemove = { idx -> viewModel.removeReminder(idx) },
+            )   
 
             // Section 3: Efectos de radio
             SettingsSectionLabel("Efectos de radio")
@@ -1531,6 +1538,145 @@ private fun SleepTimerCard(
                             textAlign = TextAlign.Center,
                         )
                     }
+                }
+            }
+        }
+    }
+    @Composable
+private fun RemindersCard(
+    reminders: List<StationReminder>,
+    onAdd: (Int, Int, String) -> Unit,
+    onRemove: (Int) -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    var hourText by remember { mutableStateOf("18") }
+    var minuteText by remember { mutableStateOf("00") }
+    var messageText by remember { mutableStateOf("") }
+
+    Text(
+        "AVISOS Y RECORDATORIOS",
+        color = DjTextMute,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
+    )
+    SettingsCard {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+            Text(
+                "El DJ mencionará tus avisos entre canciones al llegar la hora (máx. 5)",
+                color = DjTextDim,
+                fontSize = 12.5.sp,
+                modifier = Modifier.padding(bottom = 12.dp),
+            )
+
+            reminders.forEachIndexed { index, r ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    val timeStr = "%02d:%02d".format(r.hour, r.minute)
+                    Text(
+                        timeStr,
+                        color = DjBrand,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(end = 10.dp),
+                    )
+                    Text(
+                        r.message,
+                        color = DjText,
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "Quitar",
+                        color = DjTextMute,
+                        fontSize = 12.sp,
+                        modifier = Modifier
+                            .clickable { onRemove(index) }
+                            .padding(start = 8.dp, top = 4.dp, bottom = 4.dp),
+                    )
+                }
+                SettingsDivider()
+            }
+
+            if (reminders.size < 5) {
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedTextField(
+                        value = hourText,
+                        onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) hourText = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        label = { Text("Hora", fontSize = 11.sp) },
+                        textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 13.sp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DjBrand,
+                            unfocusedBorderColor = DjBorder,
+                            cursorColor = DjBrand2,
+                        ),
+                    )
+                    OutlinedTextField(
+                        value = minuteText,
+                        onValueChange = { if (it.length <= 2 && it.all(Char::isDigit)) minuteText = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        label = { Text("Min", fontSize = 11.sp) },
+                        textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 13.sp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = DjBrand,
+                            unfocusedBorderColor = DjBorder,
+                            cursorColor = DjBrand2,
+                        ),
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = messageText,
+                    onValueChange = { if (it.length <= 80) messageText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Ej. Tomar agua o salir a clase", color = DjTextMute, fontSize = 13.sp) },
+                    textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 13.sp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DjBrand,
+                        unfocusedBorderColor = DjBorder,
+                        cursorColor = DjBrand2,
+                    ),
+                )
+                Spacer(Modifier.height(10.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(Brush.linearGradient(listOf(DjBrand, DjBrand2)))
+                        .clickable {
+                            val h = hourText.toIntOrNull()?.coerceIn(0, 23) ?: 12
+                            val m = minuteText.toIntOrNull()?.coerceIn(0, 59) ?: 0
+                            if (messageText.isNotBlank()) {
+                                onAdd(h, m, messageText)
+                                messageText = ""
+                                focusManager.clearFocus()
+                            }
+                        }
+                        .padding(vertical = 10.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Agregar recordatorio",
+                        color = Color(0xFF2A1206),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
         }

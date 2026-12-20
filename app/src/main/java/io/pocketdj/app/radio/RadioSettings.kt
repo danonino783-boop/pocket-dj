@@ -10,6 +10,12 @@ enum class DjPersonality(val label: String, val promptStyle: String) {
     SARCASTIC("Sarcástico", "Usa un tono ingenioso y ligeramente sarcástico, siempre ameno y con buen humor."),
 }
 
+data class StationReminder(
+    val hour: Int,
+    val minute: Int,
+    val message: String,
+)
+
 const val FREE_TALK_INTERVAL_MIN = 5
 const val FREE_TALK_INTERVAL_MAX = 120
 
@@ -63,6 +69,7 @@ data class RadioSettings(
     val discoveryFrequency: Int = 2,
     val djPersonality: DjPersonality = DjPersonality.NEUTRAL,
     val audioDuckingEnabled: Boolean = true,
+    val reminders: List<StationReminder> = emptyList(),
 ) {
     fun periodOf(hour: Int): TimePeriod = when {
         hour >= nightHour || hour < morningHour -> TimePeriod.NIGHT
