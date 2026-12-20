@@ -159,6 +159,7 @@ class PlaybackController @Inject constructor(
     // 0 = normal, 1 = entrando a descubrimiento, 2 = sonando descubrimiento, 3 = regresando a principal
     private var discoveryPhase = 0
 
+    private val jinglePlayer = RadioJinglePlayer()
     // ── Flows ────────────────────────────────────────────────────────────────
 
     val talkFlow: SharedFlow<Pair<TrackInfo?, String>> = talkOrchestrator.talkFlow
@@ -307,6 +308,7 @@ class PlaybackController @Inject constructor(
                         discoverySongCount = 0
                         discoveryPhase = 1
                         Log.d(TAG, "Modo descubrimiento activado: $discoveryUri")
+                        jinglePlayer.play(JingleType.DISCOVERY)
                         spotifyService.playUri(discoveryUri)
                         return
                     }
@@ -354,6 +356,7 @@ class PlaybackController @Inject constructor(
             }
             _ttsStateFlow.value = TtsPlaybackState(text = newsItems.joinToString("\n"), nextTrack = null)
             try {
+                jinglePlayer.play(JingleType.NEWS)
                 ttsService.speak(newsSlot.intro, timeoutMs = TTS_SHORT_TIMEOUT_MS)
                 newsItems.forEach { item ->
                     ttsService.speak(item, timeoutMs = TTS_MEDIUM_TIMEOUT_MS)
@@ -388,7 +391,8 @@ class PlaybackController @Inject constructor(
                 }
                 _ttsStateFlow.value = TtsPlaybackState(text = weatherScript, nextTrack = null)
                 try {
-                    ttsService.speak(weatherScript, timeoutMs = TTS_MEDIUM_TIMEOUT_MS)
+                    jinglePlayer.play(JingleType.WEATHER)
+                ttsService.speak(weatherScript, timeoutMs = TTS_MEDIUM_TIMEOUT_MS)
                 } finally {
                     weatherUserJob.cancel()
                     _ttsStateFlow.value = null
