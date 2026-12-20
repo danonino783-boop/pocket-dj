@@ -13,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import io.pocketdj.app.radio.DjPersonality
 
 private const val TAG = "TalkGeneratorService"
 private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
@@ -44,6 +45,8 @@ open class TalkGeneratorService(private val context: Context) {
             field = value
             _isReadyFlow.value = value
         }
+    @Volatile
+    var personality: DjPersonality = DjPersonality.NEUTRAL
 
     private var engine: com.google.ai.edge.litertlm.Engine? = null
 
@@ -410,6 +413,7 @@ Reglas estrictas:
 - Escribe un solo párrafo continuo de 90 a 130 palabras, pensado para leerse en voz alta (TTS).
 - No escribas saludos de asistente ("¡Claro!", "Aquí tienes..."), ni acotaciones como "(música)" o asteriscos.
 - No inventes datos históricos que no estén en la información dada.$dedupeRules
+- Estilo del locutor: ${personality.promptStyle}
         """.trimIndent()
     }
 
@@ -512,7 +516,7 @@ Reglas estrictas:
 - Escribe un solo párrafo continuo de $lengthTarget, con ritmo natural para lectura en voz alta.
 - Entra directo al tema, sin decir "Claro, aquí tienes" ni "Hoy vamos a hablar de...".
 - No incluyas acotaciones escénicas como "(música de fondo)", emojis ni formato Markdown (sin asteriscos).
-- Usa un tono cálido, cotidiano y conversacional, como un buen locutor de radio.$noArtistRule$noDateRule$dedupeRules
+- Estilo del locutor: ${personality.promptStyle.$noArtistRule$noDateRule$dedupeRules
         """.trimIndent()
     }
 

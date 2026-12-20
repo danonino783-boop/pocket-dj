@@ -85,6 +85,7 @@ import io.pocketdj.app.ui.theme.DjText
 import io.pocketdj.app.ui.theme.DjTextDim
 import io.pocketdj.app.ui.theme.DjTextMute
 import io.pocketdj.app.ui.theme.SpotifyGreen
+import io.pocketdj.app.radio.DjPersonality
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
@@ -176,6 +177,55 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                     rightLabel = "Alto",
                     valueLabel = "${(radioSettings.ttsVolume * 100).toInt()}%",
                 )
+            SettingsDivider()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+                    Text(
+                        "Personalidad del DJ",
+                        color = DjText,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "Define el tono con el que presenta canciones y charla",
+                        color = DjTextDim,
+                        fontSize = 12.5.sp,
+                        modifier = Modifier.padding(top = 3.dp, bottom = 12.dp),
+                    )
+                    val items = DjPersonality.entries
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items.chunked(3).forEach { rowItems ->
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                rowItems.forEach { personality ->
+                                    val selected = radioSettings.djPersonality == personality
+                                    Box(
+                                        Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(9.dp))
+                                            .then(
+                                                if (selected) Modifier.background(Brush.linearGradient(listOf(DjBrand, DjBrand2)))
+                                                else Modifier.background(Color(0x0FFFFFFF))
+                                            )
+                                            .border(1.dp, if (selected) Color.Transparent else DjBorder, RoundedCornerShape(9.dp))
+                                            .clickable { viewModel.setDjPersonality(personality) }
+                                            .padding(horizontal = 6.dp, vertical = 9.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Text(
+                                            personality.label,
+                                            color = if (selected) Color(0xFF2A1206) else DjTextDim,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             // Section 2: Modo descubrimiento

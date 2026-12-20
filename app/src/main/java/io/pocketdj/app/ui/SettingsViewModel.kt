@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import androidx.lifecycle.viewModelScope
 import javax.inject.Inject
+import io.pocketdj.app.radio.DjPersonality
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -63,6 +64,10 @@ class SettingsViewModel @Inject constructor(
         radioSettingsStore.update(
             radioSettingsStore.settings.copy(discoveryFrequency = songs.coerceIn(1, 99))
         )
+    }
+
+    fun setDjPersonality(personality: DjPersonality) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(djPersonality = personality))
     }
 
     fun setTimeCall(enabled: Boolean) {

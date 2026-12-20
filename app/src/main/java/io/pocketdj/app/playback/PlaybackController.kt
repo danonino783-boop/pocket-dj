@@ -134,6 +134,7 @@ class PlaybackController @Inject constructor(
                 ttsService.setSpeechRate(settings.ttsSpeechRate)
                 ttsService.setPitch(settings.ttsPitch)
                 ttsService.setVolume(settings.ttsVolume)
+                talkGeneratorService.personality = settings.djPersonality
             }
         }
         @Suppress("UnspecifiedRegisterReceiverFlag")

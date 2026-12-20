@@ -2,6 +2,14 @@ package io.pocketdj.app.radio
 
 enum class TimePeriod { MORNING, NOON, EVENING, NIGHT }
 
+enum class DjPersonality(val label: String, val promptStyle: String) {
+    NEUTRAL("Clásico", "Usa un tono cálido, natural y cercano, como un locutor de radio FM tradicional."),
+    LATE_NIGHT("Nocturno", "Usa un tono pausado, íntimo y relajado, como un programa de radio de madrugada."),
+    ENERGETIC("Energético", "Usa un tono alegre, dinámico y entusiasta, como un locutor de programa matutino."),
+    CRITIC("Melómano", "Usa un tono de conocedor musical: destaca detalles de producción, época o contexto artístico."),
+    SARCASTIC("Sarcástico", "Usa un tono ingenioso y ligeramente sarcástico, siempre ameno y con buen humor."),
+}
+
 const val FREE_TALK_INTERVAL_MIN = 5
 const val FREE_TALK_INTERVAL_MAX = 120
 
@@ -53,6 +61,7 @@ data class RadioSettings(
     val discoveryPlaylistUri: String? = null,
     val discoveryMainPlaylistUri: String? = null,
     val discoveryFrequency: Int = 2,
+    val djPersonality: DjPersonality = DjPersonality.NEUTRAL,
 ) {
     fun periodOf(hour: Int): TimePeriod = when {
         hour >= nightHour || hour < morningHour -> TimePeriod.NIGHT

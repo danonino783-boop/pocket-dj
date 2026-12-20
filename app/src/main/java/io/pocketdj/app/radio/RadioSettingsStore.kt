@@ -42,6 +42,7 @@ private const val KEY_DISCOVERY_ENABLED      = "discovery_enabled"
 private const val KEY_DISCOVERY_MAIN_PLAYLIST_URI = "discovery_main_playlist_uri"
 private const val KEY_DISCOVERY_PLAYLIST_URI = "discovery_playlist_uri"
 private const val KEY_DISCOVERY_FREQUENCY    = "discovery_frequency"
+private const val KEY_DJ_PERSONALITY = "dj_personality"
 
 class RadioSettingsStore(context: Context) {
 
@@ -90,6 +91,7 @@ class RadioSettingsStore(context: Context) {
             .putString(KEY_DISCOVERY_PLAYLIST_URI,  settings.discoveryPlaylistUri)
             .putString(KEY_DISCOVERY_MAIN_PLAYLIST_URI, settings.discoveryMainPlaylistUri)
             .putInt(KEY_DISCOVERY_FREQUENCY,        settings.discoveryFrequency)
+            .putString(KEY_DJ_PERSONALITY, settings.djPersonality.name)
             .apply()
         _settingsFlow.value = settings
     }
@@ -146,6 +148,9 @@ class RadioSettingsStore(context: Context) {
             discoveryPlaylistUri = prefs.getString(KEY_DISCOVERY_PLAYLIST_URI,  defaults.discoveryPlaylistUri),
             discoveryMainPlaylistUri = prefs.getString(KEY_DISCOVERY_MAIN_PLAYLIST_URI, defaults.discoveryMainPlaylistUri),
             discoveryFrequency   = prefs.getInt(KEY_DISCOVERY_FREQUENCY,        defaults.discoveryFrequency),
+            djPersonality = runCatching {
+                DjPersonality.valueOf(prefs.getString(KEY_DJ_PERSONALITY, null) ?: "")
+            }.getOrDefault(defaults.djPersonality),
         )
     }
 }
