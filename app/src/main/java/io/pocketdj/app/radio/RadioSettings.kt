@@ -39,7 +39,7 @@ data class RadioSettings(
     val freeTalkEnabled: Boolean = false,
     val freeTalkIntervalMinutes: Int = 30,
     val freeTalkBgmEnabled: Boolean = true,
-    val weatherLocationKey: String = "tokyo",
+    val weatherLocationKey: String = "agua_prieta",
     val weatherForecastEnabled: Boolean = false,
     val newsEnabled: Boolean = false,
     val newsMorningEnabled: Boolean = true,

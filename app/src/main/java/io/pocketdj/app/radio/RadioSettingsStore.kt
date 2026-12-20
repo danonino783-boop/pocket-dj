@@ -130,7 +130,7 @@ class RadioSettingsStore(context: Context) {
                 }
             },
             freeTalkBgmEnabled = prefs.getBoolean(KEY_FREE_TALK_BGM_ENABLED, true),
-            weatherLocationKey = prefs.getString(KEY_WEATHER_LOCATION, "tokyo") ?: "tokyo",
+            weatherLocationKey = prefs.getString(KEY_WEATHER_LOCATION, "agua_prieta") ?: "agua_prieta",
             weatherForecastEnabled = prefs.getBoolean(KEY_WEATHER_FORECAST_ENABLED, false),
             ttsSpeechRate = prefs.getFloat(KEY_TTS_SPEECH_RATE, 1.0f),
             ttsPitch      = prefs.getFloat(KEY_TTS_PITCH,       1.0f),
