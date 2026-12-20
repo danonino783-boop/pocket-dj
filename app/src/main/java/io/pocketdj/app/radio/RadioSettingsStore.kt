@@ -173,6 +173,3 @@ class RadioSettingsStore(context: Context) {
         )
     }
 }
-        )
-    }
-}
