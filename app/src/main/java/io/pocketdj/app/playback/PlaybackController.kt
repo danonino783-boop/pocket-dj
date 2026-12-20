@@ -57,6 +57,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.os.Build
 
 private const val TAG = "PlaybackController"
 
@@ -162,6 +165,41 @@ class PlaybackController @Inject constructor(
     private val jinglePlayer = RadioJinglePlayer()
     // ── Flows ────────────────────────────────────────────────────────────────
 
+    private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private var duckFocusRequest: AudioFocusRequest? = null
+
+    private fun requestDuckFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                .setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+                .build()
+            duckFocusRequest = req
+            audioManager.requestAudioFocus(req)
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.requestAudioFocus(
+                null,
+                AudioManager.STREAM_MUSIC,
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
+            )
+        }
+    }
+
+    private fun abandonDuckFocus() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            duckFocusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+            duckFocusRequest = null
+        } else {
+            @Suppress("DEPRECATION")
+            audioManager.abandonAudioFocus(null)
+        }
+    }
+    
     val talkFlow: SharedFlow<Pair<TrackInfo?, String>> = talkOrchestrator.talkFlow
     val cachedTrackKeysFlow: StateFlow<Set<String>> = talkOrchestrator.cachedTrackKeysFlow
 

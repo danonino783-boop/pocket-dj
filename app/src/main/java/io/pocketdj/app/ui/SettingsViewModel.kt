@@ -69,6 +69,10 @@ class SettingsViewModel @Inject constructor(
     fun setDjPersonality(personality: DjPersonality) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(djPersonality = personality))
     }
+    
+    fun setAudioDuckingEnabled(enabled: Boolean) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(audioDuckingEnabled = enabled))
+    }
 
     fun setTimeCall(enabled: Boolean) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(timeCallEnabled = enabled))

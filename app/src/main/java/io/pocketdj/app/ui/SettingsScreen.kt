@@ -185,6 +185,13 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
+            SettingsDivider()
+                SettingsToggleRow(
+                    label = "Hablar sobre la música",
+                    sub = "Baja el volumen de Spotify mientras el DJ presenta la canción, sin pausarla",
+                    checked = radioSettings.audioDuckingEnabled,
+                    onToggle = { viewModel.setAudioDuckingEnabled(!radioSettings.audioDuckingEnabled) },
+                )
                     Text(
                         "Define el tono con el que presenta canciones y charla",
                         color = DjTextDim,

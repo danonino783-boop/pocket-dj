@@ -62,6 +62,7 @@ data class RadioSettings(
     val discoveryMainPlaylistUri: String? = null,
     val discoveryFrequency: Int = 2,
     val djPersonality: DjPersonality = DjPersonality.NEUTRAL,
+    val audioDuckingEnabled: Boolean = true,
 ) {
     fun periodOf(hour: Int): TimePeriod = when {
         hour >= nightHour || hour < morningHour -> TimePeriod.NIGHT
