@@ -100,6 +100,8 @@ dependencies {
     // Async
     implementation(libs.coroutines.android)
     implementation(libs.coroutines.core)
+    // WorkManager (para descargar noticias solo con Wi-Fi)
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
 
     // On-device LLM (LiteRT-LM / Gemma 4)
     implementation(libs.litertlm.android)

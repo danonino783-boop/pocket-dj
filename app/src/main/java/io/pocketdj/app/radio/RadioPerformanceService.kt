@@ -92,6 +92,13 @@ open class RadioPerformanceService(
                 parts.add(settings.stationIdTexts.random())
             }
         }
+        
+        if (settings.newsEnabled) {
+            val titulares = NewsSyncWorker.leerCacheDeNoticias()
+            if (titulares.isNotEmpty()) {
+                parts.add("Últimas noticias: ${titulares.take(2).joinToString(". ")}. ")
+            }
+        }
 
         return parts.joinToString("").takeIf { it.isNotEmpty() }
     }
