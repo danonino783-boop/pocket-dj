@@ -162,6 +162,7 @@ class PlaybackController @Inject constructor(
     private var weatherJob: Job? = null
 
     private var djEnabled = true
+    private var discoverySongCount = 0
 
     // ── Flows（TalkOrchestrator へ委譲） ──────────────────────────────────────
 
@@ -262,6 +263,16 @@ class PlaybackController @Inject constructor(
         talkOrchestrator.onTrackStarted(currentTrack)
 
         if (!djEnabled) return
+        val discoveryUri = ftSettings.discoveryPlaylistUri
+        if (ftSettings.discoveryEnabled && !discoveryUri.isNullOrBlank()) {
+            discoverySongCount++
+            if (discoverySongCount >= ftSettings.discoveryFrequency) {
+                discoverySongCount = 0
+                Log.d(TAG, "Modo descubrimiento activado: $discoveryUri")
+                spotifyService.playUri(discoveryUri)
+                return
+            }
+        }
         val settings = radioSettingsStore.settings
         if (newsScheduler.shouldInsert(settings) != null && nextNewsScript == null) {
             newsJob?.cancel()

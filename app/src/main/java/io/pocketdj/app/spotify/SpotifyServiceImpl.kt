@@ -174,6 +174,10 @@ class SpotifyServiceImpl @Inject constructor(
         withContext(Dispatchers.IO) { appRemote?.playerApi?.seekTo(positionMs)?.await() }
     }
 
+    override suspend fun playUri(uri: String) {
+        withContext(Dispatchers.IO) { appRemote?.playerApi?.play(uri)?.await() }
+    }
+
     override suspend fun getCurrentTrack(): TrackInfo? = lastKnownTrack
 
     override suspend fun getNextTrack(): TrackInfo? = webApiClient.getQueue().firstOrNull()

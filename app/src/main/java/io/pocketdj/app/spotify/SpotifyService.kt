@@ -51,6 +51,7 @@ interface SpotifyService {
     suspend fun setShuffle(enabled: Boolean)
     suspend fun setRepeat(mode: Int)
     suspend fun seekTo(positionMs: Long)
+    suspend fun playUri(uri: String)
     suspend fun getCurrentTrack(): TrackInfo?
     suspend fun getNextTrack(): TrackInfo?
     suspend fun getQueue(): List<TrackInfo>
@@ -75,6 +76,7 @@ class SpotifyServiceStub : SpotifyService {
     override suspend fun setShuffle(enabled: Boolean) = Unit
     override suspend fun setRepeat(mode: Int) = Unit
     override suspend fun seekTo(positionMs: Long) = Unit
+    override suspend fun playUri(uri: String) = Unit
     override suspend fun getCurrentTrack(): TrackInfo = TrackInfo("Sample Track", "Sample Artist", "Sample Album")
     override suspend fun getNextTrack(): TrackInfo = TrackInfo("Next Track", "Next Artist", "Next Album")
     override suspend fun getQueue(): List<TrackInfo> = emptyList()

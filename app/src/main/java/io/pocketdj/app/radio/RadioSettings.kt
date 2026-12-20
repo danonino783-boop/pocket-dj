@@ -49,6 +49,9 @@ data class RadioSettings(
     val ttsSpeechRate: Float = 1.0f,
     val ttsPitch: Float = 1.0f,
     val ttsVolume: Float = 1.0f,
+    val discoveryEnabled: Boolean = false,
+    val discoveryPlaylistUri: String? = null,
+    val discoveryFrequency: Int = 2,
 ) {
     fun periodOf(hour: Int): TimePeriod = when {
         hour >= nightHour || hour < morningHour -> TimePeriod.NIGHT
