@@ -151,9 +151,9 @@ class RadioSettingsStore(context: Context) {
             discoveryMainPlaylistUri = prefs.getString(KEY_DISCOVERY_MAIN_PLAYLIST_URI, defaults.discoveryMainPlaylistUri),
             discoveryFrequency   = prefs.getInt(KEY_DISCOVERY_FREQUENCY,        defaults.discoveryFrequency),
             djPersonality = runCatching {
-            audioDuckingEnabled = prefs.getBoolean(KEY_AUDIO_DUCKING_ENABLED, defaults.audioDuckingEnabled),
                 DjPersonality.valueOf(prefs.getString(KEY_DJ_PERSONALITY, null) ?: "")
             }.getOrDefault(defaults.djPersonality),
+            audioDuckingEnabled = prefs.getBoolean(KEY_AUDIO_DUCKING_ENABLED, defaults.audioDuckingEnabled),
         )
     }
 }
