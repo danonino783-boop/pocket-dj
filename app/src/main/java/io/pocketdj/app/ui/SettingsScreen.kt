@@ -1487,7 +1487,14 @@ private fun SleepTimerCard(
         ((end - System.currentTimeMillis()).coerceAtLeast(0L) / 60_000L + 1L).toInt()
     }
 
-    SettingsSectionHeader("Temporizador de apagado")
+    Text(
+        "TEMPORIZADOR DE APAGADO",
+        color = DjTextMute,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.8.sp,
+        modifier = Modifier.padding(start = 4.dp, top = 16.dp, bottom = 8.dp),
+    )
     SettingsCard {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
             Text(
