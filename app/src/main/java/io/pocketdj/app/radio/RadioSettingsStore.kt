@@ -159,9 +159,7 @@ class RadioSettingsStore(context: Context) {
                 DjPersonality.valueOf(prefs.getString(KEY_DJ_PERSONALITY, null) ?: "")
             }.getOrDefault(defaults.djPersonality),
             audioDuckingEnabled = prefs.getBoolean(KEY_AUDIO_DUCKING_ENABLED, defaults.audioDuckingEnabled),
-        )
-    }
-    reminders = prefs.getString(KEY_REMINDERS, null)
+            reminders = prefs.getString(KEY_REMINDERS, null)
                 ?.split("\n")
                 ?.mapNotNull { line ->
                     val parts = line.split("|", limit = 3)
@@ -172,4 +170,9 @@ class RadioSettingsStore(context: Context) {
                         if (h != null && m != null && msg.isNotEmpty()) StationReminder(h, m, msg) else null
                     } else null
                 } ?: emptyList(),
+        )
+    }
+}
+        )
+    }
 }

@@ -1542,6 +1542,7 @@ private fun SleepTimerCard(
             }
         }
     }
+}
     @Composable
 private fun RemindersCard(
     reminders: List<StationReminder>,
