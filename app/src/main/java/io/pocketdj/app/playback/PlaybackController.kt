@@ -263,16 +263,6 @@ class PlaybackController @Inject constructor(
         talkOrchestrator.onTrackStarted(currentTrack)
 
         if (!djEnabled) return
-        val discoveryUri = ftSettings.discoveryPlaylistUri
-        if (ftSettings.discoveryEnabled && !discoveryUri.isNullOrBlank()) {
-            discoverySongCount++
-            if (discoverySongCount >= ftSettings.discoveryFrequency) {
-                discoverySongCount = 0
-                Log.d(TAG, "Modo descubrimiento activado: $discoveryUri")
-                spotifyService.playUri(discoveryUri)
-                return
-            }
-        }
         val settings = radioSettingsStore.settings
         if (newsScheduler.shouldInsert(settings) != null && nextNewsScript == null) {
             newsJob?.cancel()
@@ -326,6 +316,16 @@ class PlaybackController @Inject constructor(
 
         if (!djEnabled) return
 
+        val discoveryUri = ftSettings.discoveryPlaylistUri
+        if (ftSettings.discoveryEnabled && !discoveryUri.isNullOrBlank()) {
+            discoverySongCount++
+            if (discoverySongCount >= ftSettings.discoveryFrequency) {
+                discoverySongCount = 0
+                Log.d(TAG, "Modo descubrimiento activado: $discoveryUri")
+                spotifyService.playUri(discoveryUri)
+                return
+            }
+        }
         // ニュース挿入チェック（フリートークより優先）
         val newsSlot = newsScheduler.shouldInsert(ftSettings)
         val newsItems = nextNewsScript
