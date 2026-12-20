@@ -97,3 +97,4 @@ class NewsSyncWorker(
             return saved.split(SEPARATOR).filter { it.isNotBlank() }
         }
     }
+}
