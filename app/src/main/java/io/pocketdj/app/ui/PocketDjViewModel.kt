@@ -442,6 +442,10 @@ class PocketDjViewModel @Inject constructor(
         playbackController.skipCurrentTts()
     }
 
+    fun onSpeakFunFact() {
+        playbackController.speakFunFactNow()
+    }
+
     fun onConnectSpotify() {
         // SpotifyAuthActivity launch は MainActivity の observer が担当
     }

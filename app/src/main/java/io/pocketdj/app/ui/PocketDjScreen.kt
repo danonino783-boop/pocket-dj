@@ -137,6 +137,9 @@ fun PocketDjScreen(
                 onQueueItemClick = viewModel::onQueueItemClick,
                 onDjToggle = viewModel::onDjToggle,
                 onOpenSettings = { showSettings = true },
+                onDjToggle = onDjToggle,
+                onSpeakFunFact = onSpeakFunFact,
+                onOpenSettings = onOpenSettings,
             )
         }
 
@@ -223,6 +226,7 @@ private fun ConnectedScreen(
     onSeekTo: (Long) -> Unit,
     onQueueItemClick: (TrackUiModel) -> Unit,
     onDjToggle: () -> Unit,
+    onSpeakFunFact: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Column(
@@ -237,6 +241,31 @@ private fun ConnectedScreen(
         ) {
             MainHeader(onOpenSpotify, onOpenSettings)
             NowPlayingSection(state.current, state.playback, onSeekTo)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Row(
+                    Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(DjBrandSoft)
+                        .border(1.dp, DjBrandSoftBorder, RoundedCornerShape(999.dp))
+                        .clickable(onClick = onSpeakFunFact)
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    SparkleIcon(13.dp, DjBrand2)
+                    Text(
+                        "Dato curioso ahora",
+                        color = DjBrand2,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
             if (state.djEnabled) {
                 val focus = state.djFocus
                 if (focus?.text != null) {

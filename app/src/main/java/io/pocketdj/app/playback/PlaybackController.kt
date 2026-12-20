@@ -125,6 +125,7 @@ class PlaybackController @Inject constructor(
     @Volatile private var isFirstConnection = false
     @Volatile private var stoppedByUser = false
     @Volatile private var latestSeenTrackUri: String? = null
+    @Volatile private var latestTrack: TrackInfo? = null
 
     private val noisyReceiver = NoisyAudioReceiver {
         stoppedByNoisy = true
@@ -261,8 +262,10 @@ class PlaybackController @Inject constructor(
                         launch {
                             spotifyService.trackFlow.collect { track ->
                                 latestSeenTrackUri = track.uri
+                                latestTrack = track
                             }
                         }
+
                         spotifyService.trackFlow.collect { currentTrack ->
                             Log.d(TAG, "Cambio de canción: ${currentTrack.title}")
                             onTrackEnded(currentTrack)
@@ -570,6 +573,45 @@ class PlaybackController @Inject constructor(
 
     fun skipCurrentTts() {
         ttsService.stopSpeaking()
+    }
+
+    fun speakFunFactNow() {
+        val track = latestTrack ?: return
+        if (_ttsStateFlow.value != null) return
+        scope.launch {
+            val cached = talkOrchestrator.peekCachedTalk(track.uri, track.title, track.artist)
+            val text = cached ?: run {
+                val ctx = talkOrchestrator.getArtistContext(track.artist)
+                    ?: talkOrchestrator.fetchArtistContextFromWiki(track.artist)
+                if (ctx != null && talkGeneratorService.isReady) {
+                    talkGeneratorService.generateTalk(nextTrack = track, richContext = ctx)
+                } else {
+                    talkOrchestrator.generateTalkImmediate(track, null)
+                }
+            }
+            if (text.isBlank()) return@launch
+
+            val useDucking = radioSettingsStore.settings.audioDuckingEnabled
+            if (useDucking) {
+                requestDuckFocus()
+            } else {
+                spotifyService.pause()
+                delay(PAUSE_SETTLE_MS)
+            }
+            _ttsStateFlow.value = TtsPlaybackState(text = text, nextTrack = track)
+            stoppedByNoisy = false
+            stoppedByUser = false
+            try {
+                ttsService.speak(text, timeoutMs = TTS_MEDIUM_TIMEOUT_MS)
+            } finally {
+                _ttsStateFlow.value = null
+                if (useDucking) {
+                    abandonDuckFocus()
+                } else if (!stoppedByNoisy && !stoppedByUser) {
+                    spotifyService.resume()
+                }
+            }
+        }
     }
 
     fun setSleepTimer(minutes: Int?) {
