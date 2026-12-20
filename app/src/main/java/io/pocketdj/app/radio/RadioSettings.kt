@@ -51,6 +51,7 @@ data class RadioSettings(
     val ttsVolume: Float = 1.0f,
     val discoveryEnabled: Boolean = false,
     val discoveryPlaylistUri: String? = null,
+    val discoveryMainPlaylistUri: String? = null,
     val discoveryFrequency: Int = 2,
 ) {
     fun periodOf(hour: Int): TimePeriod = when {

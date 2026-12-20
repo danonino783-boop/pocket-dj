@@ -53,6 +53,12 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
+    fun setDiscoveryMainPlaylistUri(uri: String?) {
+        radioSettingsStore.update(
+            radioSettingsStore.settings.copy(discoveryMainPlaylistUri = uri?.trim()?.ifBlank { null })
+        )
+    }
+
     fun setDiscoveryFrequency(songs: Int) {
         radioSettingsStore.update(
             radioSettingsStore.settings.copy(discoveryFrequency = songs.coerceIn(1, 99))

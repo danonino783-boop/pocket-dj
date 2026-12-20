@@ -39,6 +39,7 @@ private const val KEY_NEWS_EVENING_ENABLED  = "news_evening_enabled"
 private const val KEY_NEWS_NIGHT_ENABLED    = "news_night_enabled"
 private const val KEY_RADIO_FEATURES_ENABLED = "radio_features_enabled"
 private const val KEY_DISCOVERY_ENABLED      = "discovery_enabled"
+private const val KEY_DISCOVERY_MAIN_PLAYLIST_URI = "discovery_main_playlist_uri"
 private const val KEY_DISCOVERY_PLAYLIST_URI = "discovery_playlist_uri"
 private const val KEY_DISCOVERY_FREQUENCY    = "discovery_frequency"
 
@@ -87,6 +88,7 @@ class RadioSettingsStore(context: Context) {
             .putBoolean(KEY_NEWS_NIGHT_ENABLED,   settings.newsNightEnabled)
             .putBoolean(KEY_DISCOVERY_ENABLED,      settings.discoveryEnabled)
             .putString(KEY_DISCOVERY_PLAYLIST_URI,  settings.discoveryPlaylistUri)
+            .putString(KEY_DISCOVERY_MAIN_PLAYLIST_URI, settings.discoveryMainPlaylistUri)
             .putInt(KEY_DISCOVERY_FREQUENCY,        settings.discoveryFrequency)
             .apply()
         _settingsFlow.value = settings
@@ -142,6 +144,7 @@ class RadioSettingsStore(context: Context) {
             newsNightEnabled    = prefs.getBoolean(KEY_NEWS_NIGHT_ENABLED,   true),
             discoveryEnabled     = prefs.getBoolean(KEY_DISCOVERY_ENABLED,      defaults.discoveryEnabled),
             discoveryPlaylistUri = prefs.getString(KEY_DISCOVERY_PLAYLIST_URI,  defaults.discoveryPlaylistUri),
+            discoveryMainPlaylistUri = prefs.getString(KEY_DISCOVERY_MAIN_PLAYLIST_URI, defaults.discoveryMainPlaylistUri),
             discoveryFrequency   = prefs.getInt(KEY_DISCOVERY_FREQUENCY,        defaults.discoveryFrequency),
         )
     }

@@ -155,6 +155,9 @@ class PlaybackController @Inject constructor(
     private var djEnabled = true
     private var discoverySongCount = 0
 
+    // 0 = normal, 1 = entrando a descubrimiento, 2 = sonando descubrimiento, 3 = regresando a principal
+    private var discoveryPhase = 0
+
     // ── Flows ────────────────────────────────────────────────────────────────
 
     val talkFlow: SharedFlow<Pair<TrackInfo?, String>> = talkOrchestrator.talkFlow
@@ -294,14 +297,41 @@ class PlaybackController @Inject constructor(
         if (!djEnabled) return
 
         val discoveryUri = ftSettings.discoveryPlaylistUri
+        val mainUri = ftSettings.discoveryMainPlaylistUri
         if (ftSettings.discoveryEnabled && !discoveryUri.isNullOrBlank()) {
-            discoverySongCount++
-            if (discoverySongCount >= ftSettings.discoveryFrequency) {
-                discoverySongCount = 0
-                Log.d(TAG, "Modo descubrimiento activado: $discoveryUri")
-                spotifyService.playUri(discoveryUri)
-                return
+            when (discoveryPhase) {
+                0 -> {
+                    discoverySongCount++
+                    if (discoverySongCount >= ftSettings.discoveryFrequency) {
+                        discoverySongCount = 0
+                        discoveryPhase = 1
+                        Log.d(TAG, "Modo descubrimiento activado: $discoveryUri")
+                        spotifyService.playUri(discoveryUri)
+                        return
+                    }
+                }
+                1 -> {
+                    // Acaba de arrancar la canción de descubrimiento: la dejamos sonar
+                    discoveryPhase = 2
+                }
+                2 -> {
+                    // Terminó la canción de descubrimiento: regresamos a la playlist principal
+                    if (!mainUri.isNullOrBlank()) {
+                        discoveryPhase = 3
+                        Log.d(TAG, "Regresando a playlist principal: $mainUri")
+                        spotifyService.playUri(mainUri)
+                        return
+                    } else {
+                        discoveryPhase = 0
+                    }
+                }
+                3 -> {
+                    // Acaba de arrancar la playlist principal: volvemos al conteo normal
+                    discoveryPhase = 0
+                }
             }
+        } else {
+            discoveryPhase = 0
         }
 
         // Noticias (prioridad sobre charla libre)

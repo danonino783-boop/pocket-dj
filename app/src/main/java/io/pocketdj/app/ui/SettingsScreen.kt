@@ -271,6 +271,10 @@ private fun DiscoveryModeCard(viewModel: SettingsViewModel = hiltViewModel()) {
         mutableStateOf(radioSettings.discoveryPlaylistUri ?: "")
     }
 
+    var mainUriDraft by remember(radioSettings.discoveryMainPlaylistUri) {
+        mutableStateOf(radioSettings.discoveryMainPlaylistUri ?: "")
+    }
+
     SettingsCard {
         SettingsToggleRow(
             label = "Modo descubrimiento",
@@ -315,6 +319,35 @@ private fun DiscoveryModeCard(viewModel: SettingsViewModel = hiltViewModel()) {
                     lineHeight = 16.sp,
                     modifier = Modifier.padding(top = 6.dp, bottom = 14.dp),
                 )
+                Text(
+                    "Playlist principal (para regresar)",
+                    color = DjTextMute,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+                OutlinedTextField(
+                    value = mainUriDraft,
+                    onValueChange = { raw ->
+                        val normalized = normalizeSpotifyPlaylistUri(raw)
+                        mainUriDraft = normalized
+                        viewModel.setDiscoveryMainPlaylistUri(normalized.ifBlank { null })
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 13.sp),
+                    placeholder = {
+                        Text("spotify:playlist:... (opcional)", color = DjTextMute, fontSize = 13.sp)
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DjBrand,
+                        unfocusedBorderColor = DjBorder,
+                        cursorColor = DjBrand2,
+                    ),
+                )
+                Spacer(Modifier.height(14.dp))
                 Text(
                     "Frecuencia (cada cuántas canciones)",
                     color = DjTextMute,
