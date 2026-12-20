@@ -226,6 +226,7 @@ private fun ConnectedScreen(
     onSeekTo: (Long) -> Unit,
     onQueueItemClick: (TrackUiModel) -> Unit,
     onDjToggle: () -> Unit,
+    onSpeakFunFact: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Column(
