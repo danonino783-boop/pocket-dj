@@ -57,18 +57,13 @@ open class TalkGeneratorService(private val context: Context) {
     private var engine: com.google.ai.edge.litertlm.Engine? = null
 
     private fun createAndInitEngine(modelPath: String): com.google.ai.edge.litertlm.Engine {
-        return try {
-            val gpuConfig = com.google.ai.edge.litertlm.EngineConfig(
-                modelPath = modelPath,
-                backend = com.google.ai.edge.litertlm.Backend.GPU(),
-                cacheDir = context.cacheDir.absolutePath
-            )
-            com.google.ai.edge.litertlm.Engine(gpuConfig).also { it.initialize() }
-        } catch (gpuError: Throwable) {
-            Log.e(TAG, "Falló inicialización en GPU: ${gpuError.message}", gpuError)
-            throw IllegalStateException("GPU: ${gpuError.javaClass.simpleName}: ${gpuError.message}", gpuError)
-        }
-    }
+    val cpuConfig = com.google.ai.edge.litertlm.EngineConfig(
+        modelPath = modelPath,
+        backend = com.google.ai.edge.litertlm.Backend.CPU(),
+        cacheDir = context.cacheDir.absolutePath
+    )
+    return com.google.ai.edge.litertlm.Engine(cpuConfig).also { it.initialize() }
+}
 
     suspend fun initialize() = withContext(Dispatchers.IO) {
         initMutex.withLock {
