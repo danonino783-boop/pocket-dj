@@ -7,7 +7,7 @@ enum class DjPersonality(val label: String, val promptStyle: String) {
     LATE_NIGHT("Nocturno", "Usa un tono pausado, íntimo y relajado, como un programa de radio de madrugada."),
     ENERGETIC("Energético", "Usa un tono alegre, dinámico y entusiasta, como un locutor de programa matutino."),
     CRITIC("Melómano", "Usa un tono de conocedor musical: destaca detalles de producción, época o contexto artístico."),
-    SARCASTIC("Sarcástico", "Usa un tono ingenioso y ligeramente sarcástico, siempre ameno y con buen humor."),
+    SARCASTIC("Sarcástico", "Usa un tono claramente irónico, burlón e ingenioso, con humor ácido ligero y comentarios mordaces sobre la canción, el artista o el oyente, sin groserías."),
 }
 
 data class StationReminder(
@@ -74,7 +74,7 @@ data class RadioSettings(
     val audioDuckingEnabled: Boolean = true,
     val reminders: List<StationReminder> = emptyList(),
     val cloudLlmEnabled: Boolean = false,
-    val cloudLlmModel: String = "gemini-3.5-flash-lite",
+    val cloudLlmModel: String = "gemini-2.5-flash-lite",
 ) {
     fun periodOf(hour: Int): TimePeriod = when {
         hour >= nightHour || hour < morningHour -> TimePeriod.NIGHT

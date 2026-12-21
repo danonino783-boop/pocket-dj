@@ -607,16 +607,9 @@ class PlaybackController @Inject constructor(
         val track = latestTrack ?: return
         if (_ttsStateFlow.value != null) return
         scope.launch {
-            val cached = talkOrchestrator.peekCachedTalk(track.uri, track.title, track.artist)
-            val text = cached ?: run {
-                val ctx = talkOrchestrator.getArtistContext(track.artist)
-                    ?: talkOrchestrator.fetchArtistContextFromWiki(track.artist)
-                if (ctx != null && talkGeneratorService.isReady) {
-                    talkGeneratorService.generateTalk(nextTrack = track, richContext = ctx)
-                } else {
-                    talkOrchestrator.generateTalkImmediate(track, null)
-                }
-            }
+            val ctx = talkOrchestrator.getArtistContext(track.artist)
+                ?: talkOrchestrator.fetchArtistContextFromWiki(track.artist)
+            val text = talkGeneratorService.generateFunFact(track = track, richContext = ctx)
             if (text.isBlank()) return@launch
 
             val useDucking = radioSettingsStore.settings.audioDuckingEnabled

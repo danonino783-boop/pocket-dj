@@ -194,11 +194,11 @@ class GeminiCloudClient(private val context: Context) {
     }
 
     companion object {
-        const val DEFAULT_MODEL = "gemini-3.5-flash-lite"
+        const val DEFAULT_MODEL = "gemini-2.5-flash-lite"
 
         val MODEL_OPTIONS: List<Pair<String, String>> = listOf(
-            "gemini-3.5-flash-lite" to "3.5 Flash-Lite",
-            "gemini-3.8-flash" to "3.8 Flash",
+            "gemini-2.5-flash-lite" to "2.5 Flash-Lite",
+            "gemini-2.5-flash" to "2.5 Flash",
             "gemini-flash-latest" to "Flash Latest",
         )
     }

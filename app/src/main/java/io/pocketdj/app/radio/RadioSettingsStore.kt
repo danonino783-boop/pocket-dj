@@ -192,7 +192,11 @@ class RadioSettingsStore(context: Context) {
                 } ?: emptyList(),
         
         cloudLlmEnabled = prefs.getBoolean(KEY_CLOUD_LLM_ENABLED, defaults.cloudLlmEnabled),
-        cloudLlmModel = prefs.getString(KEY_CLOUD_LLM_MODEL, defaults.cloudLlmModel) ?: defaults.cloudLlmModel,
+        cloudLlmModel = run {
+             val saved = prefs.getString(KEY_CLOUD_LLM_MODEL, defaults.cloudLlmModel)
+             val valid = io.pocketdj.app.llm.GeminiCloudClient.MODEL_OPTIONS.map { it.first }.toSet()
+             if (saved in valid) saved!! else defaults.cloudLlmModel
+         },
 
         )
     }

@@ -71,7 +71,9 @@ open class TalkGeneratorService(private val context: Context) {
     init {
         val prefs = context.getSharedPreferences("radio_settings", Context.MODE_PRIVATE)
         cloudEnabled = prefs.getBoolean("cloud_llm_enabled", false)
-        cloudModel = prefs.getString("cloud_llm_model", GeminiCloudClient.DEFAULT_MODEL)
+        val savedModel = prefs.getString("cloud_llm_model", GeminiCloudClient.DEFAULT_MODEL)
+        val validModels = GeminiCloudClient.MODEL_OPTIONS.map { it.first }.toSet()
+        cloudModel = if (savedModel in validModels) savedModel!! else GeminiCloudClient.DEFAULT_MODEL
             ?: GeminiCloudClient.DEFAULT_MODEL
         _hasCloudApiKey.value = cloudClient.hasApiKey()
         refreshReadyState()
@@ -401,6 +403,28 @@ open class TalkGeneratorService(private val context: Context) {
                 Log.w(TAG, "Sin respuesta del LLM: usando respaldo")
                 if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
                 else buildFallbackTalk(nextTrack, meta)
+            }
+        }
+    }
+
+    suspend fun generateFunFact(
+        track: TrackInfo,
+        richContext: String? = null,
+    ): String = withContext(Dispatchers.Default) {
+        generationMutex.withLock {
+            if (!isReady) {
+                return@withLock "Activa Gemini API en Ajustes para escuchar datos curiosos de ${track.title}."
+            }
+            val prompt = buildFunFactPrompt(track, richContext)
+            Log.d(TAG, "Prompt de dato curioso: $prompt")
+            val raw = generateRawText(prompt)
+            val llmText = raw?.let { cleanForTts(it) }?.takeIf { it.isNotBlank() }
+            if (llmText != null) {
+                Log.d(TAG, "Dato curioso generado: $llmText")
+                llmText
+            } else {
+                Log.w(TAG, "Sin respuesta del LLM para dato curioso")
+                "No pude obtener un dato curioso de ${track.title} en este momento. Revisa tu conexión con Gemini en Ajustes."
             }
         }
     }
@@ -822,6 +846,35 @@ Reglas estrictas:
         refreshReadyState()
     }
 
+    private fun buildFunFactPrompt(track: TrackInfo, richContext: String?): String {
+        val contextBlock = if (!richContext.isNullOrBlank()) {
+            "\nInformación de referencia disponible:\n$richContext\n"
+        } else {
+            "\nNo hubo ficha local: usa un dato real y verificable que conozcas con seguridad sobre esta canción o sobre ${track.artist} (historia de grabación, inspiración, álbum, influencia o dato llamativo). Si no conoces una anécdota de la canción, da un dato curioso real sobre el artista sin inventar fechas ni premios.\n"
+        }
+        val albumLine = track.album?.takeIf { it.isNotBlank() }?.let { "Álbum: $it\n" }.orEmpty()
+        val yearLine = track.releaseYear?.let { "Año: $it\n" }.orEmpty()
+
+        return """
+Eres el locutor de cabina FM de "$STATION_NAME". El oyente acaba de pulsar el botón "Dato curioso" mientras la canción YA está sonando.
+
+Canción: ${track.title}
+Artista: ${track.artist}
+$albumLine$yearLine$contextBlock
+Objetivo:
+- Cuenta UN dato curioso concreto e interesante sobre esta canción o sobre ${track.artist}.
+- NO digas "A continuación" ni presentes la canción como si fuera a empezar: entra directo al dato curioso.
+
+Personalidad OBLIGATORIA (que se note claramente en la forma de hablar):
+${personality.promptStyle}
+
+Reglas estrictas:
+- Responde ÚNICAMENTE en español natural para leerse en voz alta.
+- Entre 2 y 3 oraciones cortas (35 a 65 palabras en total).
+- Sin emojis, sin asteriscos, sin paréntesis ni acotaciones.
+        """.trimIndent()
+    }
+
     private fun buildPrompt(track: TrackInfo, meta: MusicMeta?, richContext: String): String {
         val artistLine = buildString {
             append("Artista: ${track.artist}")
@@ -829,7 +882,7 @@ Reglas estrictas:
             if (country != null) append(" (de $country)")
         }
         return """
-Eres el locutor de cabina FM de "$STATION_NAME". Presenta la siguiente canción en español de forma natural y espontánea, en 1 o 2 oraciones cortas.
+Eres el locutor de cabina FM de "$STATION_NAME". Presenta la siguiente canción en español en 1 o 2 oraciones cortas.
 
 Canción: ${track.title}
 $artistLine
@@ -837,16 +890,15 @@ $artistLine
 Información de referencia:
 $richContext
 
-Reglas estrictas:
-- Responde ÚNICAMENTE en español. Si la referencia está en otro idioma, tradúcela con naturalidad.
-- Empieza con algo breve y natural ("A continuación,", "Seguimos con", "Ahora vamos con" o "Turno para").
-- Menciona el nombre de la canción y del artista, más 1 dato objetivo tomado de la referencia.
-- Prioriza en este orden: 1) aparición en cine/series/anuncios, 2) curiosidad de grabación, 3) colaboradores o productor, 4) año o álbum de lanzamiento.
-- Usa tono oral de radio, sin frases artificiales ("sin duda", "cabe destacar", "imperdible") ni acotaciones o asteriscos.
-- Estilo del locutor: ${personality.promptStyle}
-- Termina con punto final, sin agregar despedidas como "Disfrútenla".
+Personalidad OBLIGATORIA (aplícala de forma muy notoria):
+${personality.promptStyle}
 
-Ejemplo: A continuación, un tema que sonó en la película Drive: Nightcall, de Kavinsky.
+Reglas estrictas:
+- Responde ÚNICAMENTE en español. Si la referencia está en otro idioma, adáptala con naturalidad.
+- Menciona el nombre de la canción y del artista, más 1 dato objetivo tomado de la referencia.
+- Prioriza: 1) cine/series/anuncios, 2) curiosidad de grabación, 3) colaboradores o productor, 4) año o álbum.
+- Usa tono oral de radio, sin frases artificiales ("sin duda", "cabe destacar", "imperdible"), sin emojis, sin paréntesis y sin asteriscos.
+- Termina con punto final, sin agregar despedidas como "Disfrútenla".
         """.trimIndent()
     }
 
@@ -865,14 +917,16 @@ Ejemplo: A continuación, un tema que sonó en la película Drive: Nightcall, de
             if (tags != null) appendLine("Estilo: $tags")
         }
         return """
-Eres el locutor de cabina FM de "$STATION_NAME". Presenta la siguiente canción en español de forma breve, cálida y natural (máximo 2 oraciones cortas).
+Eres el locutor de cabina FM de "$STATION_NAME". Presenta la siguiente canción en español en máximo 2 oraciones cortas.
 
 $details
+Personalidad OBLIGATORIA (que se note claramente en tu comentario):
+${personality.promptStyle}
+
 Reglas estrictas:
 - Responde ÚNICAMENTE en español.
 - Menciona el nombre de la canción y del artista.
-- Usa SOLO los datos escritos arriba; NO inventes fechas, premios, películas ni anécdotas.
-- Estilo del locutor: ${personality.promptStyle}
+- No inventes fechas, premios ni películas que no estén arriba.
 - Sin emojis, sin asteriscos, sin acotaciones y sin despedidas como "Disfrútenla".
         """.trimIndent()
     }
