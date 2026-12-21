@@ -70,7 +70,7 @@ private const val TTS_SHORT_TIMEOUT_MS = 15_000L
 private const val TTS_MEDIUM_TIMEOUT_MS = 30_000L
 private const val TTS_LONG_TIMEOUT_MS = 300_000L
 
-const val DJ_TALK_BGM_MIN_CHARS = 100
+const val DJ_TALK_BGM_MIN_CHARS = 40
 
 private val WEATHER_INTROS_COMMON = listOf(
     "A continuación, el reporte del clima.",
@@ -509,11 +509,12 @@ class PlaybackController @Inject constructor(
             if (isStaleModeActive) {
                 Log.d(TAG, "Modo respaldo: ${startingTrack.title}")
                 talk = talkOrchestrator.generateTalkImmediate(startingTrack, musicYearInfo)
-                talkOrchestrator.backgroundLlmAndPersist(startingTrack)
+                if (talkGeneratorService.isReady) {
+                    talkOrchestrator.backgroundLlmAndPersist(startingTrack)
+                }
             } else if (!talkGeneratorService.isReady) {
-                Log.d(TAG, "Motor no listo: omitiendo locución (${startingTrack.title})")
-                if (paused) spotifyService.resume()
-                return
+                Log.d(TAG, "Motor LLM no listo: usando respaldo (${startingTrack.title})")
+                talk = talkOrchestrator.generateTalkImmediate(startingTrack, musicYearInfo)
             } else {
                 Log.d(TAG, "Sin caché: generando respaldo inmediato (${startingTrack.title})")
                 talk = talkOrchestrator.generateTalkImmediate(startingTrack, musicYearInfo)
@@ -538,7 +539,7 @@ class PlaybackController @Inject constructor(
 
         val fullText = if (anniversaryText != null) {
             val talkWithoutTail = talk.trimEnd().let { t ->
-                listOf("Disfrútenla.", "Escuchemos.", "Aquí la tienen.")
+                listOf("Disfrútenla.", "Escuchemos.", "Aquí la tienen.", "Quédate en sintonía.", "Vamos con ella.", "Súbele un poco.")
                     .fold(t) { acc, suffix -> if (acc.endsWith(suffix)) acc.dropLast(suffix.length).trimEnd() else acc }
             }
             val tail = talkGeneratorService.randomDjTail()
@@ -556,32 +557,41 @@ class PlaybackController @Inject constructor(
             return
         }
 
-        if (!paused) {
+        ival useDucking = !paused && ftSettings.audioDuckingEnabled
+        if (useDucking) {
+            requestDuckFocus()
+        } else if (!paused) {
             spotifyService.pause()
             delay(PAUSE_SETTLE_MS)
         }
 
-        val djTalkBgmEnabled = fullText.length >= DJ_TALK_BGM_MIN_CHARS
+        val djTalkBgmEnabled = !useDucking && fullText.length >= DJ_TALK_BGM_MIN_CHARS
         if (djTalkBgmEnabled) freeTalkBgmPlayer.fadeIn(period)
         _ttsStateFlow.value = TtsPlaybackState(text = fullText, nextTrack = startingTrack)
         stoppedByNoisy = false
         stoppedByUser = false
-        val userResumedJob = scope.launch {
-            spotifyService.playerStateFlow.filter { it.isPlaying }.first()
-            Log.d(TAG, "Usuario reanudó reproducción (presentación): deteniendo TTS")
-            stoppedByUser = true
-            ttsService.stopSpeaking()
-        }
+        val userResumedJob = if (!useDucking) {
+            scope.launch {
+                spotifyService.playerStateFlow.filter { it.isPlaying }.first()
+                Log.d(TAG, "Usuario reanudó reproducción (presentación): deteniendo TTS")
+                stoppedByUser = true
+                ttsService.stopSpeaking()
+            }
+        } else null
         try {
-            spotifyService.seekTo(0)
-            Log.d(TAG, "Reproduciendo TTS: $fullText")
+            if (!useDucking) spotifyService.seekTo(0)
+            Log.d(TAG, "Reproduciendo TTS (ducking=$useDucking): $fullText")
             ttsService.speak(fullText)
             Log.d(TAG, "TTS completado")
         } finally {
-            userResumedJob.cancel()
+            userResumedJob?.cancel()
             _ttsStateFlow.value = null
             if (djTalkBgmEnabled) freeTalkBgmPlayer.fadeOut()
-            if (!stoppedByNoisy && !stoppedByUser) spotifyService.resume()
+            if (useDucking) {
+                abandonDuckFocus()
+            } else if (!stoppedByNoisy && !stoppedByUser) {
+                spotifyService.resume()
+            }
         }
     }
 
@@ -831,8 +841,22 @@ class PlaybackController @Inject constructor(
     // ── Noticias y clima ─────────────────────────────────────────────────────
 
     private suspend fun generateNextNews() {
-        val headlines = withTimeoutOrNull(10_000L) {
-            nhkNewsRepository.fetchHeadlines()
+        val settings = radioSettingsStore.settings
+        val includeKeywords = settings.newsIncludeKeywords
+            .split(",", "\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        val excludeKeywords = settings.newsExcludeKeywords
+            .split(",", "\n")
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        val headlines = withTimeoutOrNull(15_000L) {
+            nhkNewsRepository.fetchHeadlines(
+                categories = settings.newsCategories,
+                includeKeywords = includeKeywords,
+                excludeKeywords = excludeKeywords,
+                limit = 3,
+            )
         } ?: return
         if (headlines.isEmpty()) return
         nextNewsScript = talkGeneratorService.generateNewsBulletin(headlines)

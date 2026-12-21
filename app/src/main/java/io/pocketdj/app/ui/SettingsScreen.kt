@@ -87,6 +87,9 @@ import io.pocketdj.app.ui.theme.DjTextMute
 import io.pocketdj.app.ui.theme.SpotifyGreen
 import io.pocketdj.app.radio.DjPersonality
 import io.pocketdj.app.radio.StationReminder
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import io.pocketdj.app.radio.NhkNewsRepository
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
@@ -179,7 +182,14 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                     rightLabel = "Alto",
                     valueLabel = "${(radioSettings.ttsVolume * 100).toInt()}%",
                 )
-            SettingsDivider()
+                SettingsDivider()
+                SettingsToggleRow(
+                    label = "Hablar sobre la música",
+                    sub = "Baja el volumen de Spotify mientras el DJ presenta la canción, sin pausarla",
+                    checked = radioSettings.audioDuckingEnabled,
+                    onToggle = { viewModel.setAudioDuckingEnabled(!radioSettings.audioDuckingEnabled) },
+                )
+                SettingsDivider()
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
                     Text(
                         "Personalidad del DJ",
@@ -187,13 +197,6 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                         fontSize = 15.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
-            SettingsDivider()
-                SettingsToggleRow(
-                    label = "Hablar sobre la música",
-                    sub = "Baja el volumen de Spotify mientras el DJ presenta la canción, sin pausarla",
-                    checked = radioSettings.audioDuckingEnabled,
-                    onToggle = { viewModel.setAudioDuckingEnabled(!radioSettings.audioDuckingEnabled) },
-                )
                     Text(
                         "Define el tono con el que presenta canciones y charla",
                         color = DjTextDim,
@@ -663,30 +666,134 @@ private fun RadioPerformanceCard(
         // Noticias
         SettingsToggleRow(
             label = "Noticias",
-            sub = "Lee titulares entre canciones (descargados solo por Wi-Fi)",
+            sub = "Lee titulares filtrados en español entre canciones",
             checked = radioSettings.newsEnabled,
             enabled = featuresOn,
             onToggle = { viewModel.setNewsEnabled(!radioSettings.newsEnabled) },
         )
-        if (detailMode && featuresOn && radioSettings.newsEnabled) {
+        if (featuresOn && radioSettings.newsEnabled) {
+            val focusManager = LocalFocusManager.current
             SettingsSubPanel {
-                Text("Horarios de lectura", color = DjTextMute, fontSize = 12.5.sp,
-                    fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(bottom = 9.dp))
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0x08FFFFFF))
-                        .border(1.dp, DjBorder, RoundedCornerShape(10.dp)),
-                ) {
-                    listOf(
-                        Triple("Mañana (6:00–11:00)", radioSettings.newsMorningEnabled) { viewModel.setNewsMorningEnabled(!radioSettings.newsMorningEnabled) },
-                        Triple("Mediodía (12:00–15:00)", radioSettings.newsNoonEnabled) { viewModel.setNewsNoonEnabled(!radioSettings.newsNoonEnabled) },
-                        Triple("Tarde (17:00–20:00)", radioSettings.newsEveningEnabled) { viewModel.setNewsEveningEnabled(!radioSettings.newsEveningEnabled) },
-                        Triple("Noche (21:00–24:00)", radioSettings.newsNightEnabled) { viewModel.setNewsNightEnabled(!radioSettings.newsNightEnabled) },
-                    ).forEachIndexed { i, (label, checked, toggle) ->
-                        if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 14.dp).height(1.dp).background(DjBorder))
-                        SettingsToggleRow(label = label, checked = checked, enabled = featuresOn, onToggle = toggle)
+                Text(
+                    "Categorías de interés",
+                    color = DjTextMute,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 9.dp),
+                )
+                val categoryEntries = NhkNewsRepository.CATEGORY_LABELS.entries.toList()
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    categoryEntries.chunked(2).forEach { rowItems ->
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                        ) {
+                            rowItems.forEach { (key, label) ->
+                                val selected = key in radioSettings.newsCategories
+                                Box(
+                                    Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(9.dp))
+                                        .then(
+                                            if (selected) Modifier.background(Brush.linearGradient(listOf(DjBrand, DjBrand2)))
+                                            else Modifier.background(Color(0x0FFFFFFF))
+                                        )
+                                        .border(1.dp, if (selected) Color.Transparent else DjBorder, RoundedCornerShape(9.dp))
+                                        .clickable { viewModel.toggleNewsCategory(key) }
+                                        .padding(horizontal = 8.dp, vertical = 9.dp),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Text(
+                                        label,
+                                        color = if (selected) Color(0xFF2A1206) else DjTextDim,
+                                        fontSize = 12.sp,
+                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+                            }
+                            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Solo si contiene (opcional, separa con comas)",
+                    color = DjTextMute,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+                OutlinedTextField(
+                    value = radioSettings.newsIncludeKeywords,
+                    onValueChange = { viewModel.setNewsIncludeKeywords(it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 13.sp),
+                    placeholder = {
+                        Text("Ej. ia, ciencia, música, cine (vacío = todas)", color = DjTextMute, fontSize = 12.5.sp)
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DjBrand,
+                        unfocusedBorderColor = DjBorder,
+                        cursorColor = DjBrand2,
+                    ),
+                )
+
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "Bloquear palabras (separa con comas)",
+                    color = DjTextMute,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                )
+                OutlinedTextField(
+                    value = radioSettings.newsExcludeKeywords,
+                    onValueChange = { viewModel.setNewsExcludeKeywords(it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 3,
+                    textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 13.sp),
+                    placeholder = {
+                        Text("Ej. política, violencia, farándula", color = DjTextMute, fontSize = 12.5.sp)
+                    },
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = DjBrand,
+                        unfocusedBorderColor = DjBorder,
+                        cursorColor = DjBrand2,
+                    ),
+                )
+
+                if (detailMode) {
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "Horarios de lectura",
+                        color = DjTextMute,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 9.dp),
+                    )
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x08FFFFFF))
+                            .border(1.dp, DjBorder, RoundedCornerShape(10.dp)),
+                    ) {
+                        listOf(
+                            Triple("Mañana (6:00–11:00)", radioSettings.newsMorningEnabled) { viewModel.setNewsMorningEnabled(!radioSettings.newsMorningEnabled) },
+                            Triple("Mediodía (12:00–15:00)", radioSettings.newsNoonEnabled) { viewModel.setNewsNoonEnabled(!radioSettings.newsNoonEnabled) },
+                            Triple("Tarde (17:00–20:00)", radioSettings.newsEveningEnabled) { viewModel.setNewsEveningEnabled(!radioSettings.newsEveningEnabled) },
+                            Triple("Noche (21:00–24:00)", radioSettings.newsNightEnabled) { viewModel.setNewsNightEnabled(!radioSettings.newsNightEnabled) },
+                        ).forEachIndexed { i, (label, checked, toggle) ->
+                            if (i > 0) Box(Modifier.fillMaxWidth().padding(start = 14.dp).height(1.dp).background(DjBorder))
+                            SettingsToggleRow(label = label, checked = checked, enabled = featuresOn, onToggle = toggle)
+                        }
                     }
                 }
             }
@@ -758,6 +865,11 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
     val isReady = modelState is ModelState.Ready
     val isDownloading = modelState is ModelState.Downloading || modelState is ModelState.Loading
     val brandGrad = Brush.linearGradient(listOf(DjBrand, DjBrand2))
+    val modelPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importLocalModel(uri)
+    }
 
     SettingsCard {
         Row(
@@ -775,7 +887,7 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                 contentAlignment = Alignment.Center,
             ) { SparkleIconSettings(20.dp, Color.White) }
             Column(Modifier.weight(1f)) {
-                Text("Activa el “Locutor completo” para usar esta función", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Locutor completo (IA offline)", color = DjText, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text("Gemma 4 E2B · 2.5 GB", color = DjTextDim, fontSize = 12.5.sp,
                     modifier = Modifier.padding(top = 2.dp))
             }
@@ -788,23 +900,44 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                 Column(Modifier.padding(16.dp)) {
                     if (s is ModelState.Failed) {
                         Text(
-                            "Error al inicializar el modelo",
+                            "No se encontró el archivo del modelo o falló la carga",
                             color = DjBrand2, fontSize = 13.sp, fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(bottom = 12.dp),
                         )
                     }
                     BrandGradButton(
-                        label = if (s is ModelState.Failed) "Reintentar" else "Inicializar modelo",
-                        onClick = { if (s is ModelState.Failed) viewModel.retryDownload() else viewModel.downloadModel() },
+                        label = "Importar gemma4e2b.litertlm",
+                        onClick = { modelPickerLauncher.launch(arrayOf("*/*")) },
                     )
-                    if (s is ModelState.Idle) {
+                    Spacer(Modifier.height(10.dp))
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .height(40.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0x0FFFFFFF))
+                            .border(1.dp, DjBorder, RoundedCornerShape(10.dp))
+                            .clickable {
+                                if (s is ModelState.Failed) viewModel.retryDownload()
+                                else viewModel.downloadModel()
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
                         Text(
-                            "El modelo ya viene incluido en la aplicación",
-                            color = DjTextMute, fontSize = 11.sp,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                            if (s is ModelState.Failed) "Reintentar carga existente" else "Cargar si ya está instalado",
+                            color = DjTextDim,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
+                    Text(
+                        "Selecciona el archivo .litertlm guardado en tu teléfono para activar charla libre y presentaciones sin internet.",
+                        color = DjTextMute,
+                        fontSize = 11.sp,
+                        lineHeight = 16.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    )
                 }
             }
             is ModelState.Downloading -> {
@@ -812,7 +945,7 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                 val copiedGb = String.format("%.1f", progress * 2.5f)
                 Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text("Copiando…", color = DjTextDim, fontSize = 13.sp)
+                        Text("Importando modelo…", color = DjTextDim, fontSize = 13.sp)
                         Text("$copiedGb GB / 2.5 GB", color = DjTextMute, fontSize = 13.sp)
                     }
                     Spacer(Modifier.height(10.dp))
@@ -840,7 +973,7 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                         .padding(horizontal = 16.dp, vertical = 15.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text("Inicializando…", color = DjTextDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Text("Inicializando motor LiteRT-LM…", color = DjTextDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
                 }
             }
             is ModelState.Ready -> {
@@ -858,7 +991,7 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                     )
                     Spacer(Modifier.width(7.dp))
                     Text(
-                        "Listo", color = SpotifyGreen, fontSize = 13.sp,
+                        "Listo (offline activo)", color = SpotifyGreen, fontSize = 13.sp,
                         fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f),
                     )
                 }

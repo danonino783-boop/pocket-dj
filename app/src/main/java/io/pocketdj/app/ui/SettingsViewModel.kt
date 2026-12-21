@@ -1,24 +1,25 @@
 package io.pocketdj.app.ui
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.pocketdj.app.llm.ModelState
 import io.pocketdj.app.llm.TalkGeneratorService
+import io.pocketdj.app.playback.PlaybackController
+import io.pocketdj.app.radio.DjPersonality
 import io.pocketdj.app.radio.GREETING_MAX_LENGTH
 import io.pocketdj.app.radio.RadioSettings
 import io.pocketdj.app.radio.RadioSettingsStore
 import io.pocketdj.app.radio.STATION_ID_MAX_ITEMS
 import io.pocketdj.app.radio.STATION_ID_MAX_LENGTH
+import io.pocketdj.app.radio.StationReminder
 import io.pocketdj.app.radio.TimePeriod
 import io.pocketdj.app.tts.TtsService
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
-import androidx.lifecycle.viewModelScope
 import javax.inject.Inject
-import io.pocketdj.app.radio.DjPersonality
-import io.pocketdj.app.playback.PlaybackController
-import io.pocketdj.app.radio.StationReminder
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -36,7 +37,7 @@ class SettingsViewModel @Inject constructor(
     fun setSleepTimer(minutes: Int?) {
         playbackController.setSleepTimer(minutes)
     }
-    
+
     fun addReminder(hour: Int, minute: Int, message: String) {
         val clean = message.trim()
         if (clean.isEmpty()) return
@@ -62,6 +63,12 @@ class SettingsViewModel @Inject constructor(
     fun retryDownload() {
         viewModelScope.launch {
             talkGeneratorService.retryInitialize()
+        }
+    }
+
+    fun importLocalModel(uri: Uri) {
+        viewModelScope.launch {
+            talkGeneratorService.importModelFromUri(uri)
         }
     }
 
@@ -94,7 +101,7 @@ class SettingsViewModel @Inject constructor(
     fun setDjPersonality(personality: DjPersonality) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(djPersonality = personality))
     }
-    
+
     fun setAudioDuckingEnabled(enabled: Boolean) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(audioDuckingEnabled = enabled))
     }
@@ -200,6 +207,24 @@ class SettingsViewModel @Inject constructor(
 
     fun setNewsNightEnabled(enabled: Boolean) {
         radioSettingsStore.update(radioSettingsStore.settings.copy(newsNightEnabled = enabled))
+    }
+
+    fun toggleNewsCategory(categoryKey: String) {
+        val current = radioSettingsStore.settings.newsCategories
+        val updated = if (categoryKey in current) {
+            if (current.size <= 1) current else current - categoryKey
+        } else {
+            current + categoryKey
+        }
+        radioSettingsStore.update(radioSettingsStore.settings.copy(newsCategories = updated))
+    }
+
+    fun setNewsIncludeKeywords(keywords: String) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(newsIncludeKeywords = keywords))
+    }
+
+    fun setNewsExcludeKeywords(keywords: String) {
+        radioSettingsStore.update(radioSettingsStore.settings.copy(newsExcludeKeywords = keywords))
     }
 
     fun setSpeechRate(rate: Float) {

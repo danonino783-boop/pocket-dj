@@ -37,6 +37,9 @@ private const val KEY_NEWS_MORNING_ENABLED  = "news_morning_enabled"
 private const val KEY_NEWS_NOON_ENABLED     = "news_noon_enabled"
 private const val KEY_NEWS_EVENING_ENABLED  = "news_evening_enabled"
 private const val KEY_NEWS_NIGHT_ENABLED    = "news_night_enabled"
+private const val KEY_NEWS_CATEGORIES       = "news_categories"
+private const val KEY_NEWS_INCLUDE_KEYWORDS = "news_include_keywords"
+private const val KEY_NEWS_EXCLUDE_KEYWORDS = "news_exclude_keywords"
 private const val KEY_RADIO_FEATURES_ENABLED = "radio_features_enabled"
 private const val KEY_DISCOVERY_ENABLED      = "discovery_enabled"
 private const val KEY_DISCOVERY_MAIN_PLAYLIST_URI = "discovery_main_playlist_uri"
@@ -89,6 +92,9 @@ class RadioSettingsStore(context: Context) {
             .putBoolean(KEY_NEWS_NOON_ENABLED,    settings.newsNoonEnabled)
             .putBoolean(KEY_NEWS_EVENING_ENABLED, settings.newsEveningEnabled)
             .putBoolean(KEY_NEWS_NIGHT_ENABLED,   settings.newsNightEnabled)
+            .putString(KEY_NEWS_CATEGORIES,       settings.newsCategories.joinToString(","))
+            .putString(KEY_NEWS_INCLUDE_KEYWORDS, settings.newsIncludeKeywords)
+            .putString(KEY_NEWS_EXCLUDE_KEYWORDS, settings.newsExcludeKeywords)
             .putBoolean(KEY_DISCOVERY_ENABLED,      settings.discoveryEnabled)
             .putString(KEY_DISCOVERY_PLAYLIST_URI,  settings.discoveryPlaylistUri)
             .putString(KEY_DISCOVERY_MAIN_PLAYLIST_URI, settings.discoveryMainPlaylistUri)
@@ -112,6 +118,13 @@ class RadioSettingsStore(context: Context) {
             ?.map { it.replace("無限ラジオ", "Pocket DJ") }
             ?.takeIf { it.isNotEmpty() }
             ?: defaults.stationIdTexts
+        val newsCategories = prefs.getString(KEY_NEWS_CATEGORIES, null)
+            ?.split(",")
+            ?.map { it.trim() }
+            ?.filter { it in NhkNewsRepository.CATEGORY_FEEDS }
+            ?.toSet()
+            ?.takeIf { it.isNotEmpty() }
+            ?: defaults.newsCategories
         return RadioSettings(
             radioFeaturesEnabled = prefs.getBoolean(KEY_RADIO_FEATURES_ENABLED, true),
             timeCallEnabled = prefs.getBoolean(KEY_TIME_CALL_ENABLED, true),
@@ -151,6 +164,9 @@ class RadioSettingsStore(context: Context) {
             newsNoonEnabled     = prefs.getBoolean(KEY_NEWS_NOON_ENABLED,    true),
             newsEveningEnabled  = prefs.getBoolean(KEY_NEWS_EVENING_ENABLED, true),
             newsNightEnabled    = prefs.getBoolean(KEY_NEWS_NIGHT_ENABLED,   true),
+            newsCategories      = newsCategories,
+            newsIncludeKeywords = prefs.getString(KEY_NEWS_INCLUDE_KEYWORDS, defaults.newsIncludeKeywords) ?: defaults.newsIncludeKeywords,
+            newsExcludeKeywords = prefs.getString(KEY_NEWS_EXCLUDE_KEYWORDS, defaults.newsExcludeKeywords) ?: defaults.newsExcludeKeywords,
             discoveryEnabled     = prefs.getBoolean(KEY_DISCOVERY_ENABLED,      defaults.discoveryEnabled),
             discoveryPlaylistUri = prefs.getString(KEY_DISCOVERY_PLAYLIST_URI,  defaults.discoveryPlaylistUri),
             discoveryMainPlaylistUri = prefs.getString(KEY_DISCOVERY_MAIN_PLAYLIST_URI, defaults.discoveryMainPlaylistUri),

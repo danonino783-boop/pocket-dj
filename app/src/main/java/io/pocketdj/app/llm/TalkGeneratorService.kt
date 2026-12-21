@@ -14,6 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import android.net.Uri
+import android.provider.OpenableColumns
 
 private const val TAG = "TalkGeneratorService"
 private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
@@ -108,6 +110,81 @@ open class TalkGeneratorService(private val context: Context) {
         isReady = false
         _modelStateFlow.value = ModelState.Idle
         initialize()
+    }
+
+    suspend fun importModelFromUri(uri: Uri) = withContext(Dispatchers.IO) {
+        initMutex.withLock {
+            val current = _modelStateFlow.value
+            if (current is ModelState.Downloading || current is ModelState.Loading) return@withLock
+            val temp = java.io.File(context.filesDir, "$MODEL_ASSET_PATH.part")
+            val dest = java.io.File(context.filesDir, MODEL_ASSET_PATH)
+            try {
+                engine?.close()
+                engine = null
+                isReady = false
+
+                val totalBytes = runCatching {
+                    context.contentResolver.query(
+                        uri,
+                        arrayOf(OpenableColumns.SIZE),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        val idx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                        if (idx >= 0 && cursor.moveToFirst() && !cursor.isNull(idx)) cursor.getLong(idx) else -1L
+                    } ?: -1L
+                }.getOrDefault(-1L)
+
+                if (temp.exists()) temp.delete()
+                _modelStateFlow.value = ModelState.Downloading(0f)
+
+                val inputStream = context.contentResolver.openInputStream(uri)
+                    ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado")
+
+                var copied = 0L
+                inputStream.use { input ->
+                    temp.outputStream().use { output ->
+                        val buf = ByteArray(COPY_BUFFER_SIZE)
+                        var read = input.read(buf)
+                        while (read >= 0) {
+                            output.write(buf, 0, read)
+                            copied += read
+                            if (totalBytes > 0L) {
+                                _modelStateFlow.value = ModelState.Downloading(
+                                    (copied.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                                )
+                            }
+                            read = input.read(buf)
+                        }
+                    }
+                }
+
+                if (copied < 10L * 1024L * 1024L) {
+                    throw IllegalArgumentException("El archivo seleccionado es demasiado pequeño para ser el modelo (.litertlm)")
+                }
+
+                if (dest.exists()) dest.delete()
+                if (!temp.renameTo(dest)) {
+                    throw IllegalStateException("No se pudo guardar el modelo en almacenamiento interno")
+                }
+
+                _modelStateFlow.value = ModelState.Loading
+                val engineConfig = com.google.ai.edge.litertlm.EngineConfig(
+                    modelPath = dest.absolutePath,
+                    backend = com.google.ai.edge.litertlm.Backend.CPU()
+                )
+                engine = com.google.ai.edge.litertlm.Engine(engineConfig)
+                engine?.initialize()
+                isReady = true
+                _modelStateFlow.value = ModelState.Ready
+                Log.i(TAG, "Modelo local importado e inicializado correctamente")
+            } catch (e: Exception) {
+                if (temp.exists()) temp.delete()
+                _modelStateFlow.value = ModelState.Failed
+                Log.e(TAG, "Error al importar el modelo local: ${e.message}", e)
+            }
+        }
     }
 
     private fun copyWithProgress(dest: java.io.File) {
@@ -210,61 +287,67 @@ open class TalkGeneratorService(private val context: Context) {
     }
 
     private fun buildAnniversaryFallbackTalk(track: TrackInfo, meta: MusicMeta? = null): String {
-        val openers = listOf("A continuación,", "Seguimos con", "Ahora vamos con", "La siguiente canción es")
-        val op = openers.random()
-        val releaseYear = meta?.releaseYear ?: track.releaseYear ?: return "$op ${track.title}, de ${track.artist}."
+        val releaseYear = meta?.releaseYear ?: track.releaseYear
+            ?: return listOf(
+                "A continuación, ${track.title}, de ${track.artist}.",
+                "Seguimos con ${track.title}, de ${track.artist}.",
+                "Ahora vamos con ${track.artist} y ${track.title}.",
+            ).random()
         return listOf(
-            "$op desde $releaseYear, ${track.title}, de ${track.artist}.",
-            "$op ${track.artist} con ${track.title}, un tema de $releaseYear.",
+            "A continuación, un tema de $releaseYear: ${track.title}, de ${track.artist}.",
+            "Seguimos con ${track.artist} y ${track.title}, publicada en $releaseYear.",
+            "Viajamos a $releaseYear con ${track.title}, de ${track.artist}.",
+            "Ahora vamos con ${track.title}, de ${track.artist}, un lanzamiento de $releaseYear.",
         ).random()
     }
 
     private fun buildFallbackTalk(track: TrackInfo, meta: MusicMeta? = null): String {
-        val openers = listOf(
-            "A continuación,",
-            "Seguimos con",
-            "Ahora vamos con",
-            "La siguiente canción es",
-            "Ahora suena",
-        )
-        val op = openers.random()
         val basic = listOf(
-            "$op ${track.title}, de ${track.artist}. Escuchemos.",
-            "$op ${track.artist} con ${track.title}. Disfrútenla.",
-            "$op ${track.title}, interpretada por ${track.artist}.",
+            "A continuación, ${track.title}, de ${track.artist}.",
+            "Seguimos con ${track.title}, de ${track.artist}.",
+            "Ahora vamos con ${track.artist} y su tema ${track.title}.",
+            "Turno para ${track.title}, en voz de ${track.artist}.",
+            "Seguimos en sintonía con ${track.title}, de ${track.artist}.",
         )
+        val hasAlbum = !track.album.isNullOrBlank()
         val withAlbumType = when (track.albumType) {
-            "album" -> listOf(
-                "$op del álbum ${track.album}, escuchamos ${track.title}, de ${track.artist}.",
-                "$op ${track.artist} y su tema ${track.title}, parte del disco ${track.album}.",
-            )
+            "album" -> if (hasAlbum) listOf(
+                "Del álbum ${track.album}, seguimos con ${track.title}, de ${track.artist}.",
+                "Ahora vamos con ${track.artist} y ${track.title}, parte del disco ${track.album}.",
+            ) else emptyList()
             "single" -> listOf(
-                "$op el sencillo ${track.title}, de ${track.artist}. Aquí lo tienen.",
-                "$op ${track.artist} con su sencillo ${track.title}.",
+                "Seguimos con el sencillo ${track.title}, de ${track.artist}.",
+                "A continuación, ${track.artist} presenta su sencillo ${track.title}.",
             )
             else -> emptyList()
         }
-        val releaseYear = meta?.releaseYear
+        val releaseYear = meta?.releaseYear ?: track.releaseYear
         val withYear = if (releaseYear != null) listOf(
-            "$op lanzado en $releaseYear, escuchamos ${track.title}, de ${track.artist}.",
-            "$op ${track.artist} con ${track.title}, directamente desde $releaseYear.",
+            "Desde $releaseYear, llega ${track.title}, de ${track.artist}.",
+            "Seguimos con ${track.artist} y ${track.title}, lanzada en $releaseYear.",
+            "Ahora suena un tema de $releaseYear: ${track.title}, de ${track.artist}.",
         ) else emptyList()
         val withYearAndAlbumType = if (releaseYear != null) when (track.albumType) {
-            "album" -> listOf("$op del álbum ${track.album} de $releaseYear, escuchamos ${track.title}, de ${track.artist}.")
-            "single" -> listOf("$op el sencillo de $releaseYear, ${track.title}, de ${track.artist}. Disfrútenla.")
+            "album" -> if (hasAlbum) listOf(
+                "Del álbum ${track.album}, publicado en $releaseYear, escuchamos ${track.title}, de ${track.artist}."
+            ) else emptyList()
+            "single" -> listOf(
+                "Seguimos con el sencillo de $releaseYear, ${track.title}, de ${track.artist}."
+            )
             else -> emptyList()
         } else emptyList()
         val recentLabel = recentReleaseLabel(track.releaseDate)
         val withRecentRelease = if (recentLabel != null) listOf(
-            "$op un lanzamiento reciente de $recentLabel: ${track.title}, de ${track.artist}.",
-            "$op ${track.artist} con ${track.title}, estrenada en $recentLabel. Escuchemos.",
+            "Vamos con algo reciente, de $recentLabel: ${track.title}, de ${track.artist}.",
+            "Seguimos con un estreno de $recentLabel: ${track.artist} con ${track.title}.",
         ) else emptyList()
 
-        return if (withRecentRelease.isNotEmpty()) {
+        val chosen = if (withRecentRelease.isNotEmpty()) {
             (withRecentRelease + withYearAndAlbumType + withAlbumType + basic).random()
         } else {
             (withYearAndAlbumType + withYear + withAlbumType + basic).random()
         }
+        return appendDjTail(chosen)
     }
 
     private fun recentReleaseLabel(releaseDate: String?): String? {
@@ -281,23 +364,24 @@ open class TalkGeneratorService(private val context: Context) {
             year == today.year
         }
         if (!isRecent) return null
-        val monthNames = listOf(
-            "enero", "febrero", "marzo", "abril", "mayo", "junio",
-            "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
-        )
-        val monthName = month?.let { monthNames.getOrNull(it - 1) }
-        return if (monthName != null) "$monthName de $year" else "$year"
+        return if (month != null) "${monthName(month)} de $year" else "$year"
     }
 
     internal fun appendDjTail(text: String): String {
         val clean = text.trim()
-        return if (clean.isEmpty()) randomDjTail() else "$clean ${randomDjTail()}"
+        if (clean.isEmpty()) return randomDjTail()
+        // Evita rematar siempre con la misma coletilla en cada canción
+        if (kotlin.random.Random.nextFloat() < 0.35f) return clean
+        return "$clean ${randomDjTail()}"
     }
 
     internal fun randomDjTail(): String = listOf(
         "Disfrútenla.",
         "Escuchemos.",
         "Aquí la tienen.",
+        "Quédate en sintonía.",
+        "Vamos con ella.",
+        "Súbele un poco.",
     ).random()
 
     private fun extractText(result: Any?): String? {
@@ -313,13 +397,40 @@ open class TalkGeneratorService(private val context: Context) {
         }
     }
 
+    private fun stripEmojis(input: String): String {
+        val sb = StringBuilder(input.length)
+        var i = 0
+        while (i < input.length) {
+            val cp = input.codePointAt(i)
+            val charCount = Character.charCount(cp)
+            val isEmoji = cp in 0x1F300..0x1FAFF ||
+                cp in 0x2600..0x27BF ||
+                cp == 0xFE0F || cp == 0x200D || cp == 0x20E3
+            if (!isEmoji) sb.appendCodePoint(cp)
+            i += charCount
+        }
+        return sb.toString()
+    }
+
     private fun cleanForTts(text: String): String {
-        return text
-            .replace(Regex("\\([^)]*(?:música|bgm|sonido|pausa|fade|efecto)[^)]*\\)", RegexOption.IGNORE_CASE), "")
+        return stripEmojis(text)
+            .replace(Regex("https?://\\S+"), "")
+            .replace(
+                Regex(
+                    "\\([^)]*(?:música|bgm|sonido|pausa|fade|efecto|risas|suspira|tono|voz)[^)]*\\)",
+                    RegexOption.IGNORE_CASE
+                ),
+                ""
+            )
             .replace(Regex("\\[[^\\]]*\\]"), "")
-            .replace("*", "")
-            .replace("#", "")
+            .replace(Regex("(?<=\\s)&(?=\\s)"), "y")
+            .replace(Regex("[*_#`~]+"), "")
             .replace("---", "")
+            .replace("—", ", ")
+            .replace("–", ", ")
+            .replace("...", "…")
+            .replace(Regex("\\s+([.,!?;:])"), "$1")
+            .replace(Regex("([,;:])([^\\s\\d])"), "$1 $2")
             .replace(Regex("\\s+"), " ")
             .trim()
     }
@@ -397,23 +508,23 @@ open class TalkGeneratorService(private val context: Context) {
         val dedupeRules = ctx.recentTalkSnippets.take(3)
             .joinToString("") { "\n- No empieces con \"$it\"" }
         return """
-Eres el locutor de radio FM de "$STATION_NAME". Habla en español natural y cercano para el segmento "Un día como hoy".
+Eres el locutor de cabina FM de "$STATION_NAME". Habla en español natural y cercano para el segmento "Un día como hoy".
 
-Hoy es ${ctx.weekday}, ${ctx.day} del mes ${ctx.month} (${ctx.season}), alrededor de las ${ctx.hour}:00.
+Hoy es ${ctx.weekday}, ${ctx.day} de ${monthName(ctx.month)} (${ctx.season}), ${naturalHourPhrase(ctx.hour)}.
 
-Estructura obligatoria:
-1. Menciona la fecha y comenta de forma breve 2 o 3 hechos o conmemoraciones del día.
+Estructura:
+1. Menciona la fecha de forma natural y comenta brevemente 2 o 3 hechos del día.
 2. Elige el más interesante y cuéntalo con un poco más de detalle.
-3. Cierra con una breve reflexión natural antes de volver a la música.
+3. Cierra con una frase breve y humana antes de volver a la música.
 
 Información del día:
 ${ctx.material}
 
 Reglas estrictas:
-- Responde ÚNICAMENTE en español. Si la información está en otro idioma, tradúcela con naturalidad.
-- Escribe un solo párrafo continuo de 90 a 130 palabras, pensado para leerse en voz alta (TTS).
-- No escribas saludos de asistente ("¡Claro!", "Aquí tienes..."), ni acotaciones como "(música)" o asteriscos.
-- No inventes datos históricos que no estén en la información dada.$dedupeRules
+- Responde ÚNICAMENTE en español. Si la referencia viene en otro idioma, adáptala con naturalidad.
+- Escribe un párrafo continuo de 85 a 125 palabras, con oraciones cortas y comas naturales para leerse en voz alta.
+- Evita muletillas robóticas ("sin duda", "cabe destacar", "es importante mencionar", "en conclusión"), saludos de asistente, acotaciones, emojis y asteriscos.
+- No inventes hechos fuera de la información dada.$dedupeRules
         """.trimIndent()
     }
 
@@ -421,17 +532,17 @@ Reglas estrictas:
         val dedupeRules = ctx.recentTalkSnippets.take(3)
             .joinToString("") { "\n- No empieces con \"$it\"" }
         val step3 = if (ctx.selectedAngle != null)
-            "3. Elige una canción o artista del listado y comenta algo breve desde el enfoque: ${ctx.selectedAngle}."
+            "3. Elige una canción o artista del listado y haz un comentario breve desde el enfoque: ${ctx.selectedAngle}."
         else
-            "3. Elige una canción o artista del listado y haz un breve comentario natural."
+            "3. Elige una canción o artista del listado y haz un breve comentario espontáneo."
         return """
-Eres el locutor de radio FM de "$STATION_NAME". Habla en español natural para presentar el top musical del momento.
+Eres el locutor de cabina FM de "$STATION_NAME". Presenta el top musical del momento en español natural y ágil.
 
-Hoy es ${ctx.weekday}, ${ctx.day} del mes ${ctx.month}, alrededor de las ${ctx.hour}:00.
+Hoy es ${ctx.weekday}, ${ctx.day} de ${monthName(ctx.month)}, ${naturalHourPhrase(ctx.hour)}.
 
-Estructura obligatoria:
+Estructura:
 1. Presenta el conteo de forma natural.
-2. Menciona las posiciones de la lista en orden del 1 al 5.
+2. Menciona las posiciones del 1 al 5 en orden.
 $step3
 
 Información del ranking:
@@ -439,9 +550,9 @@ ${ctx.material}
 
 Reglas estrictas:
 - Responde ÚNICAMENTE en español.
-- Escribe un solo párrafo continuo de 90 a 130 palabras, listo para leerse en voz alta.
+- Escribe un párrafo continuo de 85 a 125 palabras, con ritmo ágil y oraciones cortas para lectura en voz alta.
 - Usa exactamente los nombres de canciones y artistas del listado; no inventes datos extra.
-- No pongas acotaciones, listas con viñetas, asteriscos ni frases previas de asistente.$dedupeRules
+- Sin viñetas, acotaciones, emojis, asteriscos ni frases típicas de asistente.$dedupeRules
         """.trimIndent()
     }
 
@@ -452,16 +563,16 @@ Reglas estrictas:
             (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty()) ||
             (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.PLAYLIST_CURATION &&
                 (ctx.recentArtists.isNotEmpty() || ctx.recentGenres.isNotEmpty()))
-        val lengthTarget = if (hasMaterial) "90 a 130 palabras" else "50 a 75 palabras"
+        val lengthTarget = if (hasMaterial) "80 a 120 palabras" else "45 a 70 palabras"
 
         val dateLine = if (ctx.mentionDate) {
-            "Hoy es ${ctx.weekday}, día ${ctx.day} del mes ${ctx.month} (${ctx.season}), alrededor de las ${ctx.hour}:00."
+            "Hoy es ${ctx.weekday}, ${ctx.day} de ${monthName(ctx.month)} (${ctx.season}), ${naturalHourPhrase(ctx.hour)}."
         } else {
-            "Es ${ctx.weekday} (${ctx.season}), alrededor de las ${ctx.hour}:00."
+            "Es ${ctx.weekday} (${ctx.season}), ${naturalHourPhrase(ctx.hour)}."
         }
 
         val themeSection = buildString {
-            append("Tema: ${ctx.selectedTheme.name}")
+            append("Tema: ${themeDisplayName(ctx.selectedTheme)}")
             ctx.selectedAngle?.let {
                 append("\nEnfoque principal: $it")
             }
@@ -472,7 +583,7 @@ Reglas estrictas:
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.ARTIST && ctx.artistContext != null) {
                 append("\n\nReferencia del artista:\n${ctx.artistContext}")
                 if (ctx.artistName != null) {
-                    append("\nMenciona al artista \"${ctx.artistName}\" e incluye 1 o 2 datos reales de la referencia sin inventar biografía.")
+                    append("\nMenciona a \"${ctx.artistName}\" e incluye 1 o 2 datos reales de la referencia sin inventar biografía.")
                 }
             }
             if (ctx.selectedTheme == io.pocketdj.app.radio.FreeTalkTheme.GENRE && ctx.recentGenres.isNotEmpty()) {
@@ -506,16 +617,16 @@ Reglas estrictas:
             .joinToString("") { "\n- No empieces con \"$it\"" }
 
         return """
-Eres el locutor de radio FM de "$STATION_NAME". Haz una intervención hablada breve, cercana y natural en español.
+Eres el locutor de cabina FM de "$STATION_NAME". Habla como una persona real en radio, con tono cercano y natural en español.
 
 $dateLine
 $themeSection$materialSection
 
 Reglas estrictas:
-- Responde ÚNICAMENTE en español (si algún tema o referencia aparece en otro idioma, tradúcelo y adáptalo al español).
-- Escribe un solo párrafo continuo de $lengthTarget, con ritmo natural para lectura en voz alta.
-- Entra directo al tema, sin decir "Claro, aquí tienes" ni "Hoy vamos a hablar de...".
-- No incluyas acotaciones escénicas como "(música de fondo)", emojis ni formato Markdown (sin asteriscos).
+- Responde ÚNICAMENTE en español.
+- Escribe un párrafo continuo de $lengthTarget, con oraciones cortas (una idea por frase) y comas naturales para respirar al leer en voz alta.
+- Entra directo al tema, sin decir "Claro", "Hoy vamos a hablar de..." ni frases robóticas como "sin duda", "cabe destacar" o "en conclusión".
+- No incluyas acotaciones, paréntesis, emojis ni asteriscos.
 - Estilo del locutor: ${personality.promptStyle}$noArtistRule$noDateRule$dedupeRules
         """.trimIndent()
     }
@@ -532,12 +643,19 @@ Reglas estrictas:
 
     private fun buildFreeTalkFallback(ctx: FreeTalkContext): FreeTalkResult {
         val theme = ctx.selectedTheme.name
+        val moment = naturalHourPhrase(ctx.hour)
         val texts = listOf(
-            "Seguimos acompañándote en $STATION_NAME. Un buen momento para bajar el ritmo y disfrutar la música que viene.",
-            "Gracias por seguir en sintonía con $STATION_NAME. Vamos a continuar con más música para acompañar tu día.",
-            "Hacemos una breve pausa entre canciones aquí en $STATION_NAME. Quédate con nosotros porque la selección sigue.",
+            "Seguimos acompañándote en $STATION_NAME, $moment. Buen rato para bajar el ritmo y dejar correr la música.",
+            "Gracias por seguir en sintonía con $STATION_NAME. Vamos a continuar con más canciones para acompañarte.",
+            "Hacemos una breve pausa entre temas aquí en $STATION_NAME. Quédate con nosotros, la selección sigue.",
+            "Así se escucha este ${ctx.weekday} en $STATION_NAME. Ponte cómodo que enseguida seguimos con más música.",
         )
-        return FreeTalkResult(theme = theme, angle = ctx.selectedAngle, text = texts.random(), mentionedDate = ctx.mentionDate)
+        return FreeTalkResult(
+            theme = theme,
+            angle = ctx.selectedAngle,
+            text = texts.random(),
+            mentionedDate = ctx.mentionDate
+        )
     }
 
     suspend fun generateNewsBulletin(headlines: List<String>): List<String> =
@@ -548,10 +666,10 @@ Reglas estrictas:
                     return@withLock applyNewsPrefix(headlines)
                 }
                 val prompt = buildString {
-                    appendLine("Reescribe los siguientes ${headlines.size} titulares de noticias en español, con tono claro y objetivo de locutor de radio.")
+                    appendLine("Reescribe los siguientes ${headlines.size} titulares de noticias en español, con tono claro, breve y natural de locutor de radio.")
                     appendLine("Reglas:")
                     appendLine("- Devuelve exactamente ${headlines.size} líneas, una por cada titular.")
-                    appendLine("- Cada línea debe ser una sola oración completa en español, sin numeración, sin viñetas y sin saludos.")
+                    appendLine("- Cada línea debe ser una sola oración corta en español, sin numeración, sin viñetas, sin emojis y sin saludos.")
                     appendLine("- No inventes datos ni agregues opiniones.")
                     appendLine()
                     headlines.forEachIndexed { i, title -> appendLine("${i + 1}. $title") }
@@ -579,12 +697,25 @@ Reglas estrictas:
         }
 
     private fun applyNewsPrefix(items: List<String>): List<String> =
-        items.mapIndexed { i, text ->
+        items.mapIndexed { i, raw ->
+            val text = cleanForTts(raw)
             when {
-                items.size == 1 -> "En las noticias de hoy: $text"
-                i == 0 -> "Primera noticia. $text"
-                i == items.size - 1 -> "Y para cerrar, $text"
-                else -> "En otra información, $text"
+                items.size == 1 -> listOf(
+                    "En las noticias de hoy: $text",
+                    "Te cuento una noticia breve: $text",
+                ).random()
+                i == 0 -> listOf(
+                    "Abrimos las noticias. $text",
+                    "Primera noticia. $text",
+                ).random()
+                i == items.size - 1 -> listOf(
+                    "Y para cerrar el bloque, $text",
+                    "Antes de volver a la música, $text",
+                ).random()
+                else -> listOf(
+                    "En otra información, $text",
+                    "Por otro lado, $text",
+                ).random()
             }
         }
 
@@ -601,7 +732,7 @@ Reglas estrictas:
             if (country != null) append(" (de $country)")
         }
         return """
-Eres el locutor de radio de "$STATION_NAME". Presenta la siguiente canción en español de forma natural en 1 o 2 oraciones breves.
+Eres el locutor de cabina FM de "$STATION_NAME". Presenta la siguiente canción en español de forma natural y espontánea, en 1 o 2 oraciones cortas.
 
 Canción: ${track.title}
 $artistLine
@@ -610,17 +741,64 @@ Información de referencia:
 $richContext
 
 Reglas estrictas:
-- Responde ÚNICAMENTE en español. Si la información de referencia está en inglés u otro idioma, tradúcela al español.
-- Empieza con algo natural como "A continuación,", "Seguimos con" o "Ahora vamos con".
-- Incluye el nombre de la canción y del artista, más 1 dato objetivo tomado de la información de referencia.
+- Responde ÚNICAMENTE en español. Si la referencia está en otro idioma, tradúcela con naturalidad.
+- Empieza con algo breve y natural ("A continuación,", "Seguimos con", "Ahora vamos con" o "Turno para").
+- Menciona el nombre de la canción y del artista, más 1 dato objetivo tomado de la referencia.
 - Prioriza en este orden: 1) aparición en cine/series/anuncios, 2) curiosidad de grabación, 3) colaboradores o productor, 4) año o álbum de lanzamiento.
-- No inventes hechos fuera de la referencia, no uses exageraciones vacías y no agregues acotaciones ni asteriscos.
+- Usa tono oral de radio, sin frases artificiales ("sin duda", "cabe destacar", "imperdible") ni acotaciones o asteriscos.
 - Estilo del locutor: ${personality.promptStyle}
-- Termina con punto final (sin añadir frases de despedida como "Disfrútenla").
+- Termina con punto final, sin agregar despedidas como "Disfrútenla".
 
-Ejemplo: A continuación, un clásico que formó parte de la banda sonora de la película Drive: Nightcall, de Kavinsky.
+Ejemplo: A continuación, un tema que sonó en la película Drive: Nightcall, de Kavinsky.
         """.trimIndent()
     }
+
+    private fun monthName(month: Int): String = listOf(
+        "enero", "febrero", "marzo", "abril", "mayo", "junio",
+        "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"
+    ).getOrElse(month - 1) { "mes $month" }
+
+    private fun naturalHourPhrase(hour: Int): String = when (hour) {
+        in 0..4 -> "en plena madrugada"
+        5 -> "cerca de las cinco de la mañana"
+        6 -> "cerca de las seis de la mañana"
+        7 -> "alrededor de las siete de la mañana"
+        8 -> "alrededor de las ocho de la mañana"
+        9 -> "alrededor de las nueve de la mañana"
+        10 -> "alrededor de las diez de la mañana"
+        11 -> "cerca de las once de la mañana"
+        12 -> "cerca del mediodía"
+        13 -> "alrededor de la una de la tarde"
+        14 -> "alrededor de las dos de la tarde"
+        15 -> "alrededor de las tres de la tarde"
+        16 -> "alrededor de las cuatro de la tarde"
+        17 -> "alrededor de las cinco de la tarde"
+        18 -> "alrededor de las seis de la tarde"
+        19 -> "alrededor de las siete de la noche"
+        20 -> "alrededor de las ocho de la noche"
+        21 -> "alrededor de las nueve de la noche"
+        22 -> "alrededor de las diez de la noche"
+        23 -> "alrededor de las once de la noche"
+        else -> "en este momento"
+    }
+
+    private fun themeDisplayName(theme: io.pocketdj.app.radio.FreeTalkTheme): String =
+        when (theme.name) {
+            "DAILY_LIFE" -> "vida diaria"
+            "SEASON" -> "clima y temporada"
+            "FOOD" -> "comida y antojos"
+            "TIME_OF_DAY" -> "el momento del día"
+            "WEATHER_MOOD" -> "cómo se siente el clima"
+            "HABIT" -> "hábitos y rutinas"
+            "MUSIC_RADIO" -> "música y radio"
+            "ARTIST" -> "un artista"
+            "GENRE" -> "géneros musicales"
+            "MUSIC_MEMORY" -> "recuerdos musicales"
+            "PLAYLIST_CURATION" -> "selección musical"
+            "SOLAR_TERMS" -> "cambio de temporada"
+            "ANNIVERSARY" -> "efemérides del día"
+            else -> theme.name.replace('_', ' ').lowercase()
+        }
 
     private fun countryName(code: String): String = when (code.uppercase()) {
         "US" -> "Estados Unidos"

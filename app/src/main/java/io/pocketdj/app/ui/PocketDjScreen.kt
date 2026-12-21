@@ -199,6 +199,7 @@ internal fun PocketDjScreenContent(
             onSeekTo = onSeekTo,
             onDjToggle = onDjToggle,
             onOpenSettings = onOpenSettings,
+            onSpeakFunFact = onSpeakFunFact,
         )
     }
 }
@@ -250,6 +251,7 @@ private fun ConnectedScreen(
         ) {
             MainHeader(onOpenSpotify, onOpenSettings)
             NowPlayingSection(state.current, state.playback, onSeekTo)
+            FunFactButton(onClick = onSpeakFunFact)
             if (state.djEnabled) {
                 val focus = state.djFocus
                 if (focus?.text != null) {
@@ -426,11 +428,13 @@ private fun GeneratingScreen(
     onSeekTo: (Long) -> Unit,
     onDjToggle: () -> Unit,
     onOpenSettings: () -> Unit,
+    onSpeakFunFact: () -> Unit,
 ) {
     Column(Modifier.fillMaxSize().glowBackground()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
             MainHeader(onOpenSpotify, onOpenSettings)
             NowPlayingSection(state.current, state.playback, onSeekTo)
+            FunFactButton(onClick = onSpeakFunFact)
             if (djEnabled) {
                 val focus = state.djFocus
                 if (focus?.text != null) {
@@ -449,6 +453,30 @@ private fun GeneratingScreen(
         }
         PlaybackBar(state.playback, onPlayPause, onSkipNext, onSkipPrevious)
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun FunFactButton(onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(DjBrandSoft)
+            .border(BorderStroke(1.dp, DjBrandSoftBorder), RoundedCornerShape(999.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        SparkleIcon(14.dp, DjBrand2)
+        Text(
+            "Dato curioso de esta canción",
+            color = DjBrand2,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+        )
     }
 }
 
