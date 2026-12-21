@@ -8,22 +8,29 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.lifecycleScope
 import com.spotify.android.appremote.api.ConnectionParams
 import com.spotify.android.appremote.api.Connector
 import com.spotify.android.appremote.api.SpotifyAppRemote
 import dagger.hilt.android.AndroidEntryPoint
+import io.pocketdj.app.playback.PlaybackController
 import io.pocketdj.app.spotify.SpotifyAuthActivity
 import io.pocketdj.app.spotify.auth.TokenStore
 import io.pocketdj.app.ui.PocketDjScreen
 import io.pocketdj.app.ui.PocketDjViewModel
 import io.pocketdj.app.ui.theme.PocketDjTheme
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
     @Inject lateinit var tokenStore: TokenStore
+    @Inject lateinit var playbackController: PlaybackController
     private val viewModel: PocketDjViewModel by viewModels()
+
+    private var authorizingAppRemote = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -55,6 +62,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         startForegroundService(Intent(this, DjForegroundService::class.java))
+        if (authorizingAppRemote) {
+            playbackController.pauseConnection()
+        } else {
+            playbackController.start()
+        }
         // 認証完了後に Disconnected 状態からトラック監視を開始する
         viewModel.checkAuthAndStart()
         // スリープ中に Doze モードでキューが空になった場合に再取得する
@@ -64,7 +76,7 @@ class MainActivity : ComponentActivity() {
     private fun showSpotifyConnectOptions() {
         AlertDialog.Builder(this)
             .setTitle("Conexión con Spotify")
-            .setMessage("Tu cuenta web ya está vinculada. Toca Autorizar App Remote para conceder el permiso desde esta pantalla.")
+            .setMessage("Tu cuenta web ya está vinculada. Toca Autorizar App Remote para conceder el permiso sin interferencias del servicio en segundo plano.")
             .setPositiveButton("Autorizar App Remote") { _, _ ->
                 authorizeAppRemote()
             }
@@ -75,35 +87,55 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun authorizeAppRemote() {
-        val clientId = BuildConfig.SPOTIFY_CLIENT_ID.trim()
-        val params = ConnectionParams.Builder(clientId)
-            .setRedirectUri("pocketdj://callback")
-            .showAuthView(true)
-            .build()
+        if (authorizingAppRemote) return
+        authorizingAppRemote = true
+        playbackController.pauseConnection()
 
-        SpotifyAppRemote.connect(this, params, object : Connector.ConnectionListener {
-            override fun onConnected(remote: SpotifyAppRemote) {
-                SpotifyAppRemote.disconnect(remote)
-                runOnUiThread {
-                    Toast.makeText(
-                        applicationContext,
-                        "App Remote autorizado OK",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
+        lifecycleScope.launch {
+            delay(1_000L)
+            val clientId = BuildConfig.SPOTIFY_CLIENT_ID.trim()
+            val params = ConnectionParams.Builder(clientId)
+                .setRedirectUri("pocketdj://callback")
+                .showAuthView(true)
+                .build()
 
-            override fun onFailure(error: Throwable) {
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        AlertDialog.Builder(this@MainActivity)
-                            .setTitle("Error al autorizar App Remote")
-                            .setMessage("${error.javaClass.simpleName}:\n${error.message}")
-                            .setPositiveButton("Cerrar", null)
-                            .show()
+            SpotifyAppRemote.connect(
+                this@MainActivity,
+                params,
+                object : Connector.ConnectionListener {
+                    override fun onConnected(remote: SpotifyAppRemote) {
+                        SpotifyAppRemote.disconnect(remote)
+                        lifecycleScope.launch {
+                            delay(1_000L)
+                            authorizingAppRemote = false
+                            playbackController.start()
+                            Toast.makeText(
+                                applicationContext,
+                                "App Remote autorizado OK",
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+
+                    override fun onFailure(error: Throwable) {
+                        authorizingAppRemote = false
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed) {
+                                AlertDialog.Builder(this@MainActivity)
+                                    .setTitle("Error al autorizar App Remote")
+                                    .setMessage("${error.javaClass.simpleName}:\n${error.message}")
+                                    .setPositiveButton("Cerrar", null)
+                                    .setOnDismissListener {
+                                        playbackController.start()
+                                    }
+                                    .show()
+                            } else {
+                                playbackController.start()
+                            }
+                        }
                     }
                 }
-            }
-        })
+            )
+        }
     }
 }

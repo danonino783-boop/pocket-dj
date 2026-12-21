@@ -64,7 +64,7 @@ import android.os.Build
 private const val TAG = "PlaybackController"
 
 private const val PAUSE_SETTLE_MS = 400L
-private const val SPOTIFY_RETRY_DELAY_MS = 5_000L
+private const val SPOTIFY_RETRY_DELAY_MS =10_000L
 
 private const val TTS_SHORT_TIMEOUT_MS = 15_000L
 private const val TTS_MEDIUM_TIMEOUT_MS = 30_000L
@@ -242,6 +242,11 @@ class PlaybackController @Inject constructor(
     internal fun setLatestSeenTrackUriForTest(uri: String?) { latestSeenTrackUri = uri }
 
     // ── Pipeline ─────────────────────────────────────────────────────────────
+
+    fun pauseConnection() {
+    pipelineJob?.cancel()
+    pipelineJob = null
+}
 
     fun start() {
         if (pipelineJob?.isActive == true) return
