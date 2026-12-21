@@ -42,6 +42,9 @@ open class TalkGeneratorService(private val context: Context) {
     private val _modelStateFlow = MutableStateFlow<ModelState>(ModelState.Idle)
     val modelStateFlow: StateFlow<ModelState> = _modelStateFlow.asStateFlow()
 
+    private val _lastError = MutableStateFlow<String?>(null)
+    val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
     var isReady: Boolean = false
         private set(value) {
             field = value
@@ -58,12 +61,16 @@ open class TalkGeneratorService(private val context: Context) {
             val current = _modelStateFlow.value
             if (current is ModelState.Ready || current is ModelState.Downloading || current is ModelState.Loading) return@withLock
             try {
+                _lastError.value = null
                 val modelFile = resolveModelFile()
                 if (modelFile == null) {
+                    val inFiles = java.io.File(context.filesDir, MODEL_ASSET_PATH)
+                    _lastError.value = "No existe ${inFiles.name} en filesDir. Usa \"Importar gemma4e2b.litertlm\"."
                     _modelStateFlow.value = ModelState.Failed
                     Log.e(TAG, "No se encontró el archivo del modelo")
                     return@withLock
                 }
+                val sizeMb = modelFile.length() / (1024L * 1024L)
                 _modelStateFlow.value = ModelState.Loading
                 val engineConfig = com.google.ai.edge.litertlm.EngineConfig(
                     modelPath = modelFile.absolutePath,
@@ -72,11 +79,19 @@ open class TalkGeneratorService(private val context: Context) {
                 engine = com.google.ai.edge.litertlm.Engine(engineConfig)
                 engine?.initialize()
                 isReady = true
+                _lastError.value = null
                 _modelStateFlow.value = ModelState.Ready
-                Log.i(TAG, "Motor LiteRT-LM inicializado correctamente")
-            } catch (e: Exception) {
+                Log.i(TAG, "Motor LiteRT-LM inicializado correctamente ($sizeMb MB)")
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                val sizeMb = runCatching {
+                    java.io.File(context.filesDir, MODEL_ASSET_PATH).takeIf { it.exists() }?.length()?.div(1024L * 1024L)
+                }.getOrNull()
+                val sizeInfo = if (sizeMb != null) " | filesDir: $sizeMb MB" else " | sin archivo en filesDir"
+                _lastError.value = "Al inicializar: ${t.javaClass.simpleName}: ${t.message ?: "sin detalle"}$sizeInfo"
                 _modelStateFlow.value = ModelState.Failed
-                Log.e(TAG, "Error al inicializar LiteRT-LM: ${e.message}", e)
+                Log.e(TAG, "Error al inicializar LiteRT-LM: ${t.message}", t)
             }
         }
     }
@@ -105,9 +120,8 @@ open class TalkGeneratorService(private val context: Context) {
 
     suspend fun retryInitialize() = withContext(Dispatchers.IO) {
         if (_modelStateFlow.value is ModelState.Downloading || _modelStateFlow.value is ModelState.Loading) return@withContext
-        val modelFile = java.io.File(context.filesDir, MODEL_ASSET_PATH)
-        if (modelFile.exists()) modelFile.delete()
         isReady = false
+        _lastError.value = null
         _modelStateFlow.value = ModelState.Idle
         initialize()
     }
@@ -118,7 +132,10 @@ open class TalkGeneratorService(private val context: Context) {
             if (current is ModelState.Downloading || current is ModelState.Loading) return@withLock
             val temp = java.io.File(context.filesDir, "$MODEL_ASSET_PATH.part")
             val dest = java.io.File(context.filesDir, MODEL_ASSET_PATH)
+            var stage = "copiando archivo"
+            var copied = 0L
             try {
+                _lastError.value = null
                 engine?.close()
                 engine = null
                 isReady = false
@@ -142,7 +159,6 @@ open class TalkGeneratorService(private val context: Context) {
                 val inputStream = context.contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado")
 
-                var copied = 0L
                 inputStream.use { input ->
                     temp.outputStream().use { output ->
                         val buf = ByteArray(COPY_BUFFER_SIZE)
@@ -161,14 +177,15 @@ open class TalkGeneratorService(private val context: Context) {
                 }
 
                 if (copied < 10L * 1024L * 1024L) {
-                    throw IllegalArgumentException("El archivo seleccionado es demasiado pequeño para ser el modelo (.litertlm)")
+                    throw IllegalArgumentException("Archivo demasiado pequeño (${copied / (1024L * 1024L)} MB)")
                 }
 
                 if (dest.exists()) dest.delete()
                 if (!temp.renameTo(dest)) {
-                    throw IllegalStateException("No se pudo guardar el modelo en almacenamiento interno")
+                    throw IllegalStateException("No se pudo guardar el modelo en filesDir")
                 }
 
+                stage = "inicializando motor LiteRT-LM"
                 _modelStateFlow.value = ModelState.Loading
                 val engineConfig = com.google.ai.edge.litertlm.EngineConfig(
                     modelPath = dest.absolutePath,
@@ -177,12 +194,18 @@ open class TalkGeneratorService(private val context: Context) {
                 engine = com.google.ai.edge.litertlm.Engine(engineConfig)
                 engine?.initialize()
                 isReady = true
+                _lastError.value = null
                 _modelStateFlow.value = ModelState.Ready
-                Log.i(TAG, "Modelo local importado e inicializado correctamente")
-            } catch (e: Exception) {
+                Log.i(TAG, "Modelo local importado e inicializado correctamente (${copied / (1024L * 1024L)} MB)")
+            } catch (e: kotlinx.coroutines.CancellationException) {
                 if (temp.exists()) temp.delete()
+                throw e
+            } catch (t: Throwable) {
+                if (temp.exists()) temp.delete()
+                val copiedMb = copied / (1024L * 1024L)
+                _lastError.value = "Error ($stage, $copiedMb MB): ${t.javaClass.simpleName}: ${t.message ?: "sin detalle"}"
                 _modelStateFlow.value = ModelState.Failed
-                Log.e(TAG, "Error al importar el modelo local: ${e.message}", e)
+                Log.e(TAG, "Error al importar el modelo local ($stage): ${t.message}", t)
             }
         }
     }

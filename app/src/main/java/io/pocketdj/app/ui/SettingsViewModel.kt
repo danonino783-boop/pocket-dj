@@ -30,6 +30,7 @@ class SettingsViewModel @Inject constructor(
 ) : ViewModel() {
 
     val modelState: StateFlow<ModelState> = talkGeneratorService.modelStateFlow
+    val modelError: StateFlow<String?> = talkGeneratorService.lastError
     val radioSettings: StateFlow<RadioSettings> = radioSettingsStore.settingsFlow
 
     val sleepTimerEndMs = playbackController.sleepTimerEndMs

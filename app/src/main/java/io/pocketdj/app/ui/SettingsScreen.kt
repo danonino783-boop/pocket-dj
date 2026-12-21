@@ -862,6 +862,7 @@ private fun FreeTalkCard(
 @Composable
 private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
     val modelState by viewModel.modelState.collectAsState()
+    val modelError by viewModel.modelError.collectAsState()
     val isReady = modelState is ModelState.Ready
     val isDownloading = modelState is ModelState.Downloading || modelState is ModelState.Loading
     val brandGrad = Brush.linearGradient(listOf(DjBrand, DjBrand2))
@@ -902,8 +903,17 @@ private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {
                         Text(
                             "No se encontró el archivo del modelo o falló la carga",
                             color = DjBrand2, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(bottom = 12.dp),
+                            modifier = Modifier.padding(bottom = if (modelError != null) 6.dp else 12.dp),
                         )
+                        modelError?.let { err ->
+                            Text(
+                                err,
+                                color = DjTextDim,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp,
+                                modifier = Modifier.padding(bottom = 12.dp),
+                            )
+                        }
                     }
                     BrandGradButton(
                         label = "Importar gemma4e2b.litertlm",
