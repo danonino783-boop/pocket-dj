@@ -557,7 +557,7 @@ class PlaybackController @Inject constructor(
             return
         }
 
-        ival useDucking = !paused && ftSettings.audioDuckingEnabled
+        val useDucking = !paused && ftSettings.audioDuckingEnabled
         if (useDucking) {
             requestDuckFocus()
         } else if (!paused) {
