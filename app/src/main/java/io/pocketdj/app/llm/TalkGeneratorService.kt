@@ -64,12 +64,8 @@ open class TalkGeneratorService(private val context: Context) {
             )
             com.google.ai.edge.litertlm.Engine(gpuConfig).also { it.initialize() }
         } catch (gpuError: Throwable) {
-            Log.w(TAG, "Falló inicialización en GPU (${gpuError.message}), intentando CPU...")
-            val cpuConfig = com.google.ai.edge.litertlm.EngineConfig(
-                modelPath = modelPath,
-                backend = com.google.ai.edge.litertlm.Backend.CPU()
-            )
-            com.google.ai.edge.litertlm.Engine(cpuConfig).also { it.initialize() }
+            Log.e(TAG, "Falló inicialización en GPU: ${gpuError.message}", gpuError)
+            throw IllegalStateException("GPU: ${gpuError.javaClass.simpleName}: ${gpuError.message}", gpuError)
         }
     }
 
