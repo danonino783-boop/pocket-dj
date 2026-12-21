@@ -2086,6 +2086,16 @@ private fun KokoroVoiceCard(viewModel: SettingsViewModel = hiltViewModel()) {
                         color = DjBrand,
                         trackColor = Color(0x1AFFFFFF),
                     )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        "Cancelar",
+                        color = DjDanger,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable { viewModel.cancelKokoroInstall() }
+                            .padding(vertical = 4.dp),
+                    )
                 }
 
                 is KokoroState.Loading -> {

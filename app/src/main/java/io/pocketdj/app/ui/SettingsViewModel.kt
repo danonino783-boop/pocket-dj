@@ -317,21 +317,23 @@ class SettingsViewModel @Inject constructor(
     }
 
     fun downloadKokoroModel() {
-        viewModelScope.launch {
-            val ok = kokoroEngine.downloadAndInstall()
-            if (ok && !radioSettingsStore.settings.kokoroTtsEnabled) {
-                setKokoroEnabled(true)
-            }
+        kokoroEngine.startDownloadAndInstall {
+            val updated = radioSettingsStore.settings.copy(kokoroTtsEnabled = true)
+            radioSettingsStore.update(updated)
+            kokoroEngine.enabled = true
         }
     }
 
     fun importKokoroArchive(uri: Uri) {
-        viewModelScope.launch {
-            val ok = kokoroEngine.importArchiveFromUri(uri)
-            if (ok && !radioSettingsStore.settings.kokoroTtsEnabled) {
-                setKokoroEnabled(true)
-            }
+        kokoroEngine.startImportArchiveFromUri(uri) {
+            val updated = radioSettingsStore.settings.copy(kokoroTtsEnabled = true)
+            radioSettingsStore.update(updated)
+            kokoroEngine.enabled = true
         }
+    }
+
+    fun cancelKokoroInstall() {
+        kokoroEngine.cancelInstall()
     }
 
     fun deleteKokoroModel() {

@@ -37,6 +37,11 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.min
 import kotlin.math.tanh
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 private const val TAG = "KokoroTtsEngine"
 private const val MODEL_ROOT_DIR = "kokoro_tts"
@@ -57,6 +62,8 @@ sealed interface KokoroState {
 class KokoroTtsEngine(private val context: Context) {
 
     private val initMutex = Mutex()
+    private val installScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var installJob: Job? = null
     private val speakMutex = Mutex()
     private val stopRequested = AtomicBoolean(false)
     private val activeTrackRef = AtomicReference<AudioTrack?>(null)
@@ -104,7 +111,31 @@ class KokoroTtsEngine(private val context: Context) {
         val nested = File(root, MODEL_SUBDIR)
         if (File(nested, "model.onnx").exists()) return nested
         if (File(root, "model.onnx").exists()) return root
-        return null
+        return root.listFiles()?.firstOrNull { it.isDirectory && File(it, "model.onnx").exists() }
+    }
+
+    fun startDownloadAndInstall(onInstalled: () -> Unit = {}) {
+        if (installJob?.isActive == true) return
+        installJob = installScope.launch {
+            val ok = downloadAndInstall()
+            if (ok) onInstalled()
+        }
+    }
+
+    fun startImportArchiveFromUri(uri: Uri, onInstalled: () -> Unit = {}) {
+        if (installJob?.isActive == true) return
+        installJob = installScope.launch {
+            val ok = importArchiveFromUri(uri)
+            if (ok) onInstalled()
+        }
+    }
+
+    fun cancelInstall() {
+        installJob?.cancel()
+        installJob = null
+        if (_state.value is KokoroState.Downloading) {
+            _state.value = if (isModelInstalled()) KokoroState.Ready else KokoroState.NotInstalled
+        }
     }
 
     suspend fun initializeIfInstalled(): Boolean = withContext(Dispatchers.IO) {
@@ -160,6 +191,10 @@ class KokoroTtsEngine(private val context: Context) {
             if (_state.value is KokoroState.Downloading || _state.value is KokoroState.Loading) {
                 return@withLock false
             }
+            val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketDJ:KokoroInstallWakeLock")
+            wakeLock.acquire(10 * 60 * 1000L)
+
             val tempArchive = File(context.cacheDir, "kokoro_download.tar.bz2.part")
             try {
                 _state.value = KokoroState.Downloading(0f, "Conectando con GitHub…")
@@ -173,30 +208,35 @@ class KokoroTtsEngine(private val context: Context) {
                     val body = resp.body ?: throw IllegalStateException("Respuesta vacía")
                     val total = body.contentLength()
                     var downloaded = 0L
+                    var lastReported = 0L
                     body.byteStream().use { input ->
                         tempArchive.outputStream().use { output ->
                             val buf = ByteArray(128 * 1024)
                             var read = input.read(buf)
                             while (read >= 0) {
+                                currentCoroutineContext().ensureActive()
                                 output.write(buf, 0, read)
                                 downloaded += read
-                                val prog = if (total > 0L) {
-                                    (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
-                                } else 0f
-                                val mb = downloaded / (1024L * 1024L)
-                                val totalMb = if (total > 0L) total / (1024L * 1024L) else 334L
-                                _state.value = KokoroState.Downloading(
-                                    progress = prog * 0.75f,
-                                    status = "Descargando voz ($mb / $totalMb MB)…",
-                                )
+                                if (downloaded - lastReported >= 1024L * 1024L || read == 0) {
+                                    lastReported = downloaded
+                                    val prog = if (total > 0L) {
+                                        (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+                                    } else 0f
+                                    val mb = downloaded / (1024L * 1024L)
+                                    val totalMb = if (total > 0L) total / (1024L * 1024L) else 334L
+                                    _state.value = KokoroState.Downloading(
+                                        progress = prog * 0.55f,
+                                        status = "Descargando voz ($mb / $totalMb MB)…",
+                                    )
+                                }
                                 read = input.read(buf)
                             }
                         }
                     }
                 }
 
-                _state.value = KokoroState.Downloading(0.8f, "Descomprimiendo archivos de voz…")
-                tempArchive.inputStream().use { extractTarBz2(it) }
+                _state.value = KokoroState.Downloading(0.56f, "Iniciando descompresión (puede tardar 2-3 min)…")
+                tempArchive.inputStream().use { extractTarBz2(it, baseProgress = 0.56f) }
                 tempArchive.delete()
 
                 val dir = findModelDir()
@@ -204,6 +244,7 @@ class KokoroTtsEngine(private val context: Context) {
                 loadModelLocked(dir)
             } catch (e: CancellationException) {
                 if (tempArchive.exists()) tempArchive.delete()
+                _state.value = if (isModelInstalled()) KokoroState.Ready else KokoroState.NotInstalled
                 throw e
             } catch (t: Throwable) {
                 if (tempArchive.exists()) tempArchive.delete()
@@ -211,6 +252,8 @@ class KokoroTtsEngine(private val context: Context) {
                 _state.value = KokoroState.Failed(msg)
                 Log.e(TAG, "Fallo descargando/instalando Kokoro: $msg", t)
                 false
+            } finally {
+                if (wakeLock.isHeld) wakeLock.release()
             }
         }
     }
@@ -220,28 +263,37 @@ class KokoroTtsEngine(private val context: Context) {
             if (_state.value is KokoroState.Downloading || _state.value is KokoroState.Loading) {
                 return@withLock false
             }
+            val wakeLock = (context.getSystemService(Context.POWER_SERVICE) as PowerManager)
+                .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PocketDJ:KokoroImportWakeLock")
+            wakeLock.acquire(10 * 60 * 1000L)
+
             try {
-                _state.value = KokoroState.Downloading(0.2f, "Descomprimiendo archivo .tar.bz2…")
+                _state.value = KokoroState.Downloading(0.05f, "Descomprimiendo archivo .tar.bz2…")
                 val input = context.contentResolver.openInputStream(uri)
                     ?: throw IllegalStateException("No se pudo abrir el archivo seleccionado")
-                input.use { extractTarBz2(it) }
+                input.use { extractTarBz2(it, baseProgress = 0.05f) }
 
                 val dir = findModelDir()
                     ?: throw IllegalStateException("El archivo no contiene kokoro-multi-lang-v1_0/model.onnx")
                 loadModelLocked(dir)
             } catch (e: CancellationException) {
+                _state.value = if (isModelInstalled()) KokoroState.Ready else KokoroState.NotInstalled
                 throw e
             } catch (t: Throwable) {
                 val msg = "${t.javaClass.simpleName}: ${t.message ?: "error al importar"}"
                 _state.value = KokoroState.Failed(msg)
                 Log.e(TAG, "Error importando archivo Kokoro: $msg", t)
                 false
+            } finally {
+                if (wakeLock.isHeld) wakeLock.release()
             }
         }
     }
 
     suspend fun deleteModel() = withContext(Dispatchers.IO) {
         initMutex.withLock {
+            installJob?.cancel()
+            installJob = null
             stopSpeaking()
             offlineTts?.release()
             offlineTts = null
@@ -250,23 +302,29 @@ class KokoroTtsEngine(private val context: Context) {
         }
     }
 
-    private fun extractTarBz2(rawInput: InputStream) {
+    private suspend fun extractTarBz2(rawInput: InputStream, baseProgress: Float = 0.56f) {
         val targetRoot = File(context.filesDir, MODEL_ROOT_DIR)
         if (targetRoot.exists()) targetRoot.deleteRecursively()
         targetRoot.mkdirs()
         val canonicalRoot = targetRoot.canonicalPath + File.separator
 
+        val estimatedTotalBytes = 370f * 1024f * 1024f
+        var extractedBytes = 0L
+        var lastReportedBytes = 0L
         var entries = 0
-        BufferedInputStream(rawInput, 128 * 1024).use { bis ->
+
+        BufferedInputStream(rawInput, 256 * 1024).use { bis ->
             BZip2CompressorInputStream(bis, true).use { bzis ->
                 TarArchiveInputStream(bzis).use { tis ->
                     var entry = tis.nextEntry
-                    val buf = ByteArray(64 * 1024)
+                    val buf = ByteArray(128 * 1024)
                     while (entry != null) {
+                        currentCoroutineContext().ensureActive()
                         val outFile = File(targetRoot, entry.name)
                         if (!outFile.canonicalPath.startsWith(canonicalRoot)) {
                             throw SecurityException("Ruta inválida en archivo: ${entry.name}")
                         }
+                        val displayName = entry.name.substringAfterLast('/').ifBlank { "archivos" }
                         if (entry.isDirectory) {
                             outFile.mkdirs()
                         } else {
@@ -274,17 +332,31 @@ class KokoroTtsEngine(private val context: Context) {
                             outFile.outputStream().use { out ->
                                 var read = tis.read(buf)
                                 while (read >= 0) {
+                                    currentCoroutineContext().ensureActive()
                                     out.write(buf, 0, read)
+                                    extractedBytes += read
+                                    if (extractedBytes - lastReportedBytes >= 2L * 1024L * 1024L) {
+                                        lastReportedBytes = extractedBytes
+                                        val mb = extractedBytes / (1024L * 1024L)
+                                        val ratio = (extractedBytes.toFloat() / estimatedTotalBytes).coerceIn(0f, 1f)
+                                        val prog = (baseProgress + ratio * (0.98f - baseProgress)).coerceIn(0f, 0.98f)
+                                        _state.value = KokoroState.Downloading(
+                                            progress = prog,
+                                            status = "Extrayendo $displayName ($mb / ~370 MB)…",
+                                        )
+                                    }
                                     read = tis.read(buf)
                                 }
                             }
                         }
                         entries++
-                        if (entries % 25 == 0) {
-                            val prog = (0.78f + min(0.20f, entries / 2000f)).coerceIn(0f, 0.98f)
+                        if (entries % 40 == 0) {
+                            val mb = extractedBytes / (1024L * 1024L)
+                            val ratio = (extractedBytes.toFloat() / estimatedTotalBytes).coerceIn(0f, 1f)
+                            val prog = (baseProgress + ratio * (0.98f - baseProgress)).coerceIn(0f, 0.98f)
                             _state.value = KokoroState.Downloading(
                                 progress = prog,
-                                status = "Extrayendo archivos ($entries)…",
+                                status = "Extrayendo archivos ($entries · $mb MB)…",
                             )
                         }
                         entry = tis.nextEntry
