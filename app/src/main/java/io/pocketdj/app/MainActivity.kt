@@ -1,7 +1,11 @@
 package io.pocketdj.app
 
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -21,6 +25,7 @@ import io.pocketdj.app.ui.PocketDjViewModel
 import io.pocketdj.app.ui.theme.PocketDjTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.security.MessageDigest
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -73,12 +78,46 @@ class MainActivity : ComponentActivity() {
         viewModel.refreshQueueOnResume()
     }
 
+    private fun getInstalledApkSha1(): String {
+        return try {
+            @Suppress("DEPRECATION")
+            val info = packageManager.getPackageInfo(
+                packageName,
+                PackageManager.GET_SIGNING_CERTIFICATES
+            )
+            val signingInfo = info.signingInfo ?: return "No disponible"
+            val signature = if (signingInfo.hasMultipleSigners()) {
+                signingInfo.apkContentsSigners.firstOrNull()
+            } else {
+                signingInfo.signingCertificateHistory.firstOrNull()
+            } ?: return "No disponible"
+            val digest = MessageDigest.getInstance("SHA-1").digest(signature.toByteArray())
+            digest.joinToString(":") { "%02X".format(it) }
+        } catch (e: Exception) {
+            "Error: ${e.message}"
+        }
+    }
+
+    private fun copySha1ToClipboard(sha1: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Pocket DJ SHA-1", sha1))
+        Toast.makeText(applicationContext, "SHA-1 copiado", Toast.LENGTH_SHORT).show()
+    }
+
     private fun showSpotifyConnectOptions() {
+        val sha1 = getInstalledApkSha1()
         AlertDialog.Builder(this)
             .setTitle("Conexión con Spotify")
-            .setMessage("Tu cuenta web ya está vinculada. Toca Autorizar App Remote para conceder el permiso sin interferencias del servicio en segundo plano.")
+            .setMessage(
+                "Paquete:\n$packageName\n\n" +
+                    "SHA-1 de este APK:\n$sha1\n\n" +
+                    "Verifica que este SHA-1 exacto esté guardado en Android packages en Spotify for Developers."
+            )
             .setPositiveButton("Autorizar App Remote") { _, _ ->
                 authorizeAppRemote()
+            }
+            .setNeutralButton("Copiar SHA-1") { _, _ ->
+                copySha1ToClipboard(sha1)
             }
             .setNegativeButton("Volver a vincular cuenta") { _, _ ->
                 startActivity(Intent(this, SpotifyAuthActivity::class.java))
@@ -91,6 +130,7 @@ class MainActivity : ComponentActivity() {
         authorizingAppRemote = true
         playbackController.pauseConnection()
 
+        val sha1 = getInstalledApkSha1()
         lifecycleScope.launch {
             delay(1_000L)
             val clientId = BuildConfig.SPOTIFY_CLIENT_ID.trim()
@@ -123,7 +163,14 @@ class MainActivity : ComponentActivity() {
                             if (!isFinishing && !isDestroyed) {
                                 AlertDialog.Builder(this@MainActivity)
                                     .setTitle("Error al autorizar App Remote")
-                                    .setMessage("${error.javaClass.simpleName}:\n${error.message}")
+                                    .setMessage(
+                                        "${error.javaClass.simpleName}:\n${error.message}\n\n" +
+                                            "Paquete: $packageName\n" +
+                                            "SHA-1 APK: $sha1"
+                                    )
+                                    .setNeutralButton("Copiar SHA-1") { _, _ ->
+                                        copySha1ToClipboard(sha1)
+                                    }
                                     .setPositiveButton("Cerrar", null)
                                     .setOnDismissListener {
                                         playbackController.start()

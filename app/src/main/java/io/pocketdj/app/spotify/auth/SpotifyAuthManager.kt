@@ -45,7 +45,7 @@ class SpotifyAuthManager(
             .appendQueryParameter("response_type", "code")
             .appendQueryParameter("client_id", cleanClientId)
             .appendQueryParameter("redirect_uri", cleanRedirectUri)
-            .appendQueryParameter("scope", "user-read-playback-state")
+            .appendQueryParameter("scope", "user-read-playback-state app-remote-control")
             .appendQueryParameter("code_challenge_method", "S256")
             .appendQueryParameter("code_challenge", challenge)
             .build()
