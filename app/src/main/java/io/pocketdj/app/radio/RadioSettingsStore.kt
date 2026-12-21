@@ -48,6 +48,8 @@ private const val KEY_DISCOVERY_FREQUENCY    = "discovery_frequency"
 private const val KEY_DJ_PERSONALITY = "dj_personality"
 private const val KEY_AUDIO_DUCKING_ENABLED = "audio_ducking_enabled"
 private const val KEY_REMINDERS = "station_reminders"
+private const val KEY_CLOUD_LLM_ENABLED = "cloud_llm_enabled"
+private const val KEY_CLOUD_LLM_MODEL = "cloud_llm_model"
 
 class RadioSettingsStore(context: Context) {
 
@@ -105,6 +107,8 @@ class RadioSettingsStore(context: Context) {
                 KEY_REMINDERS,
                 settings.reminders.joinToString("\n") { "${it.hour}|${it.minute}|${it.message.replace("\n", " ")}" }
             )
+            .putBoolean(KEY_CLOUD_LLM_ENABLED, settings.cloudLlmEnabled)
+            .putString(KEY_CLOUD_LLM_MODEL, settings.cloudLlmModel)
             .apply()
         _settingsFlow.value = settings
     }
@@ -186,6 +190,10 @@ class RadioSettingsStore(context: Context) {
                         if (h != null && m != null && msg.isNotEmpty()) StationReminder(h, m, msg) else null
                     } else null
                 } ?: emptyList(),
+        
+        cloudLlmEnabled = prefs.getBoolean(KEY_CLOUD_LLM_ENABLED, defaults.cloudLlmEnabled),
+        cloudLlmModel = prefs.getString(KEY_CLOUD_LLM_MODEL, defaults.cloudLlmModel) ?: defaults.cloudLlmModel,
+
         )
     }
 }

@@ -20,6 +20,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -31,6 +33,55 @@ class SettingsViewModel @Inject constructor(
 
     val modelState: StateFlow<ModelState> = talkGeneratorService.modelStateFlow
     val modelError: StateFlow<String?> = talkGeneratorService.lastError
+    val hasCloudApiKey: StateFlow<Boolean> = talkGeneratorService.hasCloudApiKeyFlow
+    val cloudLastError: StateFlow<String?> = talkGeneratorService.cloudLastError
+
+    private val _cloudTestResult = MutableStateFlow<Pair<Boolean, String>?>(null)
+    val cloudTestResult: StateFlow<Pair<Boolean, String>?> = _cloudTestResult.asStateFlow()
+
+    private val _isTestingCloud = MutableStateFlow(false)
+    val isTestingCloud: StateFlow<Boolean> = _isTestingCloud.asStateFlow()
+
+    fun getMaskedCloudApiKey(): String = talkGeneratorService.getMaskedCloudApiKey()
+
+    fun setCloudLlmEnabled(enabled: Boolean) {
+        val updated = radioSettingsStore.settings.copy(cloudLlmEnabled = enabled)
+        radioSettingsStore.update(updated)
+        talkGeneratorService.updateCloudConfig(updated.cloudLlmEnabled, updated.cloudLlmModel)
+    }
+
+    fun setCloudLlmModel(model: String) {
+        val updated = radioSettingsStore.settings.copy(cloudLlmModel = model)
+        radioSettingsStore.update(updated)
+        talkGeneratorService.updateCloudConfig(updated.cloudLlmEnabled, updated.cloudLlmModel)
+        _cloudTestResult.value = null
+    }
+
+    fun saveCloudApiKey(apiKey: String) {
+        val clean = apiKey.trim()
+        if (clean.isEmpty()) return
+        talkGeneratorService.saveCloudApiKey(clean)
+        // Al guardar la clave por primera vez, activa automáticamente el modo nube
+        if (!radioSettingsStore.settings.cloudLlmEnabled) {
+            setCloudLlmEnabled(true)
+        }
+        _cloudTestResult.value = null
+    }
+
+    fun clearCloudApiKey() {
+        talkGeneratorService.clearCloudApiKey()
+        _cloudTestResult.value = null
+    }
+
+    fun testCloudConnection() {
+        if (_isTestingCloud.value) return
+        viewModelScope.launch {
+            _isTestingCloud.value = true
+            _cloudTestResult.value = null
+            _cloudTestResult.value = talkGeneratorService.testCloudConnection()
+            _isTestingCloud.value = false
+        }
+    }
     val radioSettings: StateFlow<RadioSettings> = radioSettingsStore.settingsFlow
 
     val sleepTimerEndMs = playbackController.sleepTimerEndMs

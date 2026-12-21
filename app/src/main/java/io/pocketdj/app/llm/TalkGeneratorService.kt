@@ -1,11 +1,14 @@
 package io.pocketdj.app.llm
 
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import android.util.Log
 import io.pocketdj.app.music.MusicMeta
 import io.pocketdj.app.radio.DjPersonality
 import io.pocketdj.app.spotify.TrackInfo
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -14,8 +17,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import android.net.Uri
-import android.provider.OpenableColumns
 
 private const val TAG = "TalkGeneratorService"
 private const val MODEL_ASSET_PATH = "gemma4e2b.litertlm"
@@ -35,6 +36,7 @@ open class TalkGeneratorService(private val context: Context) {
     private val generationMutex = Mutex()
     private val initMutex = Mutex()
     private val pendingGenerations = ConcurrentHashMap<String, CompletableDeferred<String>>()
+    private val cloudClient = GeminiCloudClient(context)
 
     private val _isReadyFlow = MutableStateFlow(false)
     val isReadyFlow: StateFlow<Boolean> = _isReadyFlow.asStateFlow()
@@ -44,6 +46,16 @@ open class TalkGeneratorService(private val context: Context) {
 
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+    private val _hasCloudApiKey = MutableStateFlow(false)
+    val hasCloudApiKeyFlow: StateFlow<Boolean> = _hasCloudApiKey.asStateFlow()
+
+    private val _cloudLastError = MutableStateFlow<String?>(null)
+    val cloudLastError: StateFlow<String?> = _cloudLastError.asStateFlow()
+
+    @Volatile private var localReady: Boolean = false
+    @Volatile private var cloudEnabled: Boolean = false
+    @Volatile private var cloudModel: String = GeminiCloudClient.DEFAULT_MODEL
 
     var isReady: Boolean = false
         private set(value) {
@@ -56,14 +68,64 @@ open class TalkGeneratorService(private val context: Context) {
 
     private var engine: com.google.ai.edge.litertlm.Engine? = null
 
+    init {
+        val prefs = context.getSharedPreferences("radio_settings", Context.MODE_PRIVATE)
+        cloudEnabled = prefs.getBoolean("cloud_llm_enabled", false)
+        cloudModel = prefs.getString("cloud_llm_model", GeminiCloudClient.DEFAULT_MODEL)
+            ?: GeminiCloudClient.DEFAULT_MODEL
+        _hasCloudApiKey.value = cloudClient.hasApiKey()
+        refreshReadyState()
+    }
+
+    private fun refreshReadyState() {
+        val cloudReady = cloudEnabled && _hasCloudApiKey.value
+        isReady = localReady || cloudReady
+    }
+
+    fun updateCloudConfig(enabled: Boolean, model: String) {
+        cloudEnabled = enabled
+        cloudModel = model.trim().ifBlank { GeminiCloudClient.DEFAULT_MODEL }
+        _hasCloudApiKey.value = cloudClient.hasApiKey()
+        refreshReadyState()
+    }
+
+    fun saveCloudApiKey(apiKey: String) {
+        cloudClient.saveApiKey(apiKey)
+        _hasCloudApiKey.value = cloudClient.hasApiKey()
+        _cloudLastError.value = null
+        refreshReadyState()
+    }
+
+    fun clearCloudApiKey() {
+        cloudClient.clearApiKey()
+        _hasCloudApiKey.value = false
+        _cloudLastError.value = null
+        refreshReadyState()
+    }
+
+    fun getMaskedCloudApiKey(): String = cloudClient.getMaskedApiKey()
+
+    suspend fun testCloudConnection(): Pair<Boolean, String> {
+        return when (val res = cloudClient.testConnection(cloudModel)) {
+            is GeminiCloudClient.CloudResult.Success -> {
+                _cloudLastError.value = null
+                true to "Conectado ($cloudModel · ${res.elapsedMs} ms)"
+            }
+            is GeminiCloudClient.CloudResult.Error -> {
+                _cloudLastError.value = res.message
+                false to res.message
+            }
+        }
+    }
+
     private fun createAndInitEngine(modelPath: String): com.google.ai.edge.litertlm.Engine {
-    val cpuConfig = com.google.ai.edge.litertlm.EngineConfig(
-        modelPath = modelPath,
-        backend = com.google.ai.edge.litertlm.Backend.CPU(),
-        cacheDir = context.cacheDir.absolutePath
-    )
-    return com.google.ai.edge.litertlm.Engine(cpuConfig).also { it.initialize() }
-}
+        val cpuConfig = com.google.ai.edge.litertlm.EngineConfig(
+            modelPath = modelPath,
+            backend = com.google.ai.edge.litertlm.Backend.CPU(),
+            cacheDir = context.cacheDir.absolutePath
+        )
+        return com.google.ai.edge.litertlm.Engine(cpuConfig).also { it.initialize() }
+    }
 
     suspend fun initialize() = withContext(Dispatchers.IO) {
         initMutex.withLock {
@@ -82,11 +144,12 @@ open class TalkGeneratorService(private val context: Context) {
                 val sizeMb = modelFile.length() / (1024L * 1024L)
                 _modelStateFlow.value = ModelState.Loading
                 engine = createAndInitEngine(modelFile.absolutePath)
-                isReady = true
+                localReady = true
+                refreshReadyState()
                 _lastError.value = null
                 _modelStateFlow.value = ModelState.Ready
                 Log.i(TAG, "Motor LiteRT-LM inicializado correctamente ($sizeMb MB)")
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 throw e
             } catch (t: Throwable) {
                 val sizeMb = runCatching {
@@ -94,6 +157,8 @@ open class TalkGeneratorService(private val context: Context) {
                 }.getOrNull()
                 val sizeInfo = if (sizeMb != null) " | filesDir: $sizeMb MB" else " | sin archivo en filesDir"
                 _lastError.value = "Al inicializar: ${t.javaClass.simpleName}: ${t.message ?: "sin detalle"}$sizeInfo"
+                localReady = false
+                refreshReadyState()
                 _modelStateFlow.value = ModelState.Failed
                 Log.e(TAG, "Error al inicializar LiteRT-LM: ${t.message}", t)
             }
@@ -124,7 +189,8 @@ open class TalkGeneratorService(private val context: Context) {
 
     suspend fun retryInitialize() = withContext(Dispatchers.IO) {
         if (_modelStateFlow.value is ModelState.Downloading || _modelStateFlow.value is ModelState.Loading) return@withContext
-        isReady = false
+        localReady = false
+        refreshReadyState()
         _lastError.value = null
         _modelStateFlow.value = ModelState.Idle
         initialize()
@@ -142,7 +208,8 @@ open class TalkGeneratorService(private val context: Context) {
                 _lastError.value = null
                 engine?.close()
                 engine = null
-                isReady = false
+                localReady = false
+                refreshReadyState()
 
                 val totalBytes = runCatching {
                     context.contentResolver.query(
@@ -192,17 +259,20 @@ open class TalkGeneratorService(private val context: Context) {
                 stage = "inicializando motor LiteRT-LM"
                 _modelStateFlow.value = ModelState.Loading
                 engine = createAndInitEngine(dest.absolutePath)
-                isReady = true
+                localReady = true
+                refreshReadyState()
                 _lastError.value = null
                 _modelStateFlow.value = ModelState.Ready
                 Log.i(TAG, "Modelo local importado e inicializado correctamente (${copied / (1024L * 1024L)} MB)")
-            } catch (e: kotlinx.coroutines.CancellationException) {
+            } catch (e: CancellationException) {
                 if (temp.exists()) temp.delete()
                 throw e
             } catch (t: Throwable) {
                 if (temp.exists()) temp.delete()
                 val copiedMb = copied / (1024L * 1024L)
                 _lastError.value = "Error ($stage, $copiedMb MB): ${t.javaClass.simpleName}: ${t.message ?: "sin detalle"}"
+                localReady = false
+                refreshReadyState()
                 _modelStateFlow.value = ModelState.Failed
                 Log.e(TAG, "Error al importar el modelo local ($stage): ${t.message}", t)
             }
@@ -229,6 +299,48 @@ open class TalkGeneratorService(private val context: Context) {
                 }
             }
         }
+    }
+
+    /**
+     * Cascada híbrida:
+     * 1) Gemini API en la nube (si está activa, hay clave y hay conexión)
+     * 2) Modelo offline LiteRT-LM (si está cargado)
+     * 3) null -> el llamador usa plantillas en español
+     */
+    private suspend fun generateRawText(prompt: String): String? {
+        if (cloudEnabled && _hasCloudApiKey.value && cloudClient.isOnline()) {
+            when (val cloudRes = cloudClient.generate(prompt = prompt, model = cloudModel)) {
+                is GeminiCloudClient.CloudResult.Success -> {
+                    _cloudLastError.value = null
+                    Log.d(TAG, "Respuesta nube ($cloudModel) en ${cloudRes.elapsedMs} ms")
+                    return cloudRes.text
+                }
+                is GeminiCloudClient.CloudResult.Error -> {
+                    _cloudLastError.value = cloudRes.message
+                    Log.w(TAG, "Gemini nube falló (${cloudRes.message}), intentando motor offline")
+                }
+            }
+        }
+
+        val currentEngine = engine
+        if (localReady && currentEngine != null) {
+            val conv = try {
+                currentEngine.createConversation()
+            } catch (e: Exception) {
+                Log.w(TAG, "Error en createConversation offline: ${e.message}")
+                return null
+            }
+            return try {
+                extractText(conv.sendMessage(prompt))
+            } catch (e: Exception) {
+                Log.w(TAG, "Error generando texto offline: ${e.message}")
+                null
+            } finally {
+                runCatching { conv.close() }
+            }
+        }
+
+        return null
     }
 
     suspend fun generateTalkDeduped(
@@ -265,43 +377,28 @@ open class TalkGeneratorService(private val context: Context) {
         generationMutex.withLock {
             val isAnniversary = musicYearInfo != null
 
-            if (richContext == null) {
-                val fallback = if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
-                else buildFallbackTalk(nextTrack, meta)
-                Log.d(TAG, "Sin contexto extra: usando respaldo: $fallback")
-                return@withLock fallback
-            }
-
-            val currentEngine = engine
-            if (!isReady || currentEngine == null) {
+            if (!isReady) {
                 val fallback = if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
                 else buildFallbackTalk(nextTrack, meta)
                 Log.d(TAG, "LLM no listo: usando respaldo: $fallback")
                 return@withLock fallback
             }
 
-            val conv = try {
-                currentEngine.createConversation()
-            } catch (e: Exception) {
-                Log.w(TAG, "Error en createConversation: ${e.message} → usando respaldo")
-                return@withLock if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
-                else buildFallbackTalk(nextTrack, meta)
+            val prompt = if (richContext != null) {
+                buildPrompt(nextTrack, meta, richContext)
+            } else {
+                buildMetadataOnlyPrompt(nextTrack, meta)
             }
 
-            val prompt = buildPrompt(nextTrack, meta, richContext)
             Log.d(TAG, "Prompt de canción: $prompt")
-            val result = try {
-                conv.sendMessage(prompt)
-            } finally {
-                runCatching { conv.close() }
-            }
-            val llmText = extractText(result)?.let { cleanForTts(it) }?.takeIf { it.isNotBlank() }
+            val raw = generateRawText(prompt)
+            val llmText = raw?.let { cleanForTts(it) }?.takeIf { it.isNotBlank() }
             if (llmText != null) {
                 val talk = if (isAnniversary) llmText else appendDjTail(llmText)
                 Log.d(TAG, "LLM generado: $talk")
                 talk
             } else {
-                Log.w(TAG, "Error en generación LLM: usando respaldo")
+                Log.w(TAG, "Sin respuesta del LLM: usando respaldo")
                 if (isAnniversary) buildAnniversaryFallbackTalk(nextTrack, meta)
                 else buildFallbackTalk(nextTrack, meta)
             }
@@ -392,7 +489,6 @@ open class TalkGeneratorService(private val context: Context) {
     internal fun appendDjTail(text: String): String {
         val clean = text.trim()
         if (clean.isEmpty()) return randomDjTail()
-        // Evita rematar siempre con la misma coletilla en cada canción
         if (kotlin.random.Random.nextFloat() < 0.35f) return clean
         return "$clean ${randomDjTail()}"
     }
@@ -486,27 +582,14 @@ open class TalkGeneratorService(private val context: Context) {
     suspend fun generateFreeTalk(ctx: FreeTalkContext): FreeTalkResult =
         withContext(Dispatchers.Default) {
             generationMutex.withLock {
-                val currentEngine = engine
-                if (!isReady || currentEngine == null) {
+                if (!isReady) {
                     Log.d(TAG, "FreeTalk: LLM no listo → respaldo")
-                    return@withLock buildFreeTalkFallback(ctx)
-                }
-
-                val conv = try {
-                    currentEngine.createConversation()
-                } catch (e: Exception) {
-                    Log.w(TAG, "FreeTalk: error en createConversation → respaldo: ${e.message}")
                     return@withLock buildFreeTalkFallback(ctx)
                 }
 
                 val prompt = buildFreeTalkPrompt(ctx)
                 Log.d(TAG, "FreeTalk prompt: $prompt")
-                val result = try {
-                    conv.sendMessage(prompt)
-                } finally {
-                    runCatching { conv.close() }
-                }
-                val raw = extractText(result)
+                val raw = generateRawText(prompt)
                 if (raw != null) {
                     parseFreeTalkResult(raw, ctx).also {
                         Log.d(TAG, "FreeTalk generado: theme=${it.theme}, angle=${it.angle}")
@@ -545,6 +628,7 @@ ${ctx.material}
 Reglas estrictas:
 - Responde ÚNICAMENTE en español. Si la referencia viene en otro idioma, adáptala con naturalidad.
 - Escribe un párrafo continuo de 85 a 125 palabras, con oraciones cortas y comas naturales para leerse en voz alta.
+- Estilo del locutor: ${personality.promptStyle}
 - Evita muletillas robóticas ("sin duda", "cabe destacar", "es importante mencionar", "en conclusión"), saludos de asistente, acotaciones, emojis y asteriscos.
 - No inventes hechos fuera de la información dada.$dedupeRules
         """.trimIndent()
@@ -573,6 +657,7 @@ ${ctx.material}
 Reglas estrictas:
 - Responde ÚNICAMENTE en español.
 - Escribe un párrafo continuo de 85 a 125 palabras, con ritmo ágil y oraciones cortas para lectura en voz alta.
+- Estilo del locutor: ${personality.promptStyle}
 - Usa exactamente los nombres de canciones y artistas del listado; no inventes datos extra.
 - Sin viñetas, acotaciones, emojis, asteriscos ni frases típicas de asistente.$dedupeRules
         """.trimIndent()
@@ -683,8 +768,7 @@ Reglas estrictas:
     suspend fun generateNewsBulletin(headlines: List<String>): List<String> =
         withContext(Dispatchers.Default) {
             generationMutex.withLock {
-                val currentEngine = engine
-                if (!isReady || currentEngine == null) {
+                if (!isReady) {
                     return@withLock applyNewsPrefix(headlines)
                 }
                 val prompt = buildString {
@@ -696,17 +780,7 @@ Reglas estrictas:
                     appendLine()
                     headlines.forEachIndexed { i, title -> appendLine("${i + 1}. $title") }
                 }
-                val conv = try {
-                    currentEngine.createConversation()
-                } catch (e: Exception) {
-                    return@withLock applyNewsPrefix(headlines)
-                }
-                val raw = try {
-                    val result = conv.sendMessage(prompt)
-                    extractText(result)
-                } finally {
-                    runCatching { conv.close() }
-                }
+                val raw = generateRawText(prompt)
                 val lines = raw?.trim()
                     ?.lines()
                     ?.map { cleanForTts(it.replace(Regex("^\\d+[.)\\s-]+"), "")) }
@@ -744,7 +818,8 @@ Reglas estrictas:
     fun close() {
         engine?.close()
         engine = null
-        isReady = false
+        localReady = false
+        refreshReadyState()
     }
 
     private fun buildPrompt(track: TrackInfo, meta: MusicMeta?, richContext: String): String {
@@ -772,6 +847,33 @@ Reglas estrictas:
 - Termina con punto final, sin agregar despedidas como "Disfrútenla".
 
 Ejemplo: A continuación, un tema que sonó en la película Drive: Nightcall, de Kavinsky.
+        """.trimIndent()
+    }
+
+    private fun buildMetadataOnlyPrompt(track: TrackInfo, meta: MusicMeta?): String {
+        val details = buildString {
+            appendLine("Canción: ${track.title}")
+            append("Artista: ${track.artist}")
+            val country = meta?.artistCountry?.let { countryName(it) }?.takeIf { it.isNotEmpty() }
+            if (country != null) append(" (de $country)")
+            appendLine()
+            val album = track.album?.takeIf { it.isNotBlank() }
+            if (album != null) appendLine("Álbum: $album")
+            val year = meta?.releaseYear ?: track.releaseYear
+            if (year != null) appendLine("Año: $year")
+            val tags = meta?.tags?.take(3)?.joinToString(", ")?.takeIf { it.isNotBlank() }
+            if (tags != null) appendLine("Estilo: $tags")
+        }
+        return """
+Eres el locutor de cabina FM de "$STATION_NAME". Presenta la siguiente canción en español de forma breve, cálida y natural (máximo 2 oraciones cortas).
+
+$details
+Reglas estrictas:
+- Responde ÚNICAMENTE en español.
+- Menciona el nombre de la canción y del artista.
+- Usa SOLO los datos escritos arriba; NO inventes fechas, premios, películas ni anécdotas.
+- Estilo del locutor: ${personality.promptStyle}
+- Sin emojis, sin asteriscos, sin acotaciones y sin despedidas como "Disfrútenla".
         """.trimIndent()
     }
 

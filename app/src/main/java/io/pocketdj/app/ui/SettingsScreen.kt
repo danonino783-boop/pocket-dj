@@ -90,6 +90,8 @@ import io.pocketdj.app.radio.StationReminder
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import io.pocketdj.app.radio.NhkNewsRepository
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import io.pocketdj.app.llm.GeminiCloudClient
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
@@ -98,7 +100,8 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
     val radioSettings by viewModel.radioSettings.collectAsState()
     val sleepTimerEndMs by viewModel.sleepTimerEndMs.collectAsState()
     val modelState by viewModel.modelState.collectAsState()
-    val isLlmReady = modelState is ModelState.Ready
+    val hasCloudApiKey by viewModel.hasCloudApiKey.collectAsState()
+    val isLlmReady = (modelState is ModelState.Ready) || (radioSettings.cloudLlmEnabled && hasCloudApiKey)
     var detailMode by remember { mutableStateOf(false) }
 
     Column(
@@ -265,6 +268,8 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
 
             // Section 4: Locutor del programa
             SettingsSectionLabel("Locutor del programa")
+            CloudLlmCard()
+            Spacer(Modifier.height(8.dp))
             AiGenerationCard()
             Spacer(Modifier.height(8.dp))
             Box(Modifier.alpha(if (isLlmReady) 1f else 0.5f)) {
@@ -858,6 +863,203 @@ private fun FreeTalkCard(
 }
 
 // ── AI Generation Card ────────────────────────────────────────────
+
+// ── Cloud LLM Card (Gemini API) ───────────────────────────────────
+
+@Composable
+private fun CloudLlmCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val radioSettings by viewModel.radioSettings.collectAsState()
+    val hasApiKey by viewModel.hasCloudApiKey.collectAsState()
+    val testResult by viewModel.cloudTestResult.collectAsState()
+    val isTesting by viewModel.isTestingCloud.collectAsState()
+    val cloudLastError by viewModel.cloudLastError.collectAsState()
+    val focusManager = LocalFocusManager.current
+    var apiKeyDraft by remember { mutableStateOf("") }
+    val maskedKey = remember(hasApiKey) { viewModel.getMaskedCloudApiKey() }
+
+    SettingsCard {
+        SettingsToggleRow(
+            label = "Gemini API (en la nube)",
+            sub = when {
+                radioSettings.cloudLlmEnabled && hasApiKey ->
+                    "Activa con Wi-Fi o datos · Modelo: ${radioSettings.cloudLlmModel}"
+                hasApiKey ->
+                    "Clave guardada (desactivada)"
+                else ->
+                    "Usa Google AI Studio cuando tengas internet para presentaciones y charla libre"
+            },
+            checked = radioSettings.cloudLlmEnabled,
+            onToggle = { viewModel.setCloudLlmEnabled(!radioSettings.cloudLlmEnabled) },
+        )
+
+        SettingsDivider()
+
+        Column(Modifier.padding(16.dp)) {
+            if (hasApiKey) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Check,
+                        contentDescription = null,
+                        tint = SpotifyGreen,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    Text(
+                        "Clave guardada: $maskedKey",
+                        color = SpotifyGreen,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        "Borrar",
+                        color = DjDanger,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier
+                            .clickable { viewModel.clearCloudApiKey() }
+                            .padding(horizontal = 6.dp, vertical = 4.dp),
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = apiKeyDraft,
+                onValueChange = { apiKeyDraft = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                textStyle = androidx.compose.ui.text.TextStyle(color = DjText, fontSize = 13.sp),
+                placeholder = {
+                    Text(
+                        if (hasApiKey) "Pegar nueva API key para reemplazar" else "Pega tu API key de Google AI Studio (AIza...)",
+                        color = DjTextMute,
+                        fontSize = 12.5.sp,
+                    )
+                },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = DjBrand,
+                    unfocusedBorderColor = DjBorder,
+                    cursorColor = DjBrand2,
+                ),
+            )
+
+            Spacer(Modifier.height(10.dp))
+
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Brush.horizontalGradient(listOf(DjBrand, DjBrand2)))
+                        .clickable {
+                            if (apiKeyDraft.isNotBlank()) {
+                                viewModel.saveCloudApiKey(apiKeyDraft)
+                                apiKeyDraft = ""
+                                focusManager.clearFocus()
+                            }
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Guardar clave",
+                        color = Color(0xFF1A0A05),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+
+                Box(
+                    Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0x0FFFFFFF))
+                        .border(1.dp, DjBorder, RoundedCornerShape(10.dp))
+                        .clickable {
+                            if (hasApiKey && !isTesting) viewModel.testCloudConnection()
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        if (isTesting) "Probando…" else "Probar conexión",
+                        color = if (hasApiKey) DjText else DjTextMute,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Text(
+                "Modelo de Gemini",
+                color = DjTextMute,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
+            ) {
+                GeminiCloudClient.MODEL_OPTIONS.forEach { (modelId, label) ->
+                    val selected = radioSettings.cloudLlmModel == modelId
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(9.dp))
+                            .then(
+                                if (selected) Modifier.background(Brush.linearGradient(listOf(DjBrand, DjBrand2)))
+                                else Modifier.background(Color(0x0FFFFFFF))
+                            )
+                            .border(1.dp, if (selected) Color.Transparent else DjBorder, RoundedCornerShape(9.dp))
+                            .clickable { viewModel.setCloudLlmModel(modelId) }
+                            .padding(horizontal = 6.dp, vertical = 9.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            label,
+                            color = if (selected) Color(0xFF2A1206) else DjTextDim,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
+            testResult?.let { (ok, msg) ->
+                Text(
+                    msg,
+                    color = if (ok) SpotifyGreen else DjBrand2,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 10.dp),
+                )
+            } ?: cloudLastError?.let { err ->
+                if (radioSettings.cloudLlmEnabled) {
+                    Text(
+                        "Último aviso nube: $err",
+                        color = DjBrand2,
+                        fontSize = 11.5.sp,
+                        modifier = Modifier.padding(top = 10.dp),
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun AiGenerationCard(viewModel: SettingsViewModel = hiltViewModel()) {

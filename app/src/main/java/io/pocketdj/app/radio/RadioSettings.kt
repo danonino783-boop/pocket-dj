@@ -73,6 +73,8 @@ data class RadioSettings(
     val djPersonality: DjPersonality = DjPersonality.NEUTRAL,
     val audioDuckingEnabled: Boolean = true,
     val reminders: List<StationReminder> = emptyList(),
+    val cloudLlmEnabled: Boolean = false,
+    val cloudLlmModel: String = "gemini-3.5-flash-lite",
 ) {
     fun periodOf(hour: Int): TimePeriod = when {
         hour >= nightHour || hour < morningHour -> TimePeriod.NIGHT

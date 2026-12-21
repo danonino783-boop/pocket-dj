@@ -139,6 +139,10 @@ class PlaybackController @Inject constructor(
                 ttsService.setPitch(settings.ttsPitch)
                 ttsService.setVolume(settings.ttsVolume)
                 talkGeneratorService.personality = settings.djPersonality
+                talkGeneratorService.updateCloudConfig(
+                    enabled = settings.cloudLlmEnabled,
+                    model = settings.cloudLlmModel,
+                )
             }
         }
         @Suppress("UnspecifiedRegisterReceiverFlag")
