@@ -15,6 +15,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
 private const val TAG = "GeminiCloudClient"
@@ -26,7 +27,11 @@ private const val JSON_MEDIA = "application/json; charset=utf-8"
 class GeminiCloudClient(private val context: Context) {
 
     sealed interface CloudResult {
-        data class Success(val text: String, val elapsedMs: Long) : CloudResult
+        data class Success(
+            val text: String,
+            val elapsedMs: Long,
+            val modelUsed: String = DEFAULT_MODEL,
+        ) : CloudResult
         data class Error(val message: String, val httpCode: Int? = null) : CloudResult
     }
 
@@ -35,6 +40,9 @@ class GeminiCloudClient(private val context: Context) {
         .readTimeout(15, TimeUnit.SECONDS)
         .writeTimeout(10, TimeUnit.SECONDS)
         .build()
+
+    // Si un modelo configurado da 404, guarda el modelo válido detectado para esa clave
+    private val resolvedModelCache = ConcurrentHashMap<String, String>()
 
     private val securePrefs: SharedPreferences by lazy {
         runCatching {
@@ -58,10 +66,12 @@ class GeminiCloudClient(private val context: Context) {
 
     fun saveApiKey(rawKey: String) {
         val clean = rawKey.trim()
+        resolvedModelCache.clear()
         securePrefs.edit().putString(KEY_API_KEY, clean).apply()
     }
 
     fun clearApiKey() {
+        resolvedModelCache.clear()
         securePrefs.edit().remove(KEY_API_KEY).apply()
     }
 
@@ -89,6 +99,7 @@ class GeminiCloudClient(private val context: Context) {
         model: String = DEFAULT_MODEL,
         maxOutputTokens: Int = 1024,
         temperature: Double = 0.8,
+        allowAutoDiscover: Boolean = true,
     ): CloudResult = withContext(Dispatchers.IO) {
         val apiKey = getApiKey()
         if (apiKey.isBlank()) {
@@ -98,8 +109,9 @@ class GeminiCloudClient(private val context: Context) {
             return@withContext CloudResult.Error("Sin conexión a internet")
         }
 
-        val cleanModel = model.trim().ifBlank { DEFAULT_MODEL }
-        val url = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
+        val requestedModel = model.trim().removePrefix("models/").ifBlank { DEFAULT_MODEL }
+        val effectiveModel = resolvedModelCache[requestedModel] ?: requestedModel
+        val url = "https://generativelanguage.googleapis.com/v1beta/models/$effectiveModel:generateContent"
 
         val payload = JSONObject().apply {
             put(
@@ -132,16 +144,37 @@ class GeminiCloudClient(private val context: Context) {
             httpClient.newCall(request).execute().use { resp ->
                 val elapsedMs = System.currentTimeMillis() - startMs
                 val bodyStr = resp.body?.string().orEmpty()
+
+                if (resp.code == 404 && allowAutoDiscover) {
+                    val available = fetchAvailableTextModels(apiKey)
+                    val replacement = pickBestFlashModel(available, exclude = effectiveModel)
+                    if (replacement != null) {
+                        Log.i(TAG, "Modelo $effectiveModel no disponible; usando $replacement automáticamente")
+                        resolvedModelCache[requestedModel] = replacement
+                        return@withContext generate(
+                            prompt = prompt,
+                            model = replacement,
+                            maxOutputTokens = maxOutputTokens,
+                            temperature = temperature,
+                            allowAutoDiscover = false,
+                        )
+                    }
+                    val availPreview = if (available.isNotEmpty()) {
+                        " (disponibles: ${available.take(4).joinToString(", ")})"
+                    } else ""
+                    return@withContext CloudResult.Error("Modelo no encontrado: $effectiveModel$availPreview", 404)
+                }
+
                 if (!resp.isSuccessful) {
                     val apiMsg = parseApiError(bodyStr)
                     val friendly = when (resp.code) {
                         400 -> "Clave o modelo inválido ($apiMsg)"
                         401, 403 -> "API key rechazada ($apiMsg)"
-                        404 -> "Modelo no encontrado: $cleanModel"
+                        404 -> "Modelo no encontrado: $effectiveModel"
                         429 -> "Límite temporal alcanzado (429). Intenta en unos segundos."
                         else -> "HTTP ${resp.code}: $apiMsg"
                     }
-                    Log.w(TAG, "Error Gemini API ($cleanModel): $friendly")
+                    Log.w(TAG, "Error Gemini API ($effectiveModel): $friendly")
                     return@withContext CloudResult.Error(friendly, resp.code)
                 }
 
@@ -149,7 +182,7 @@ class GeminiCloudClient(private val context: Context) {
                 if (extracted.isNullOrBlank()) {
                     return@withContext CloudResult.Error("Gemini devolvió una respuesta vacía", resp.code)
                 }
-                CloudResult.Success(extracted, elapsedMs)
+                CloudResult.Success(extracted, elapsedMs, effectiveModel)
             }
         } catch (e: Exception) {
             Log.w(TAG, "Excepción al llamar Gemini API: ${e.message}")
@@ -163,7 +196,71 @@ class GeminiCloudClient(private val context: Context) {
             model = model,
             maxOutputTokens = 64,
             temperature = 0.2,
+            allowAutoDiscover = true,
         )
+    }
+
+    private fun fetchAvailableTextModels(apiKey: String): List<String> {
+        return runCatching {
+            val req = Request.Builder()
+                .url("https://generativelanguage.googleapis.com/v1beta/models")
+                .header("x-goog-api-key", apiKey)
+                .get()
+                .build()
+            httpClient.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return emptyList()
+                val body = resp.body?.string().orEmpty()
+                val arr = JSONObject(body).optJSONArray("models") ?: return emptyList()
+                val excludedTokens = listOf(
+                    "embedding", "aqa", "imagen", "veo", "tts",
+                    "audio", "image", "live", "robotics", "computer-use", "gemma"
+                )
+                val valid = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val rawName = obj.optString("name", "").removePrefix("models/")
+                    if (!rawName.startsWith("gemini")) continue
+                    if (excludedTokens.any { rawName.contains(it, ignoreCase = true) }) continue
+                    val methods = obj.optJSONArray("supportedGenerationMethods") ?: continue
+                    var supportsGenerate = false
+                    for (j in 0 until methods.length()) {
+                        if (methods.optString(j) == "generateContent") {
+                            supportsGenerate = true
+                            break
+                        }
+                    }
+                    if (supportsGenerate) valid.add(rawName)
+                }
+                valid
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun pickBestFlashModel(models: List<String>, exclude: String): String? {
+        val candidates = models.filter { it != exclude }
+        if (candidates.isEmpty()) return null
+        return candidates.sortedWith(
+            compareBy<String>(
+                { name ->
+                    when {
+                        name.contains("flash-lite") && !name.contains("preview") && !name.contains("exp") -> 0
+                        name.contains("flash-lite") -> 1
+                        name.contains("flash") && !name.contains("preview") && !name.contains("exp") -> 2
+                        name.contains("flash") -> 3
+                        else -> 4
+                    }
+                },
+                { name -> -extractVersionScore(name) },
+                { it }
+            )
+        ).firstOrNull()
+    }
+
+    private fun extractVersionScore(name: String): Int {
+        val match = Regex("gemini-(\\d+)(?:\\.(\\d+))?").find(name) ?: return 0
+        val major = match.groupValues[1].toIntOrNull() ?: 0
+        val minor = match.groupValues[2].toIntOrNull() ?: 0
+        return major * 100 + minor
     }
 
     private fun parseGeneratedText(bodyStr: String): String? {

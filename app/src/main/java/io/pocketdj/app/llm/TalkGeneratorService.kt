@@ -111,7 +111,7 @@ open class TalkGeneratorService(private val context: Context) {
         return when (val res = cloudClient.testConnection(cloudModel)) {
             is GeminiCloudClient.CloudResult.Success -> {
                 _cloudLastError.value = null
-                true to "Conectado ($cloudModel · ${res.elapsedMs} ms)"
+                true to "Conectado (${res.modelUsed} · ${res.elapsedMs} ms)"
             }
             is GeminiCloudClient.CloudResult.Error -> {
                 _cloudLastError.value = res.message
