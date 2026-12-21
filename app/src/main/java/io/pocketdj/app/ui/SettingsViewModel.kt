@@ -22,6 +22,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import io.pocketdj.app.tts.KokoroState
+import io.pocketdj.app.tts.KokoroTtsEngine
+import io.pocketdj.app.tts.TtsService
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -292,6 +295,60 @@ class SettingsViewModel @Inject constructor(
     }
 
     private var previewJob: Job? = null
+
+    val kokoroState: StateFlow<KokoroState> = kokoroEngine.state
+
+    fun setKokoroEnabled(enabled: Boolean) {
+        val updated = radioSettingsStore.settings.copy(kokoroTtsEnabled = enabled)
+        radioSettingsStore.update(updated)
+        kokoroEngine.enabled = enabled
+    }
+
+    fun setKokoroSpeakerId(speakerId: Int) {
+        val updated = radioSettingsStore.settings.copy(kokoroSpeakerId = speakerId)
+        radioSettingsStore.update(updated)
+        kokoroEngine.speakerId = speakerId
+    }
+
+    fun setKokoroWarmthEnabled(enabled: Boolean) {
+        val updated = radioSettingsStore.settings.copy(kokoroWarmthEnabled = enabled)
+        radioSettingsStore.update(updated)
+        kokoroEngine.warmthEnabled = enabled
+    }
+
+    fun downloadKokoroModel() {
+        viewModelScope.launch {
+            val ok = kokoroEngine.downloadAndInstall()
+            if (ok && !radioSettingsStore.settings.kokoroTtsEnabled) {
+                setKokoroEnabled(true)
+            }
+        }
+    }
+
+    fun importKokoroArchive(uri: Uri) {
+        viewModelScope.launch {
+            val ok = kokoroEngine.importArchiveFromUri(uri)
+            if (ok && !radioSettingsStore.settings.kokoroTtsEnabled) {
+                setKokoroEnabled(true)
+            }
+        }
+    }
+
+    fun deleteKokoroModel() {
+        viewModelScope.launch {
+            setKokoroEnabled(false)
+            kokoroEngine.deleteModel()
+        }
+    }
+
+    fun previewKokoroVoice() {
+        viewModelScope.launch {
+            ttsService.stopSpeaking()
+            ttsService.speak(
+                "Hola, estás escuchando Pocket DJ. Así suena tu nueva voz neuronal en cabina, con profundidad y sin depender de internet."
+            )
+        }
+    }
 
     fun previewTts() {
         val s = radioSettingsStore.settings

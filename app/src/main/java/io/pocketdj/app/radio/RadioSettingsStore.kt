@@ -50,6 +50,9 @@ private const val KEY_AUDIO_DUCKING_ENABLED = "audio_ducking_enabled"
 private const val KEY_REMINDERS = "station_reminders"
 private const val KEY_CLOUD_LLM_ENABLED = "cloud_llm_enabled"
 private const val KEY_CLOUD_LLM_MODEL = "cloud_llm_model"
+private const val KEY_KOKORO_TTS_ENABLED = "kokoro_tts_enabled"
+private const val KEY_KOKORO_SPEAKER_ID = "kokoro_speaker_id"
+private const val KEY_KOKORO_WARMTH_ENABLED = "kokoro_warmth_enabled"
 
 class RadioSettingsStore(context: Context) {
 
@@ -109,6 +112,9 @@ class RadioSettingsStore(context: Context) {
             )
             .putBoolean(KEY_CLOUD_LLM_ENABLED, settings.cloudLlmEnabled)
             .putString(KEY_CLOUD_LLM_MODEL, settings.cloudLlmModel)
+            .putBoolean(KEY_KOKORO_TTS_ENABLED, settings.kokoroTtsEnabled)
+            .putInt(KEY_KOKORO_SPEAKER_ID, settings.kokoroSpeakerId)
+            .putBoolean(KEY_KOKORO_WARMTH_ENABLED, settings.kokoroWarmthEnabled)
             .apply()
         _settingsFlow.value = settings
     }
@@ -197,6 +203,10 @@ class RadioSettingsStore(context: Context) {
              val valid = io.pocketdj.app.llm.GeminiCloudClient.MODEL_OPTIONS.map { it.first }.toSet()
              if (saved in valid) saved!! else defaults.cloudLlmModel
          },
+
+        kokoroTtsEnabled = prefs.getBoolean(KEY_KOKORO_TTS_ENABLED, defaults.kokoroTtsEnabled),
+            kokoroSpeakerId = prefs.getInt(KEY_KOKORO_SPEAKER_ID, defaults.kokoroSpeakerId),
+            kokoroWarmthEnabled = prefs.getBoolean(KEY_KOKORO_WARMTH_ENABLED, defaults.kokoroWarmthEnabled),
 
         )
     }

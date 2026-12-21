@@ -75,6 +75,9 @@ data class RadioSettings(
     val reminders: List<StationReminder> = emptyList(),
     val cloudLlmEnabled: Boolean = false,
     val cloudLlmModel: String = "gemini-2.5-flash-lite",
+    val kokoroTtsEnabled: Boolean = false,
+    val kokoroSpeakerId: Int = 29,
+    val kokoroWarmthEnabled: Boolean = true,
 ) {
     fun periodOf(hour: Int): TimePeriod = when {
         hour >= nightHour || hour < morningHour -> TimePeriod.NIGHT

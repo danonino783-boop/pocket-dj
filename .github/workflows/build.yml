@@ -39,6 +39,20 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
+      - name: Cachear librería Sherpa-ONNX AAR
+        uses: actions/cache@v4
+        with:
+          path: app/libs/sherpa-onnx-1.12.21.aar
+          key: sherpa-onnx-aar-1.12.21
+
+      - name: Descargar Sherpa-ONNX AAR si no está en caché
+        run: |
+          mkdir -p app/libs
+          if [ ! -f "app/libs/sherpa-onnx-1.12.21.aar" ]; then
+            curl -fL "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.12.21/sherpa-onnx-1.12.21.aar" \
+              -o app/libs/sherpa-onnx-1.12.21.aar
+          fi
+
       - name: Dar permisos a Gradle
         run: chmod +x gradlew
 

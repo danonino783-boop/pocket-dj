@@ -92,6 +92,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import io.pocketdj.app.radio.NhkNewsRepository
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import io.pocketdj.app.llm.GeminiCloudClient
+import io.pocketdj.app.tts.KokoroState
+import io.pocketdj.app.tts.KokoroTtsEngine
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
@@ -150,8 +152,10 @@ fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
                 .padding(horizontal = 16.dp, vertical = 4.dp)
         ) {
 
-            // Section 1: Voz del DJ
+  // Section 1: Voz del DJ
             SettingsSectionLabel("Voz del DJ")
+            KokoroVoiceCard()
+            Spacer(Modifier.height(8.dp))
             SettingsCard {
                 SettingsSliderRow(
                     label = "Velocidad de voz",
@@ -2023,6 +2027,206 @@ private fun RemindersCard(
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     )
+                }
+            }
+        }
+   }
+    // ── Kokoro Neural Voice Card (Offline CPU) ───────────────────────
+
+@Composable
+private fun KokoroVoiceCard(viewModel: SettingsViewModel = hiltViewModel()) {
+    val radioSettings by viewModel.radioSettings.collectAsState()
+    val kokoroState by viewModel.kokoroState.collectAsState()
+    val archivePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.importKokoroArchive(uri)
+    }
+
+    SettingsCard {
+        SettingsToggleRow(
+            label = "Voz neuronal Kokoro (offline)",
+            sub = when (val s = kokoroState) {
+                is KokoroState.Ready ->
+                    if (radioSettings.kokoroTtsEnabled) "Activa en CPU · Sin cuotas ni internet"
+                    else "Instalada (desactivada, usando voz del sistema)"
+                is KokoroState.Downloading -> s.status
+                is KokoroState.Loading -> "Cargando motor Kokoro en CPU…"
+                is KokoroState.Failed -> "Error al cargar Kokoro"
+                is KokoroState.NotInstalled -> "Voz cálida de cabina (~334 MB, descarga única por Wi-Fi)"
+            },
+            checked = radioSettings.kokoroTtsEnabled && kokoroState is KokoroState.Ready,
+            onToggle = {
+                if (kokoroState is KokoroState.Ready) {
+                    viewModel.setKokoroEnabled(!radioSettings.kokoroTtsEnabled)
+                }
+            },
+        )
+
+        SettingsDivider()
+
+        Column(Modifier.padding(16.dp)) {
+            when (val s = kokoroState) {
+                is KokoroState.Downloading -> {
+                    Text(
+                        s.status,
+                        color = DjText,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    LinearProgressIndicator(
+                        progress = { s.progress.coerceIn(0f, 1f) },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(RoundedCornerShape(3.dp)),
+                        color = DjBrand,
+                        trackColor = Color(0x1AFFFFFF),
+                    )
+                }
+
+                is KokoroState.Loading -> {
+                    Text(
+                        "Inicializando voz Kokoro en CPU…",
+                        color = DjTextDim,
+                        fontSize = 12.5.sp,
+                    )
+                }
+
+                is KokoroState.Ready -> {
+                    Text(
+                        "Voz en español",
+                        color = DjTextMute,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        KokoroTtsEngine.SPANISH_VOICES.forEach { (sid, label) ->
+                            val selected = radioSettings.kokoroSpeakerId == sid
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .then(
+                                        if (selected) Modifier.background(Brush.linearGradient(listOf(DjBrand, DjBrand2)))
+                                        else Modifier.background(Color(0x0FFFFFFF))
+                                    )
+                                    .border(1.dp, if (selected) Color.Transparent else DjBorder, RoundedCornerShape(9.dp))
+                                    .clickable { viewModel.setKokoroSpeakerId(sid) }
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    label,
+                                    color = if (selected) Color(0xFF2A1206) else DjTextDim,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(12.dp))
+                    SettingsToggleRow(
+                        label = "Calidez de cabina FM",
+                        sub = "Realce sutil en graves para dar cuerpo de micrófono",
+                        checked = radioSettings.kokoroWarmthEnabled,
+                        onToggle = { viewModel.setKokoroWarmthEnabled(!radioSettings.kokoroWarmthEnabled) },
+                    )
+
+                    Spacer(Modifier.height(12.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Brush.horizontalGradient(listOf(DjBrand, DjBrand2)))
+                                .clickable { viewModel.previewKokoroVoice() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "Probar voz",
+                                color = Color(0xFF1A0A05),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .height(40.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x0FFFFFFF))
+                                .border(1.dp, DjBorder, RoundedCornerShape(10.dp))
+                                .clickable { viewModel.deleteKokoroModel() }
+                                .padding(horizontal = 14.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "Eliminar",
+                                color = DjDanger,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
+
+                is KokoroState.NotInstalled, is KokoroState.Failed -> {
+                    if (s is KokoroState.Failed) {
+                        Text(
+                            s.reason,
+                            color = DjBrand2,
+                            fontSize = 11.5.sp,
+                            modifier = Modifier.padding(bottom = 10.dp),
+                        )
+                    }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Brush.horizontalGradient(listOf(DjBrand, DjBrand2)))
+                                .clickable { viewModel.downloadKokoroModel() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "Descargar Kokoro (~334 MB)",
+                                color = Color(0xFF1A0A05),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                            )
+                        }
+                        Box(
+                            Modifier
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0x0FFFFFFF))
+                                .border(1.dp, DjBorder, RoundedCornerShape(10.dp))
+                                .clickable { archivePicker.launch(arrayOf("*/*")) }
+                                .padding(horizontal = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                "Importar",
+                                color = DjText,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
             }
         }

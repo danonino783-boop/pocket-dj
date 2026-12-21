@@ -112,6 +112,9 @@ dependencies {
     // HTTP client (Spotify Web API)
     implementation(libs.okhttp)
 
+    // Descompresión de modelos TTS (.tar.bz2) para Kokoro / Sherpa-ONNX
+    implementation("org.apache.commons:commons-compress:1.27.1")
+
     // Secure token storage
     implementation(libs.security.crypto)
 

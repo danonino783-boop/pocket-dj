@@ -40,6 +40,8 @@ import kotlinx.coroutines.SupervisorJob
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
+import io.pocketdj.app.tts.HybridTtsService
+import io.pocketdj.app.tts.KokoroTtsEngine
 
 @Module
 @InstallIn(SingletonComponent::class)
@@ -100,9 +102,21 @@ object AppModule {
 
     @Provides
     @Singleton
+    fun provideKokoroTtsEngine(
+        @ApplicationContext context: Context,
+    ): KokoroTtsEngine = KokoroTtsEngine(context)
+
+    @Provides
+    @Singleton
     fun provideTtsService(
         @ApplicationContext context: Context,
-    ): TtsService = AndroidTtsService(context)
+        kokoroEngine: KokoroTtsEngine,
+        @ApplicationScope appScope: CoroutineScope,
+    ): TtsService = HybridTtsService(
+        androidTts = AndroidTtsService(context),
+        kokoroEngine = kokoroEngine,
+        appScope = appScope,
+    )
 
     @Provides
     @Singleton
