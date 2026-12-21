@@ -24,22 +24,37 @@ jobs:
           path: ~/.android/debug.keystore
           key: android-debug-keystore-v1
 
+      - name: Crear debug.keystore si no existe
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
       - name: Dar permisos a Gradle
         run: chmod +x gradlew
 
       - name: Compilar APK de prueba
         env:
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
-        run: ./gradlew assembleDebug
+        run: |
+          export ANDROID_USER_HOME="$HOME/.android"
+          ./gradlew assembleDebug
 
       - name: Mostrar SHA-1 de firma (debug)
         run: |
-          KEYSTORE="${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore"
-          if [ -f "$KEYSTORE" ]; then
-            keytool -list -v -keystore "$KEYSTORE" -alias androiddebugkey -storepass android -keypass android | grep -i "SHA1"
-          else
-            echo "No se encontró debug.keystore en $KEYSTORE"
-          fi
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android | grep -iE "SHA-?1" || true
+          echo "--- Verificación de Gradle ---"
+          export ANDROID_USER_HOME="$HOME/.android"
+          ./gradlew :app:signingReport | grep -A 6 "Variant: debug" || true
 
       - name: Subir APK
         uses: actions/upload-artifact@v4
