@@ -56,6 +56,23 @@ open class TalkGeneratorService(private val context: Context) {
 
     private var engine: com.google.ai.edge.litertlm.Engine? = null
 
+    private fun createAndInitEngine(modelPath: String): com.google.ai.edge.litertlm.Engine {
+        return try {
+            val gpuConfig = com.google.ai.edge.litertlm.EngineConfig(
+                modelPath = modelPath,
+                backend = com.google.ai.edge.litertlm.Backend.GPU()
+            )
+            com.google.ai.edge.litertlm.Engine(gpuConfig).also { it.initialize() }
+        } catch (gpuError: Throwable) {
+            Log.w(TAG, "Falló inicialización en GPU (${gpuError.message}), intentando CPU...")
+            val cpuConfig = com.google.ai.edge.litertlm.EngineConfig(
+                modelPath = modelPath,
+                backend = com.google.ai.edge.litertlm.Backend.CPU()
+            )
+            com.google.ai.edge.litertlm.Engine(cpuConfig).also { it.initialize() }
+        }
+    }
+
     suspend fun initialize() = withContext(Dispatchers.IO) {
         initMutex.withLock {
             val current = _modelStateFlow.value
@@ -72,12 +89,7 @@ open class TalkGeneratorService(private val context: Context) {
                 }
                 val sizeMb = modelFile.length() / (1024L * 1024L)
                 _modelStateFlow.value = ModelState.Loading
-                val engineConfig = com.google.ai.edge.litertlm.EngineConfig(
-                    modelPath = modelFile.absolutePath,
-                    backend = com.google.ai.edge.litertlm.Backend.CPU()
-                )
-                engine = com.google.ai.edge.litertlm.Engine(engineConfig)
-                engine?.initialize()
+                engine = createAndInitEngine(modelFile.absolutePath)
                 isReady = true
                 _lastError.value = null
                 _modelStateFlow.value = ModelState.Ready
@@ -187,12 +199,7 @@ open class TalkGeneratorService(private val context: Context) {
 
                 stage = "inicializando motor LiteRT-LM"
                 _modelStateFlow.value = ModelState.Loading
-                val engineConfig = com.google.ai.edge.litertlm.EngineConfig(
-                    modelPath = dest.absolutePath,
-                    backend = com.google.ai.edge.litertlm.Backend.CPU()
-                )
-                engine = com.google.ai.edge.litertlm.Engine(engineConfig)
-                engine?.initialize()
+                engine = createAndInitEngine(dest.absolutePath)
                 isReady = true
                 _lastError.value = null
                 _modelStateFlow.value = ModelState.Ready
