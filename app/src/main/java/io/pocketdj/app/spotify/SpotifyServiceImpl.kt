@@ -65,7 +65,9 @@ class SpotifyServiceImpl @Inject constructor(
     private suspend fun connectInternal() = withTimeout(30_000) {
         suspendCancellableCoroutine { cont ->
             Log.d(TAG, "SpotifyAppRemote.connect() 呼び出し (clientId=${BuildConfig.SPOTIFY_CLIENT_ID.take(8)}...)")
-            val params = ConnectionParams.Builder(BuildConfig.SPOTIFY_CLIENT_ID)
+            val clientId = BuildConfig.SPOTIFY_CLIENT_ID.trim()
+            Log.d(TAG, "SpotifyAppRemote.connect() 呼び出し (clientId=${clientId.take(8)}...)")
+            val params = ConnectionParams.Builder(clientId)
                 .setRedirectUri(REDIRECT_URI)
                 .showAuthView(true)
                 .build()

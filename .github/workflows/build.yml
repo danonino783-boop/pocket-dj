@@ -18,6 +18,12 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
+      - name: Mantener firma debug (mismo SHA-1 entre compilaciones)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: android-debug-keystore-v1
+
       - name: Dar permisos a Gradle
         run: chmod +x gradlew
 
@@ -25,6 +31,15 @@ jobs:
         env:
           SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
         run: ./gradlew assembleDebug
+
+      - name: Mostrar SHA-1 de firma (debug)
+        run: |
+          KEYSTORE="${ANDROID_USER_HOME:-$HOME/.android}/debug.keystore"
+          if [ -f "$KEYSTORE" ]; then
+            keytool -list -v -keystore "$KEYSTORE" -alias androiddebugkey -storepass android -keypass android | grep -i "SHA1"
+          else
+            echo "No se encontró debug.keystore en $KEYSTORE"
+          fi
 
       - name: Subir APK
         uses: actions/upload-artifact@v4
