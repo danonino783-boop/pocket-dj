@@ -25,10 +25,13 @@ android {
         rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use {
             localProps.load(it)
         }
+        val spotifyClientId = localProps.getProperty("spotify.client_id")
+             ?.takeIf { it.isNotBlank() }
+            ?: providers.environmentVariable("SPOTIFY_CLIENT_ID").getOrElse("")
         buildConfigField(
             "String",
             "SPOTIFY_CLIENT_ID",
-            "\"${localProps.getProperty("spotify.client_id", "")}\""
+            "\"$spotifyClientId\""
         )
         buildConfigField(
             "String",

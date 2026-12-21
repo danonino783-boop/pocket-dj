@@ -22,6 +22,8 @@ jobs:
         run: chmod +x gradlew
 
       - name: Compilar APK de prueba
+        env:
+          SPOTIFY_CLIENT_ID: ${{ secrets.SPOTIFY_CLIENT_ID }}
         run: ./gradlew assembleDebug
 
       - name: Subir APK
