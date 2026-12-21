@@ -71,7 +71,7 @@ class SpotifyServiceImpl @Inject constructor(
             Log.d(TAG, "SpotifyAppRemote.connect() 呼び出し (clientId=${clientId.take(8)}...)")
             val params = ConnectionParams.Builder(clientId)
                 .setRedirectUri(REDIRECT_URI)
-                .showAuthView(true)
+                .showAuthView(false)
                 .build()
 
             SpotifyAppRemote.connect(context, params, object : Connector.ConnectionListener {

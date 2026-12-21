@@ -1,11 +1,16 @@
 package io.pocketdj.app
 
+import android.app.AlertDialog
 import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import com.spotify.android.appremote.api.ConnectionParams
+import com.spotify.android.appremote.api.Connector
+import com.spotify.android.appremote.api.SpotifyAppRemote
 import dagger.hilt.android.AndroidEntryPoint
 import io.pocketdj.app.spotify.SpotifyAuthActivity
 import io.pocketdj.app.spotify.auth.TokenStore
@@ -27,7 +32,11 @@ class MainActivity : ComponentActivity() {
             PocketDjTheme {
                 PocketDjScreen(
                     onConnectSpotify = {
-                        startActivity(Intent(this, SpotifyAuthActivity::class.java))
+                        if (tokenStore.getRefreshToken() != null) {
+                            showSpotifyConnectOptions()
+                        } else {
+                            startActivity(Intent(this, SpotifyAuthActivity::class.java))
+                        }
                     },
                     onNavigateBack = { finish() },
                     onOpenSpotify = {
@@ -50,5 +59,51 @@ class MainActivity : ComponentActivity() {
         viewModel.checkAuthAndStart()
         // スリープ中に Doze モードでキューが空になった場合に再取得する
         viewModel.refreshQueueOnResume()
+    }
+
+    private fun showSpotifyConnectOptions() {
+        AlertDialog.Builder(this)
+            .setTitle("Conexión con Spotify")
+            .setMessage("Tu cuenta web ya está vinculada. Toca Autorizar App Remote para conceder el permiso desde esta pantalla.")
+            .setPositiveButton("Autorizar App Remote") { _, _ ->
+                authorizeAppRemote()
+            }
+            .setNegativeButton("Volver a vincular cuenta") { _, _ ->
+                startActivity(Intent(this, SpotifyAuthActivity::class.java))
+            }
+            .show()
+    }
+
+    private fun authorizeAppRemote() {
+        val clientId = BuildConfig.SPOTIFY_CLIENT_ID.trim()
+        val params = ConnectionParams.Builder(clientId)
+            .setRedirectUri("pocketdj://callback")
+            .showAuthView(true)
+            .build()
+
+        SpotifyAppRemote.connect(this, params, object : Connector.ConnectionListener {
+            override fun onConnected(remote: SpotifyAppRemote) {
+                SpotifyAppRemote.disconnect(remote)
+                runOnUiThread {
+                    Toast.makeText(
+                        applicationContext,
+                        "App Remote autorizado OK",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+
+            override fun onFailure(error: Throwable) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Error al autorizar App Remote")
+                            .setMessage("${error.javaClass.simpleName}:\n${error.message}")
+                            .setPositiveButton("Cerrar", null)
+                            .show()
+                    }
+                }
+            }
+        })
     }
 }
