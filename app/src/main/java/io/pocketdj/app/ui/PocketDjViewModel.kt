@@ -34,6 +34,10 @@ class PocketDjViewModel @Inject constructor(
 
     private val _djEnabled = MutableStateFlow(true)
     val djEnabled: StateFlow<Boolean> = _djEnabled.asStateFlow()
+    private val _hasWebToken = MutableStateFlow(tokenStore.getRefreshToken() != null)
+    val hasWebToken: StateFlow<Boolean> = _hasWebToken.asStateFlow()
+
+    val spotifyStatus: StateFlow<String> = playbackController.spotifyStatus
 
     private var isObservingTracks = false
 
@@ -51,7 +55,9 @@ class PocketDjViewModel @Inject constructor(
     }
 
     private fun initState() {
-        if (tokenStore.getRefreshToken() == null) {
+        val hasToken = tokenStore.getRefreshToken() != null
+        _hasWebToken.value = hasToken
+        if (!hasToken) {
             // 初回起動 — Web API 未認証。認証完了後に checkAuthAndStart() で再開する
             _state.value = ScreenState.Disconnected(isReAuth = false)
             return
@@ -64,8 +70,11 @@ class PocketDjViewModel @Inject constructor(
      * SpotifyAuthActivity 完了後に MainActivity.onResume() から呼ぶ。
      * Disconnected 状態かつトークンが保存済みの場合のみトラック監視を開始する。
      */
+
     fun checkAuthAndStart() {
-        if (tokenStore.getRefreshToken() != null && _state.value is ScreenState.Disconnected && !isObservingTracks) {
+        val hasToken = tokenStore.getRefreshToken() != null
+        _hasWebToken.value = hasToken
+        if (hasToken && _state.value is ScreenState.Disconnected && !isObservingTracks) {
             observeTracks()
         }
     }
@@ -177,6 +186,7 @@ class PocketDjViewModel @Inject constructor(
                     }
                 } catch (_: Exception) {
                     isObservingTracks = false
+                    _hasWebToken.value = tokenStore.getRefreshToken() != null
                     _state.value = ScreenState.Disconnected(isReAuth = tokenStore.getRefreshToken() != null)
                 }
             }

@@ -160,6 +160,8 @@ class PlaybackController @Inject constructor(
     private var sleepTimerJob: Job? = null
     private val _sleepTimerEndMs = MutableStateFlow<Long?>(null)
     val sleepTimerEndMs: StateFlow<Long?> = _sleepTimerEndMs.asStateFlow()
+    private val _spotifyStatus = MutableStateFlow("Conectando con Spotify App Remote...")
+    val spotifyStatus: StateFlow<String> = _spotifyStatus.asStateFlow()
 
     private var djEnabled = true
     private var discoverySongCount = 0
@@ -249,14 +251,17 @@ class PlaybackController @Inject constructor(
             while (isActive) {
                 try {
                     Log.d(TAG, "Iniciando conexión con Spotify")
+                    _spotifyStatus.value = "Conectando con Spotify App Remote..."
                     spotifyService.connect()
                     Log.d(TAG, "Conexión con Spotify completada")
                     isFirstConnection = true
+                    _spotifyStatus.value = "App Remote conectado. Pon una canción en Spotify para empezar."
                     coroutineScope {
                         val trackingScope = this
                         launch {
                             spotifyService.connectionLostFlow.first()
                             Log.w(TAG, "Desconexión de Spotify App Remote detectada: reconectando")
+                            _spotifyStatus.value = "Conexión perdida con App Remote. Reintentando en 5s..."
                             trackingScope.cancel()
                         }
                         launch {
@@ -268,21 +273,25 @@ class PlaybackController @Inject constructor(
 
                         spotifyService.trackFlow.collect { currentTrack ->
                             Log.d(TAG, "Cambio de canción: ${currentTrack.title}")
+                            _spotifyStatus.value = "Reproduciendo: ${currentTrack.title}"
                             onTrackEnded(currentTrack)
                             onTrackStarted(currentTrack)
                         }
                     }
                 } catch (e: TimeoutCancellationException) {
                     Log.w(TAG, "Tiempo agotado conectando a Spotify: reintentando en 5s")
+                    _spotifyStatus.value = "Tiempo agotado conectando a Spotify App Remote (reintentando en 5s)."
                     spotifyService.disconnect()
                     delay(SPOTIFY_RETRY_DELAY_MS)
                 } catch (e: CancellationException) {
                     if (!isActive) throw e
                     Log.w(TAG, "Reconexión tras desconexión de Spotify en 5s")
+                    _spotifyStatus.value = "Reconectando a Spotify App Remote en 5s..."
                     spotifyService.disconnect()
                     delay(SPOTIFY_RETRY_DELAY_MS)
                 } catch (e: Exception) {
                     Log.e(TAG, "Error en el pipeline: reintentando en 5s", e)
+                    _spotifyStatus.value = "Error App Remote: ${e.javaClass.simpleName}: ${e.message ?: "sin detalle"}"
                     spotifyService.disconnect()
                     delay(SPOTIFY_RETRY_DELAY_MS)
                 }

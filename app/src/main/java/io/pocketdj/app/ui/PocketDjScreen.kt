@@ -117,6 +117,8 @@ fun PocketDjScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val ttsOverlay by viewModel.ttsOverlay.collectAsStateWithLifecycle()
     val djEnabled by viewModel.djEnabled.collectAsStateWithLifecycle()
+    val hasWebToken by viewModel.hasWebToken.collectAsStateWithLifecycle()
+    val spotifyStatus by viewModel.spotifyStatus.collectAsStateWithLifecycle()
 
     Box(Modifier.fillMaxSize()) {
         if (showAbout) {
@@ -127,6 +129,8 @@ fun PocketDjScreen(
             PocketDjScreenContent(
                 state = state,
                 djEnabled = djEnabled,
+                hasWebToken = hasWebToken,
+                spotifyStatus = spotifyStatus,
                 onConnectSpotify = onConnectSpotify,
                 onOpenSpotify = onOpenSpotify,
                 onEditPlaylist = onEditPlaylist,
@@ -149,6 +153,8 @@ fun PocketDjScreen(
 internal fun PocketDjScreenContent(
     state: ScreenState,
     djEnabled: Boolean,
+    hasWebToken: Boolean = false,
+    spotifyStatus: String = "",
     onConnectSpotify: () -> Unit = {},
     onOpenSpotify: () -> Unit = {},
     onEditPlaylist: () -> Unit = {},
@@ -164,7 +170,10 @@ internal fun PocketDjScreenContent(
     when (val s = state) {
         is ScreenState.Disconnected -> DisconnectedScreen(
             isReAuth = s.isReAuth,
+            hasWebToken = hasWebToken,
+            spotifyStatus = spotifyStatus,
             onConnectSpotify = onConnectSpotify,
+            onOpenSpotify = onOpenSpotify,
         )
         is ScreenState.Connected -> ConnectedScreen(
             state = s,
@@ -268,14 +277,28 @@ private fun ConnectedScreen(
 @Composable
 private fun DisconnectedScreen(
     isReAuth: Boolean,
+    hasWebToken: Boolean = false,
+    spotifyStatus: String = "",
     onConnectSpotify: () -> Unit,
+    onOpenSpotify: () -> Unit = {},
 ) {
-    val title = if (isReAuth) "Necesitas volver a vincular Spotify" else "Vincular con Spotify"
-    val description = if (isReAuth)
-        "La sesión de Spotify ha expirado.\nVuelve a vincular para recuperar la cola y la voz del DJ."
-    else
-        "Para ver la cola de canciones y escuchar al DJ,\nnecesitas vincular tu cuenta de Spotify."
-    val buttonLabel = if (isReAuth) "Volver a vincular Spotify" else "Abrir Spotify y vincular"
+    val title = when {
+        hasWebToken -> "Spotify vinculado · Conectando..."
+        isReAuth -> "Necesitas volver a vincular Spotify"
+        else -> "Vincular con Spotify"
+    }
+    val description = when {
+        hasWebToken && spotifyStatus.isNotBlank() -> spotifyStatus
+        hasWebToken -> "Esperando conexión con Spotify App Remote..."
+        isReAuth -> "La sesión de Spotify ha expirado.\nVuelve a vincular para recuperar la cola y la voz del DJ."
+        else -> "Para ver la cola de canciones y escuchar al DJ,\nnecesitas vincular tu cuenta de Spotify."
+    }
+    val buttonLabel = when {
+        hasWebToken -> "Abrir Spotify"
+        isReAuth -> "Volver a vincular Spotify"
+        else -> "Abrir Spotify y vincular"
+    }
+    val primaryAction = if (hasWebToken) onOpenSpotify else onConnectSpotify
 
     Column(
         Modifier
@@ -328,8 +351,9 @@ private fun DisconnectedScreen(
 
             Text(
                 title,
-                color = DjText, fontSize = 22.sp, fontWeight = FontWeight.Bold,
-                lineHeight = (22 * 1.4).sp,
+                color = DjText, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+                lineHeight = (20 * 1.4).sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.padding(bottom = 10.dp),
             )
             Text(
@@ -346,7 +370,7 @@ private fun DisconnectedScreen(
                     .shadow(10.dp, RoundedCornerShape(999.dp))
                     .clip(RoundedCornerShape(999.dp))
                     .background(SpotifyGreen)
-                    .clickable(onClick = onConnectSpotify),
+                    .clickable(onClick = primaryAction),
                 contentAlignment = Alignment.Center,
             ) {
                 Row(
@@ -356,6 +380,27 @@ private fun DisconnectedScreen(
                     SpotifyGlyphIcon(20.dp)
                     Text(buttonLabel, color = SpotifyFg, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                     Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = SpotifyFg, modifier = Modifier.size(14.dp))
+                }
+            }
+
+            if (hasWebToken) {
+                Spacer(Modifier.height(12.dp))
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(44.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .border(BorderStroke(1.dp, DjBorder), RoundedCornerShape(999.dp))
+                        .background(Color(0x0AFFFFFF))
+                        .clickable(onClick = onConnectSpotify),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        "Volver a vincular cuenta",
+                        color = DjTextDim,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             }
         }
