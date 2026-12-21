@@ -94,6 +94,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import io.pocketdj.app.llm.GeminiCloudClient
 import io.pocketdj.app.tts.KokoroState
 import io.pocketdj.app.tts.KokoroTtsEngine
+import androidx.compose.material3.LinearProgressIndicator
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onAbout: () -> Unit = {}) {
@@ -2031,6 +2032,7 @@ private fun RemindersCard(
             }
         }
    }
+}
     // ── Kokoro Neural Voice Card (Offline CPU) ───────────────────────
 
 @Composable

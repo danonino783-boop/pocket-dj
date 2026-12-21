@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import io.pocketdj.app.tts.KokoroState
 import io.pocketdj.app.tts.KokoroTtsEngine
-import io.pocketdj.app.tts.TtsService
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
@@ -32,6 +31,7 @@ class SettingsViewModel @Inject constructor(
     private val radioSettingsStore: RadioSettingsStore,
     private val playbackController: PlaybackController,
     private val ttsService: TtsService,
+    private val kokoroEngine: KokoroTtsEngine,
 ) : ViewModel() {
 
     val modelState: StateFlow<ModelState> = talkGeneratorService.modelStateFlow
