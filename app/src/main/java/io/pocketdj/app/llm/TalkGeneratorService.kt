@@ -60,7 +60,8 @@ open class TalkGeneratorService(private val context: Context) {
         return try {
             val gpuConfig = com.google.ai.edge.litertlm.EngineConfig(
                 modelPath = modelPath,
-                backend = com.google.ai.edge.litertlm.Backend.GPU()
+                backend = com.google.ai.edge.litertlm.Backend.GPU(),
+                cacheDir = context.cacheDir.absolutePath
             )
             com.google.ai.edge.litertlm.Engine(gpuConfig).also { it.initialize() }
         } catch (gpuError: Throwable) {
