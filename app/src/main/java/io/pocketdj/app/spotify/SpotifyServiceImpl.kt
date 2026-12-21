@@ -2,7 +2,10 @@ package io.pocketdj.app.spotify
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
+import android.widget.Toast
 import com.spotify.android.appremote.api.ConnectionParams
 import com.spotify.android.appremote.api.Connector
 import com.spotify.android.appremote.api.SpotifyAppRemote
@@ -12,11 +15,11 @@ import com.spotify.protocol.types.Track
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.pocketdj.app.BuildConfig
 import io.pocketdj.app.spotify.web.SpotifyWebApiClient
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -74,6 +77,9 @@ class SpotifyServiceImpl @Inject constructor(
             SpotifyAppRemote.connect(context, params, object : Connector.ConnectionListener {
                 override fun onConnected(remote: SpotifyAppRemote) {
                     Log.i(TAG, "onConnected: Spotify App Remote 接続成功")
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(context, "AppRemote conectado OK", Toast.LENGTH_LONG).show()
+                    }
                     appRemote = remote
                     subscribeToPlayerState(remote)
                     if (cont.isActive) cont.resume(Unit)
@@ -81,6 +87,13 @@ class SpotifyServiceImpl @Inject constructor(
 
                 override fun onFailure(error: Throwable) {
                     Log.e(TAG, "onFailure: ${error.javaClass.simpleName} - ${error.message}")
+                    Handler(Looper.getMainLooper()).post {
+                        Toast.makeText(
+                            context,
+                            "AppRemote error: ${error.javaClass.simpleName}: ${error.message}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                     if (cont.isActive) {
                         cont.resumeWithException(error)
                     } else {
